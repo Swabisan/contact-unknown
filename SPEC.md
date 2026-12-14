@@ -1,8 +1,10 @@
-# Cold Contact (working title): game spec
+# Contact: Unknown (leading name): game spec
 
 5-day game jam, solo (all roles). Claude is the main code generator, on the Pro ($20) plan. Written 2026-12-14.
 
-**Name: open.** Direction: uncharted, dangerous space, or an unidentified contact that may be a threat. "Cold Contact" is a placeholder. Avoid "Neutral Zone" (Star Trek) and "Knife Range" (too much of a reference).
+**Name: leaning "Contact: Unknown"** (2026-12-14), not final. One web search found no game with that exact title, only several called "Contact". Avoid "Neutral Zone" (Star Trek) and "Knife Range" (too much of a reference).
+
+**Terms:** fold, hold, bet and stake are poker working terms. They will be replaced with in-fiction terms (not chosen yet). Poker remains an inspiration, but not the vocabulary.
 
 ## Pitch
 
@@ -11,22 +13,55 @@ Two warships make contact in uncharted space. In this browser card duel, the mor
 - **Feeling:** competition, and the banditry itch.
 - **Inspirations:** EVE Online, FTL, Star Traders: Frontiers, Slay the Spire, Death Roads Tournament, poker.
 
-## Core loop: one turn
+## Core loop
 
-1. Each ship draws cards and gains energy. Start with 5 cards and 3 energy.
-2. **Commit.** Both ships place cards and base actions face-down, paying energy. Each side sees how much energy the other committed (the bet), but not which cards. Against a human, you also see the moment the opponent locks in.
-3. **Hold or fold.** Both sides choose at the same time.
-   - **Fold** means retreat, and the encounter ends. The folding ship pays with **cards**, which the enemy loots, or with **max HP**, which gives the enemy nothing. The cost is 1 at Long range and rises as the range closes. Lost max HP stays lost for the run. A ship with no cards left must pay in HP.
-   - **Both fold** *(default)*: both pay, and nobody loots.
-   - **Both hold:** cards are revealed and resolve in a fixed order: maneuvers, then sensors, then shields, then weapons.
-4. Repeat until a hull reaches 0 or a ship folds.
+**Every step closer buys information and raises the price of running.** The loop works at three scales.
 
-**Range:** Long, Medium or Close. Each band reveals more of the enemy: their hull class at Long, their deck list at Medium, their hand at Close. Each weapon fires only at certain ranges.
+### Turn (every few seconds)
+
+1. **Draw and charge.** Your hand refills to 5. You gain 3 energy, which carries over between turns up to a cap of 6.
+2. **Commit.** Both ships choose face-down: cards, Thrust (in or out) and Brace. Each one costs energy.
+3. **Read the bet.** Both bets are shown: the energy each side committed, plus any Decoy padding, but not the cards. Against a human, you also see the moment they lock in.
+4. **Hold or fold,** chosen by both ships at the same time.
+   - **Fold:** the encounter ends, and the folder pays a cost that rises as the range closes. The folder chooses cards from their hand to pay with, and the enemy loots those cards. The rest of the cost comes off max HP, which gives the enemy nothing. Lost max HP stays lost for the run.
+   - **Both fold:** both ships pay, and nobody loots.
+   - **Both hold:** the cards are revealed and resolve in order: maneuvers, then sensors, then shields, then weapons.
+5. **Update the picture.** The new range and sensor results set what you'll see next turn.
+
+Every turn you decide three things: how much to bet, whether to close in, and whether the enemy's bet is real.
+
+### Encounter (a minute or two)
+
+- **Opening hook:** every encounter starts at Long range with the console reading **CONTACT: UNKNOWN**. The identification fills in as the range closes.
+- Range is one shared distance, and both ships' Thrusts add together.
+- Each reveal level shows more of the enemy:
+
+| Level | Reached at | You see |
+|---|---|---|
+| 1 | Long | hull class |
+| 2 | Medium | deck list |
+| 3 | Close | their hand, and **the pilot's name**: a player's username, or an NPC persona |
+| 4 | Close + Active Scan | their face-down cards, before you hold or fold |
+
+  A scan raises your level by one for the next turn. Jammers lower the enemy's level. Once you've identified the pilot, you keep knowing who it is, even if your level drops later. Weapons fire only at certain ranges.
+- **The encounter ends** in one of three ways:
+  - A hull reaches 0. The winner picks 1 card from the loser's deck.
+  - One ship folds. The other ship wins and takes the cards paid.
+  - Both ships fold.
+
+### Run (a session)
+
+1. Roll a random build, plus your stash card if you have one.
+2. Fight an encounter.
+   - **Win:** take your loot. Your streak goes up by 1, your haul grows, and later enemies get tougher.
+   - **Fold, or both fold:** pay the cost. Your streak and haul stay the same.
+   - **Destroyed:** your build, haul and streak are gone. Go back to step 1.
+3. **Jump screen:** fight on (back to step 2), or extract. Extracting banks your haul as score and stashes 1 card for your next run, then you go back to step 1.
 
 **Cards** (about 15 unique): Maneuver, Sensor, Weapon, Shield, and Decoy. A Decoy is cheap and makes your visible bet look bigger; it's the bluff.
 
 **Base actions** need no card. They cost energy and deal no damage:
-- **Thrust:** move one range band.
+- **Thrust:** move one range band in or out.
 - **Brace:** gain a small shield.
 - **Fold.**
 
@@ -62,6 +97,7 @@ Mouse or touch (Phaser pointer events), plus full keyboard control: **1–5** pi
 ## Multiplayer
 
 - **Queue:** if another human is waiting, it's live PvP. If no human joins within about 10 seconds, you fight a **ghost**: the AI flying a real player's saved build. Seed the ghosts with hand-made builds at launch.
+- **Hidden pilot:** nothing tells you whether a contact is a human or an NPC until Close range reveals the pilot's name. For a human, that's their username. For an NPC, it's one of a set of premade personas, whose presentation conveys that the pilot is an NPC. Ghosts imitate human lock-in timing, so the commit tell doesn't give them away. The loot and destroyed screens name the pilot only if the fight reached Close; fold earlier and you never find out. Both sides are in the same position. The difference between an AI with readable habits and an unpredictable human is part of the risk.
 - **Turn timer** against humans, about 30 seconds. When it runs out, that ship commits nothing and holds.
 - **Disconnect:** the AI takes over the absent ship.
 - **Hosting:** a small VPS or hosting platform, not a home machine. The server needs TLS (wss://) because itch serves pages over HTTPS.
@@ -72,7 +108,7 @@ One AI with adjustable values, giving two captains: **reckless** and **cagey**. 
 
 ## Screen
 
-**Tactical-console look:** clean lines on dark space, one accent color per side, ship silhouettes, cards drawn as frames with an icon and text, and hidden information shown as sensor static. This is a starting point and may change.
+**Tactical-console look with PICO-8-style constraints:** art is drawn on a 320×180 grid and scaled up by whole numbers with no smoothing, using a 16-color palette and 8×8 icons. **Exception:** text is drawn at full screen resolution in a readable font, not on the art grid. Clean lines on dark space, one accent color per side, ship silhouettes, cards drawn as frames with an icon and text, and hidden information shown as sensor static. This is a starting point and may change.
 
 ```
 ┌──────────────────────────────────────────────┐
@@ -92,7 +128,7 @@ One AI with adjustable values, giving two captains: **reckless** and **cagey**. 
 
 **Five screens:** title and queue, encounter, loot (pick 1 of the enemy's cards), jump (fight on or extract), and destroyed (see your new build).
 
-**Assets:** Kenney icon packs (CC0), game-icons.net (CC BY, needs a credit line), sound effects made in jsfxr, one free font, and either no music or one free loop.
+**Assets:** 8×8 icons drawn by hand (no token cost) or taken from a CC0 pixel pack, sound effects made in jsfxr, one free font, and either no music or one free loop.
 
 ## Token budget
 
@@ -118,11 +154,12 @@ One AI with adjustable values, giving two captains: **reckless** and **cagey**. 
 | Ghost fallback | 1M |
 | Turn timer + AI takeover on disconnect | 1M |
 | "Enemy has committed" indicator | 0.2M |
+| Hidden pilot: human-like ghost timing, identity revealed at Close | 0.6M |
 | Hosting + wss + itch embed | 1.5M |
 | Buffer | 1.5M |
-| **Subtotal** | **~10M** |
+| **Subtotal** | **~11M** |
 
-**Total: about 27M.**
+**Total: about 28M.**
 
 **Measure on day 1.** The rules code is about 1/9 of the total. Note your weekly usage before and after building it, then multiply the percentage it used by 9. If the result is over about 80%, cut from this list, top first, until it fits:
 
@@ -160,5 +197,7 @@ Reconnecting after a disconnect, skill-based matchmaking, accounts, chat, specta
 
 ## Open items
 
-- The name.
+- The name: "Contact: Unknown" is the leading candidate.
 - Starting numbers for energy, hand size, the fold cost curve and hull values. They live in the data file and get tuned on day 5.
+- Replacement terms for fold, hold, bet and stake.
+- **Card balance overhaul.** In the AI-vs-AI simulation (`tests/sim.test.ts`, 2026-12-14), 439 of 500 fights ended in a fold and only 34 by hull damage. The owner's first playtest agrees: the action cards need a major rework.
