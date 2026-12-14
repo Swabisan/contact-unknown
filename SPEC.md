@@ -4,7 +4,7 @@
 
 **Name: leaning "Contact: Unknown"** (2026-12-14), not final. One web search found no game with that exact title, only several called "Contact". Avoid "Neutral Zone" (Star Trek) and "Knife Range" (too much of a reference).
 
-**Terms:** fold, hold, bet and stake are poker working terms. They will be replaced with in-fiction terms (not chosen yet). Poker remains an inspiration, but not the vocabulary.
+**Terms** (chosen 2026-12-14): in-fiction words replace the poker working terms. **Engage** replaces hold, **disengage** replaces fold, and a ship's **signature** (the energy it committed, as the enemy's sensors read it) replaces its bet. Stake is not needed. Poker remains an inspiration, but not the vocabulary.
 
 ## Pitch
 
@@ -21,14 +21,14 @@ Two warships make contact in uncharted space. In this browser card duel, the mor
 
 1. **Draw and charge.** Your hand refills to 5. You gain 3 energy, which carries over between turns up to a cap of 6.
 2. **Commit.** Both ships choose face-down: cards, Thrust (in or out) and Brace. Each one costs energy.
-3. **Read the bet.** Both bets are shown: the energy each side committed, plus any Decoy padding, but not the cards. Against a human, you also see the moment they lock in.
-4. **Hold or fold,** chosen by both ships at the same time.
-   - **Fold:** the encounter ends, and the folder pays a cost that rises as the range closes. The folder chooses cards from their hand to pay with, and the enemy loots those cards. The rest of the cost comes off max HP, which gives the enemy nothing. Lost max HP stays lost for the run.
-   - **Both fold:** both ships pay, and nobody loots.
-   - **Both hold:** the cards are revealed and resolve in order: maneuvers, then sensors, then shields, then weapons.
+3. **Read the signatures.** Each ship's signature is shown: the energy it committed, plus any Decoy padding, but not the cards. Against a human, you also see the moment they lock in.
+4. **Engage or disengage,** chosen by both ships at the same time.
+   - **Disengage:** the encounter ends, and the ship that disengages pays a cost that rises as the range closes. It chooses cards from its hand to pay with, and the enemy loots those cards. The rest of the cost comes off max HP, which gives the enemy nothing. Lost max HP stays lost for the run.
+   - **Both disengage:** both ships pay, and nobody loots.
+   - **Both engage:** the cards are revealed and resolve in order: maneuvers, then sensors, then shields, then weapons.
 5. **Update the picture.** The new range and sensor results set what you'll see next turn.
 
-Every turn you decide three things: how much to bet, whether to close in, and whether the enemy's bet is real.
+Every turn you decide three things: how much to commit, whether to close in, and whether the enemy's signature is real.
 
 ### Encounter (a minute or two)
 
@@ -41,48 +41,48 @@ Every turn you decide three things: how much to bet, whether to close in, and wh
 | 1 | Long | hull class |
 | 2 | Medium | deck list |
 | 3 | Close | their hand, and **the pilot's name**: a player's username, or an NPC persona |
-| 4 | Close + Active Scan | their face-down cards, before you hold or fold |
+| 4 | Close + Active Scan | their face-down cards, before you engage or disengage |
 
   A scan raises your level by one for the next turn. Jammers lower the enemy's level. Once you've identified the pilot, you keep knowing who it is, even if your level drops later. Weapons fire only at certain ranges.
 - **The encounter ends** in one of three ways:
   - A hull reaches 0. The winner picks 1 card from the loser's deck.
-  - One ship folds. The other ship wins and takes the cards paid.
-  - Both ships fold.
+  - One ship disengages. The other ship wins and takes the cards paid.
+  - Both ships disengage.
 
 ### Run (a session)
 
 1. Roll a random build, plus your stash card if you have one.
 2. Fight an encounter.
    - **Win:** take your loot. Your streak goes up by 1, your haul grows, and later enemies get tougher.
-   - **Fold, or both fold:** pay the cost. Your streak and haul stay the same.
+   - **Disengage, or both disengage:** pay the cost. Your streak and haul stay the same.
    - **Destroyed:** your build, haul and streak are gone. Go back to step 1.
 3. **Jump screen:** fight on (back to step 2), or extract. Extracting banks your haul as score and stashes 1 card for your next run, then you go back to step 1.
 
-**Cards** (about 15 unique): Maneuver, Sensor, Weapon, Shield, and Decoy. A Decoy is cheap and makes your visible bet look bigger; it's the bluff.
+**Cards** (about 15 unique): Maneuver, Sensor, Weapon, Shield, and Decoy. A Decoy is cheap and makes your signature look bigger; it's the bluff.
 
 **Base actions** need no card. They cost energy and deal no damage:
 - **Thrust:** move one range band in or out.
 - **Brace:** gain a small shield.
-- **Fold.**
+- **Disengage.**
 
 ## Goal
 
 A run is a string of encounters played with one randomly rolled build.
 
-- **Win** by reducing the enemy hull to 0 (you pick 1 card from their deck) or by making them fold (you take any cards they paid with). Your streak goes up by 1 and your **haul** grows. Your streak is your rank.
+- **Win** by reducing the enemy hull to 0 (you pick 1 card from their deck) or by making them disengage (you take any cards they paid with). Your streak goes up by 1 and your **haul** grows. Your streak is your rank.
 - **Escalation:** each win gives later enemies more cards, more hull and a bigger haul. There are no stronger card tiers; progression is horizontal.
 - **Extract** from the jump screen between fights. Your haul is banked as score, you carry **one card** (the stash) into your next run, and the run ends. The stash holds one card, and the next extraction replaces it. The stash is a single on/off switch in the data file.
 - Your best score is saved in the browser.
 
 ## How you lose
 
-- Your hull reaches 0, or folding wears your max HP down to 0. Your build and haul are destroyed, your streak resets, and you roll a new random build.
-- Folding does not count as losing.
+- Your hull reaches 0, or disengaging wears your max HP down to 0. Your build and haul are destroyed, your streak resets, and you roll a new random build.
+- Disengaging does not count as losing.
 - PvP uses the same rules: the winner loots and the loser rerolls.
 
 ## Controls
 
-Mouse or touch (Phaser pointer events), plus full keyboard control: **1–5** pick cards, **arrow keys/Tab** move focus, **Space** commits, **F** folds. Every action works with both. Accessibility here means reaching players through the browser, not screen-reader support.
+Mouse or touch (Phaser pointer events), plus full keyboard control: **1–5** pick cards, **arrow keys/Tab** move focus, **Space** commits, **D** disengages. Every action works with both. Accessibility here means reaching players through the browser, not screen-reader support.
 
 ## Platform and tech
 
@@ -97,14 +97,14 @@ Mouse or touch (Phaser pointer events), plus full keyboard control: **1–5** pi
 ## Multiplayer
 
 - **Queue:** if another human is waiting, it's live PvP. If no human joins within about 10 seconds, you fight a **ghost**: the AI flying a real player's saved build. Seed the ghosts with hand-made builds at launch.
-- **Hidden pilot:** nothing tells you whether a contact is a human or an NPC until Close range reveals the pilot's name. For a human, that's their username. For an NPC, it's one of a set of premade personas, whose presentation conveys that the pilot is an NPC. Ghosts imitate human lock-in timing, so the commit tell doesn't give them away. The loot and destroyed screens name the pilot only if the fight reached Close; fold earlier and you never find out. Both sides are in the same position. The difference between an AI with readable habits and an unpredictable human is part of the risk.
-- **Turn timer** against humans, about 30 seconds. When it runs out, that ship commits nothing and holds.
+- **Hidden pilot:** nothing tells you whether a contact is a human or an NPC until Close range reveals the pilot's name. For a human, that's their username. For an NPC, it's one of a set of premade personas, whose presentation conveys that the pilot is an NPC. Ghosts imitate human lock-in timing, so the commit tell doesn't give them away. The loot and destroyed screens name the pilot only if the fight reached Close; disengage earlier and you never find out. Both sides are in the same position. The difference between an AI with readable habits and an unpredictable human is part of the risk.
+- **Turn timer** against humans, about 30 seconds. When it runs out, that ship commits nothing and engages.
 - **Disconnect:** the AI takes over the absent ship.
 - **Hosting:** a small VPS or hosting platform, not a home machine. The server needs TLS (wss://) because itch serves pages over HTTPS.
 
 ## AI
 
-One AI with adjustable values, giving two captains: **reckless** and **cagey**. It has to bluff some of the time (with Decoys) and play honestly some of the time, so its bet works as a tell you can learn to read.
+One AI with adjustable values, giving two captains: **reckless** and **cagey**. It has to bluff some of the time (with Decoys) and play honestly some of the time, so its signature works as a tell you can learn to read.
 
 ## Screen
 
@@ -112,16 +112,16 @@ One AI with adjustable values, giving two captains: **reckless** and **cagey**. 
 
 ```
 ┌──────────────────────────────────────────────┐
-│ ENEMY  [hull class] HP ████░░   bet: ●●●○    │
+│ ENEMY  [hull class] HP ████░░   sig: ●●●○    │
 │ revealed: [static][static][card][static]     │
 │──────────────────────────────────────────────│
 │   LONG ──────── MEDIUM ──────── CLOSE        │
 │        ▲you                ▲enemy            │
-│        fold cost here: 2 (card or max HP)    │
+│        disengage cost: 2 (card or max HP)    │
 │──────────────────────────────────────────────│
 │ YOU  HP ██████░  max -1   energy ●●●         │
 │ [card][card][card][card][card]               │
-│ [THRUST] [BRACE] [FOLD]          [COMMIT]    │
+│ [THRUST] [BRACE] [DISENGAGE]     [COMMIT]    │
 │ streak 3 · haul 450 · stash [card]           │
 └──────────────────────────────────────────────┘
 ```
@@ -137,7 +137,7 @@ One AI with adjustable values, giving two captains: **reckless** and **cagey**. 
 | Single-player foundation | Est. |
 |---|---|
 | Project setup + first itch upload | 0.5M |
-| Rules code: turns, range, energy, fold/hold, base actions, tests | 3M |
+| Rules code: turns, range, energy, engage/disengage, base actions, tests | 3M |
 | Card data (about 15 cards) | 0 if written by hand |
 | AI: 2 captains with bluffing | 1.5M |
 | Encounter screen + keyboard navigation | 4M |
@@ -198,6 +198,5 @@ Reconnecting after a disconnect, skill-based matchmaking, accounts, chat, specta
 ## Open items
 
 - The name: "Contact: Unknown" is the leading candidate.
-- Starting numbers for energy, hand size, the fold cost curve and hull values. They live in the data file and get tuned on day 5.
-- Replacement terms for fold, hold, bet and stake.
-- **Card balance overhaul.** In the AI-vs-AI simulation (`tests/sim.test.ts`, 2026-12-14), 439 of 500 fights ended in a fold and only 34 by hull damage. The owner's first playtest agrees: the action cards need a major rework.
+- Starting numbers for energy, hand size, the disengage cost curve and hull values. They live in the data file and get tuned on day 5.
+- **Card balance overhaul.** In the AI-vs-AI simulation (`tests/sim.test.ts`, 2026-12-14), 439 of 500 fights ended with a ship disengaging, and only 34 by hull damage. The owner's first playtest agrees: the action cards need a major rework.

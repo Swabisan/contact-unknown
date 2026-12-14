@@ -4,7 +4,7 @@
 
 ## Spec summary
 
-A browser card duel. Two warships meet in uncharted space. Each turn: both draw cards and gain energy, **commit** cards and base actions face-down (each side sees only the other's energy bet), then **hold or fold** at the same time. Folding ends the encounter: the folder pays cards (the enemy loots them) or max HP, and the cost rises as range closes. If both hold, cards resolve in order: maneuvers, sensors, shields, weapons. Range (Long, Medium, Close) sets what your sensors reveal and which weapons can fire. Decoys inflate the bet; they are the bluff.
+A browser card duel. Two warships meet in uncharted space. Each turn: both draw cards and gain energy, **commit** cards and base actions face-down (each side sees only the other's **signature**: the energy it committed), then **engage or disengage** at the same time. Disengaging ends the encounter: the ship that disengages pays cards (the enemy loots them) or max HP, and the cost rises as range closes. If both engage, cards resolve in order: maneuvers, sensors, shields, weapons. Range (Long, Medium, Close) sets what your sensors reveal and which weapons can fire. Decoys inflate the signature; they are the bluff.
 
 A run is a string of encounters with one random build: win to raise your streak and haul, extract to bank it, die to reroll. Later: a Node + WebSocket server for PvP and ghosts.
 
@@ -40,13 +40,14 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 
 - Thrust is two actions, in and out. Range is one shared distance, and both ships' moves add up.
 - Energy carries over: +3 per turn, capped at 6. The hand refills to 5 each turn.
-- You hold or fold only after both bets are shown. Fold payment cards come from your hand, picked by the folder; the rest of the cost comes off max HP.
+- You engage or disengage only after both signatures are shown. The cards that pay the disengage cost come from your hand, picked by the ship that disengages; the rest of the cost comes off max HP.
 - Reveal levels: 1 hull class (Long), 2 deck list (Medium), 3 hand (Close), 4 the enemy's face-down cards (Close plus Active Scan). Jammers lower the enemy's level.
 - A win by hull damage does not yet pick a loot card; that waits for the loot screen.
 - The pilot is identified once your reveal level reaches `TUNING.reveal.pilot` (3, the hand level), so a scan at Medium also identifies it. Once identified, it stays known for the rest of the encounter (`Encounter.identified`).
 
 ## Spec changes not yet applied
 
+- **In-fiction terms** (SPEC, Terms): engage, disengage and signature replace hold, fold and bet. The screen still says HOLD, FOLD and BET, F still folds (the spec now says D disengages), and the code identifiers still use the poker names. Change the player-facing text (all in `src/client/EncounterScene.ts`), the key and README.md in one commit, then rename the identifiers in another.
 - **Pilot names** (SPEC, Multiplayer): the reveal shows the pilot's name (a player's username, or an NPC persona's name) instead of HUMAN or GHOST.
 - **PICO-8-style look** (SPEC, Screen): art on a 320×180 grid scaled up by whole numbers, a 16-color palette, 8×8 icons; text at full resolution. Do it as its own commit. Which palette to use (PICO-8's 16 colors or another set) is still open.
 - **Ghost lock-in timing** (SPEC, Multiplayer): ghosts imitate a human's commit timing. Do it with the "enemy has committed" indicator in the multiplayer work; local play has no lock-in tell yet.
