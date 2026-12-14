@@ -15,23 +15,24 @@ Phaser 4 + TypeScript + Vite; Vitest for tests. Node 24.
 - `src/data/tuning.ts`: the config file. Every card stat and tuning number.
 - `src/rules/`: game rules in plain TypeScript. **No Phaser imports**; the server will reuse this code.
   - `encounter.ts`: the state steps. `view.ts`: what one side may see. `driver.ts`: runs a turn by asking two controllers.
-- `src/ai/captain.ts`: the AI controller.
+- `src/ai/captain.ts`: the AI controller. `src/ai/sim.ts`: the AI-vs-AI simulation, shared by the tests and the dev panel.
 - `src/client/`: Phaser screens. `LocalController.ts` turns player input into controller answers.
-- `tests/`: rules tests, plus a 500-game AI-vs-AI simulation that prints balance stats.
+- `src/dev/`: the dev tuning panel (DOM, not Phaser). `main.ts` loads it only when `import.meta.env.DEV`, so the release build leaves it out. `tunables.ts` addresses config numbers by path (`CARDS.laser.damage`); `tuningSource.ts` rewrites those literals in tuning.ts, and the `save-tuning` plugin in `vite.config.ts` calls it from the dev server.
+- `tests/`: rules tests, a 500-game AI-vs-AI simulation that prints balance stats, and a check that the panel can find and save every number in tuning.ts.
 
 Moves come from a `Controller` (local player, AI, later remote). The rules never know which kind it is. Screens draw only from a `PlayerView`, never from the full state.
 
 ## Run locally
 
 - `npm install`: install dependencies.
-- `npm run dev`: dev server with hot reload. Add `?watch` to the URL to watch AI vs AI.
+- `npm run dev`: dev server with hot reload. Add `?watch` to the URL to watch AI vs AI. Press `` ` `` for the tuning panel: edit any number live, run the sim against the file's numbers, save back to tuning.ts.
 - `npm run build`, then `npm run preview -- --open`: build the game and open the built version in the browser.
 - `npm test`: rules tests and the simulation. `npx vitest run tests/sim.test.ts --silent=false` shows the balance line.
 - `npm run typecheck`
 
 ## Rules for working here
 
-1. **Every tunable number lives in `src/data/tuning.ts`**: speeds, costs, timers, spawn rates, card stats, AI values. No other file holds a gameplay or timing number.
+1. **Every tunable number lives in `src/data/tuning.ts`**: speeds, costs, timers, spawn rates, card stats, AI values. No other file holds a gameplay or timing number. Write them as plain literals (`damage: 3`), so the dev panel can save them; `tests/devTuning.test.ts` fails otherwise.
 2. **One feature per commit.**
 3. **Never add a feature listed in LATER.md without asking first.**
 4. Keep `src/rules/` free of Phaser and DOM code.

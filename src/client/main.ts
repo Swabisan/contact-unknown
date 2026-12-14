@@ -1,12 +1,18 @@
 import * as Phaser from 'phaser';
 import { EncounterScene } from './EncounterScene';
 
-new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: 'game',
-  width: 1280,
-  height: 720,
-  backgroundColor: '#161616',
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [EncounterScene],
-});
+const boot = () =>
+  new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: 'game',
+    width: 1280,
+    height: 720,
+    backgroundColor: '#161616',
+    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+    scene: [EncounterScene],
+  });
+
+// The dev tuning panel exists only under `npm run dev`; the release build leaves it out.
+// It starts the game itself, so unsaved tuning changes apply before the first encounter.
+if (import.meta.env.DEV) void import('../dev/DevPanel').then((m) => m.mountDevPanel(boot));
+else boot();

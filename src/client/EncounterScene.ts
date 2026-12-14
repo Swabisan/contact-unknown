@@ -195,6 +195,8 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   private onKey(ev: KeyboardEvent) {
+    // Keys typed into a page control (the dev panel's number boxes, say) are not game input.
+    if (ev.target instanceof HTMLElement && ev.target.closest('input, textarea, select, button')) return;
     const k = ev.key;
     if ([' ', 'Tab', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) ev.preventDefault();
     if (ev.repeat || this.watch) return;
