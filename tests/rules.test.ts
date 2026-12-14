@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HULLS, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
+import { CARDS, HULLS, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
 import {
   applyCommits,
   applyDecisions,
@@ -10,6 +10,7 @@ import {
   signatureOf,
   startTurn,
 } from '../src/rules/encounter';
+import { cardText } from '../src/rules/describe';
 import { mulberry32 } from '../src/rules/rng';
 import type { Commit, Decision, Encounter, Ship } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
@@ -261,5 +262,14 @@ describe('hidden pilot', () => {
     exchange(e, { thrust: -1 }, {});
     expect(e.range).toBe(1);
     expect(viewFor(e, 0).enemy.pilot).toBe('ghost');
+  });
+});
+
+describe('card text', () => {
+  it('fills in every stat, with plurals', () => {
+    for (const c of Object.values(CARDS)) expect(cardText(c)).not.toMatch(/[{}]/);
+    expect(cardText(CARDS.laser)).toBe(`${CARDS.laser.damage} damage.`);
+    expect(cardText({ ...CARDS.reverse, move: -1 })).toBe('Open 1 range band.');
+    expect(cardText({ ...CARDS.reverse, move: -3 })).toBe('Open 3 range bands.');
   });
 });

@@ -43,6 +43,7 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 - You engage or disengage only after both signatures are shown. The cards that pay the disengage cost come from your hand, picked by the ship that disengages; the rest of the cost comes off max HP.
 - Reveal levels: 1 hull class (Long), 2 deck list (Medium), 3 hand (Close), 4 the enemy's face-down cards (Close plus Active Scan). Jammers lower the enemy's level.
 - A win by hull damage does not yet pick a loot card; that waits for the loot screen.
+- Card text holds no numbers: `{stat}` fills in the card's stat and `{s:stat}` pluralizes (`cardText` in `src/rules/describe.ts`), so text stays true when the numbers change.
 - The pilot is identified once your reveal level reaches `TUNING.reveal.pilot` (3, the hand level), so a scan at Medium also identifies it. Once identified, it stays known for the rest of the encounter (`Encounter.identified`).
 
 ## Spec changes not yet applied

@@ -6,7 +6,7 @@
 import * as Phaser from 'phaser';
 import { Captain } from '../ai/captain';
 import { CAPTAINS, CARDS, CARD_ORDER, HULLS, RANGE_NAMES, TUNING, UI_TIMING, type CardId } from '../data/tuning';
-import { describePayment, describePlayed } from '../rules/describe';
+import { cardText, describePayment, describePlayed } from '../rules/describe';
 import { runEncounter } from '../rules/driver';
 import { commitCost, commitSignature, newEncounter, rollBuild } from '../rules/encounter';
 import { mulberry32, pick } from '../rules/rng';
@@ -588,7 +588,7 @@ export class EncounterScene extends Phaser.Scene {
     else this.label(x + w - 20, y + 5, '0', 13, TXT.dim);
     this.label(x + 8, y + 26, c.name, 16, o.dim ? TXT.off : TXT.bright, w - 16);
     this.label(x + 8, y + 48, c.type.toUpperCase(), 11, TXT.dim);
-    this.label(x + 8, y + 70, c.text, 13, o.dim ? TXT.off : TXT.normal, w - 16);
+    this.label(x + 8, y + 70, cardText(c), 13, o.dim ? TXT.off : TXT.normal, w - 16);
     if (c.ranges) {
       ['L', 'M', 'C'].forEach((letter, ri) => {
         const on = c.ranges!.includes(ri as 0 | 1 | 2);

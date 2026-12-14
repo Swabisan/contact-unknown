@@ -13,6 +13,7 @@ export interface CardDef {
   name: string;
   type: CardType;
   cost: number;
+  /** {stat} is filled in from this card's stats; {s:stat} adds an s unless the stat is 1. */
   text: string;
   // maneuver
   move?: number; // bands toward the enemy (+) or away (−)
@@ -35,31 +36,31 @@ export interface CardDef {
 
 const CARD_TABLE = {
   // Maneuvers resolve first, so they set the range the weapons fire at.
-  afterburner: { name: 'Afterburner', type: 'maneuver', cost: 1, move: 2, text: 'Close 2 range bands.' },
-  reverse: { name: 'Hard Reverse', type: 'maneuver', cost: 1, move: -2, text: 'Open 2 range bands.' },
-  evasive: { name: 'Evasive Roll', type: 'maneuver', cost: 2, dodge: 1, text: 'The first enemy weapon that would hit you misses.' },
+  afterburner: { name: 'Afterburner', type: 'maneuver', cost: 1, move: 2, text: 'Close {move} range band{s:move}.' },
+  reverse: { name: 'Hard Reverse', type: 'maneuver', cost: 1, move: -2, text: 'Open {move} range band{s:move}.' },
+  evasive: { name: 'Evasive Roll', type: 'maneuver', cost: 2, dodge: 1, text: 'Dodge {dodge} enemy weapon{s:dodge} that would hit you.' },
   stationKeep: { name: 'Station Keep', type: 'maneuver', cost: 1, anchor: true, text: 'Nobody changes range this turn.' },
 
   // Sensors resolve second.
-  scan: { name: 'Active Scan', type: 'sensor', cost: 1, scan: 1, text: 'Next turn, see one reveal level deeper.' },
-  lock: { name: 'Target Lock', type: 'sensor', cost: 1, lock: 1, text: 'Your weapons deal +1 damage this turn.' },
-  jammer: { name: 'Jammer', type: 'sensor', cost: 1, jam: 1, text: 'Enemy sensors fail this turn. Next turn they see one level less.' },
+  scan: { name: 'Active Scan', type: 'sensor', cost: 1, scan: 1, text: 'Next turn, see {scan} reveal level{s:scan} deeper.' },
+  lock: { name: 'Target Lock', type: 'sensor', cost: 1, lock: 1, text: 'Your weapons deal +{lock} damage this turn.' },
+  jammer: { name: 'Jammer', type: 'sensor', cost: 1, jam: 1, text: 'Enemy sensors fail this turn. Next turn they see {jam} level{s:jam} less.' },
 
   // Shields resolve third and last for this turn only.
-  deflector: { name: 'Deflector', type: 'shield', cost: 1, shield: 3, text: 'Block 3 damage this turn.' },
-  aegis: { name: 'Aegis Screen', type: 'shield', cost: 2, shield: 6, text: 'Block 6 damage this turn.' },
-  pointDefense: { name: 'Point Defense', type: 'shield', cost: 1, shield: 1, pointDefense: true, text: 'Shoot down every enemy missile. Block 1 damage.' },
+  deflector: { name: 'Deflector', type: 'shield', cost: 1, shield: 3, text: 'Block {shield} damage this turn.' },
+  aegis: { name: 'Aegis Screen', type: 'shield', cost: 2, shield: 6, text: 'Block {shield} damage this turn.' },
+  pointDefense: { name: 'Point Defense', type: 'shield', cost: 1, shield: 1, pointDefense: true, text: 'Shoot down every enemy missile. Block {shield} damage.' },
 
   // Weapons resolve last, at the range left after maneuvers.
-  laser: { name: 'Pulse Laser', type: 'weapon', cost: 1, damage: 2, ranges: [0, 1, 2], text: '2 damage.' },
-  railgun: { name: 'Railgun', type: 'weapon', cost: 2, damage: 3, ranges: [0, 1], text: '3 damage.' },
-  lance: { name: 'Siege Lance', type: 'weapon', cost: 3, damage: 5, ranges: [0], text: '5 damage.' },
-  torpedo: { name: 'Torpedo', type: 'weapon', cost: 3, damage: 5, ranges: [1, 2], missile: true, text: '5 damage. Missile.' },
-  autocannon: { name: 'Autocannon', type: 'weapon', cost: 2, damage: 4, ranges: [2], text: '4 damage.' },
+  laser: { name: 'Pulse Laser', type: 'weapon', cost: 1, damage: 2, ranges: [0, 1, 2], text: '{damage} damage.' },
+  railgun: { name: 'Railgun', type: 'weapon', cost: 2, damage: 3, ranges: [0, 1], text: '{damage} damage.' },
+  lance: { name: 'Siege Lance', type: 'weapon', cost: 3, damage: 5, ranges: [0], text: '{damage} damage.' },
+  torpedo: { name: 'Torpedo', type: 'weapon', cost: 3, damage: 5, ranges: [1, 2], missile: true, text: '{damage} damage. Missile.' },
+  autocannon: { name: 'Autocannon', type: 'weapon', cost: 2, damage: 4, ranges: [2], text: '{damage} damage.' },
 
   // Decoys are the bluff: they do nothing but inflate the signature the enemy sees.
-  decoy: { name: 'Decoy Beacon', type: 'decoy', cost: 1, fakeSignature: 2, text: 'Does nothing. Adds 2 to your signature.' },
-  echo: { name: 'Ghost Echo', type: 'decoy', cost: 0, fakeSignature: 1, text: 'Does nothing. Adds 1 to your signature.' },
+  decoy: { name: 'Decoy Beacon', type: 'decoy', cost: 1, fakeSignature: 2, text: 'Does nothing. Adds {fakeSignature} to your signature.' },
+  echo: { name: 'Ghost Echo', type: 'decoy', cost: 0, fakeSignature: 1, text: 'Does nothing. Adds {fakeSignature} to your signature.' },
 } satisfies Record<string, CardDef>;
 
 export type CardId = keyof typeof CARD_TABLE;
