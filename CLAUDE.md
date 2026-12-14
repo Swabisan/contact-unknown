@@ -23,8 +23,9 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 
 ## Run locally
 
-- `./play.sh` (or `npm run play`): install dependencies if needed, build, and open the built game in the browser.
+- `npm install`: install dependencies.
 - `npm run dev`: dev server with hot reload. Add `?watch` to the URL to watch AI vs AI.
+- `npm run build`, then `npm run preview -- --open`: build the game and open the built version in the browser.
 - `npm test`: rules tests and the simulation. `npx vitest run tests/sim.test.ts --silent=false` shows the balance line.
 - `npm run typecheck`
 
