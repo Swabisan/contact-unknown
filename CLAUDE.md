@@ -18,6 +18,7 @@ Phaser 4 + TypeScript + Vite; Vitest for tests. Node 24.
 - `src/ai/captain.ts`: the AI controller. `src/ai/sim.ts`: the AI-vs-AI simulation, shared by the tests and the dev panel.
 - `src/client/`: Phaser screens. `LocalController.ts` turns player input into controller answers.
 - `src/dev/`: the dev tuning panel (DOM, not Phaser). `main.ts` loads it only when `import.meta.env.DEV`, so the release build leaves it out. `tunables.ts` addresses config numbers by path (`CARDS.laser.damage`); `tuningSource.ts` rewrites those literals in tuning.ts, and the `save-tuning` plugin in `vite.config.ts` calls it from the dev server.
+- `scripts/package-itch.mjs`: zips `dist/` for itch.io.
 - `tests/`: rules tests, a 500-game AI-vs-AI simulation that prints balance stats, and a check that the panel can find and save every number in tuning.ts.
 
 Moves come from a `Controller` (local player, AI, later remote). The rules never know which kind it is. Screens draw only from a `PlayerView`, never from the full state.
@@ -29,6 +30,7 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 - `npm run build`, then `npm run preview -- --open`: build the game and open the built version in the browser.
 - `npm test`: rules tests and the simulation. `npx vitest run tests/sim.test.ts --silent=false` shows the balance line.
 - `npm run typecheck`
+- `npm run package`: build, then write `release/contact-unknown-<version>.zip` for itch.io.
 
 ## Rules for working here
 

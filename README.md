@@ -30,6 +30,7 @@ Open the local URL that Vite prints. To watch two AI captains play each other, a
 | `npm run dev` | Starts a dev server with hot reload. |
 | `npm run build` | Typechecks, then builds the game into `dist/`. |
 | `npm run preview` | Serves the built game from `dist/`. Run `npm run preview -- --open` to open it in a browser. |
+| `npm run package` | Builds, then zips the game for itch.io into `release/`. |
 | `npm test` | Runs the rules tests and a 500-game AI-vs-AI simulation. |
 | `npm run typecheck` | Typechecks without building. |
 
@@ -49,7 +50,7 @@ Under `npm run dev`, press `` ` `` (backtick) to open a panel beside the game. I
 - **Run sim** plays 500 AI-vs-AI encounters with the numbers you have now, next to the numbers in the file: how fights end, average length, and win rates by hull and by captain. Every run uses the same seeds, so any difference comes from the numbers.
 - **Save to tuning.ts** writes your changes into the file, keeping its comments and layout, and the page reloads with them. Until you save, changes are kept in the browser, so a reload does not lose them.
 
-Card text fills in its numbers from the card's stats (`'{damage} damage.'`), so it stays true as you tune. The panel is only in the dev server; `npm run build` leaves it out.
+Card text fills in its numbers from the card's stats (`'{damage} damage.'`), so it stays true as you tune. The panel is only in the dev server; `npm run build` and `npm run package` leave it out.
 
 ## How to play
 
@@ -84,6 +85,7 @@ Everything works with a mouse, touch or the keyboard.
 | `src/ai/sim.ts` | The AI-vs-AI simulation, used by the tests and the tuning panel. |
 | `src/client/` | The Phaser screens, and the controller that turns player input into moves. |
 | `src/dev/` | The tuning panel. Dev server only. |
+| `scripts/package-itch.mjs` | Zips the build for itch.io. |
 | `tests/` | Rules tests, the AI-vs-AI simulation, and checks that the tuning panel can save every number. |
 
 Moves come from a controller: the local player, the AI, or later a remote player. The rules never know which kind it is. The screens draw only from what one side is allowed to see, never from the full game state.
@@ -96,11 +98,9 @@ Moves come from a controller: the local player, the AI, or later a remote player
 
 ## Publishing to itch.io
 
-1. Run `npm run build`.
-2. Zip the contents of `dist/`, so that `index.html` is at the root of the zip.
-3. Upload the zip to itch.io as an HTML5 project.
-
-The build uses relative asset paths, so it runs from the subfolder that itch.io serves it from.
+1. Run `npm run package`. It builds the game, checks that the page loads its files by relative paths (itch.io serves the game from a subfolder), and writes `release/contact-unknown-<version>.zip` with `index.html` at its root. The version comes from `package.json`.
+2. On itch.io, create a project with **Kind of project: HTML**, upload the zip, and tick **This file will be played in the browser**.
+3. Under **Embed options**, set the viewport to **1280 × 720** (the game scales to fit, keeping 16:9) and turn on the **Fullscreen button**. For tablets, tick **Mobile friendly** with **Landscape** orientation.
 
 ## Design documents
 
