@@ -1,0 +1,120 @@
+import type { CardId, HullClassId, RangeIndex } from '../data/tuning';
+
+/** The two ships. The rules never know which one is a human. */
+export type Side = 0 | 1;
+export const SIDES = [0, 1] as const;
+export const other = (s: Side): Side => (s === 0 ? 1 : 0);
+
+/** What a ship puts face-down in the commit step. */
+export interface Commit {
+  cards: number[]; // indices into the hand
+  thrust: -1 | 0 | 1; // +1 toward the enemy, −1 away
+  brace: boolean;
+}
+
+export type Decision = 'hold' | 'fold';
+
+/** Hand indices to give up. The rest of the fold cost comes off max HP. */
+export interface FoldPayment {
+  cards: number[];
+}
+
+export interface Ship {
+  hullClass: HullClassId;
+  hp: number;
+  maxHp: number;
+  energy: number;
+  deck: CardId[]; // draw pile; the top is the end of the array
+  hand: CardId[];
+  discard: CardId[];
+  /** Change to this ship's reveal level next turn (its scans minus enemy jams). */
+  revealMod: number;
+}
+
+/**
+ * commit: both ships choose face-down.
+ * decide: bets are visible; both choose hold or fold.
+ * resolve: both held and the exchange has played out.
+ * pay: someone folded and owes the fold cost.
+ * over: the encounter has ended.
+ */
+export type Phase = 'commit' | 'decide' | 'resolve' | 'pay' | 'over';
+
+/** A commit with the cards named, for showing after it is revealed. */
+export interface Played {
+  cards: CardId[];
+  thrust: -1 | 0 | 1;
+  brace: boolean;
+}
+
+export interface Payment {
+  cards: CardId[];
+  maxHp: number;
+}
+
+export interface Result {
+  /** null when nobody won: mutual destruction, or both folded. */
+  winner: Side | null;
+  how: 'hull' | 'fold' | 'bothFold';
+  /** Hull at 0, or max HP worn to 0 by a fold. */
+  destroyed: [boolean, boolean];
+  paid: [Payment | null, Payment | null];
+  /** Cards the winner takes from the folder. */
+  loot: CardId[];
+}
+
+/** One log line. `actor` is the ship it is about; text reads from that ship's side. */
+export interface LogLine {
+  turn: number;
+  actor: Side | null;
+  text: string;
+}
+
+export interface Encounter {
+  turn: number;
+  range: RangeIndex;
+  phase: Phase;
+  ships: [Ship, Ship];
+  commits: [Commit | null, Commit | null];
+  decisions: [Decision | null, Decision | null];
+  lastReveal: [Played, Played] | null;
+  log: LogLine[];
+  result: Result | null;
+}
+
+/** Everything one ship is allowed to know. Controllers and screens only ever get this. */
+export interface PlayerView {
+  side: Side;
+  turn: number;
+  phase: Phase;
+  range: RangeIndex;
+  foldCost: number;
+  revealLevel: number;
+  me: {
+    hullClass: HullClassId;
+    hp: number;
+    maxHp: number;
+    energy: number;
+    hand: CardId[];
+    build: CardId[];
+    deckCount: number;
+    discardCount: number;
+    commit: Commit | null;
+    bet: number | null;
+    decision: Decision | null;
+  };
+  enemy: {
+    hullClass: HullClassId | null;
+    hp: number;
+    maxHp: number;
+    handCount: number;
+    deckList: CardId[] | null;
+    hand: CardId[] | null;
+    committed: Played | null;
+    bet: number | null;
+    decision: Decision | null;
+  };
+  lastReveal: { mine: Played; theirs: Played } | null;
+  log: LogLine[];
+  result: Result | null;
+}

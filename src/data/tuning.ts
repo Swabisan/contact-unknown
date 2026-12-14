@@ -1,0 +1,143 @@
+/**
+ * Every card stat and tuning number in the game (SPEC, architecture rule 3).
+ * Tune here by hand. No other file holds a gameplay number.
+ */
+
+export type CardType = 'maneuver' | 'sensor' | 'shield' | 'weapon' | 'decoy';
+
+/** 0 = Long, 1 = Medium, 2 = Close. A higher number is closer. */
+export type RangeIndex = 0 | 1 | 2;
+export const RANGE_NAMES = ['Long', 'Medium', 'Close'] as const;
+
+export interface CardDef {
+  name: string;
+  type: CardType;
+  cost: number;
+  text: string;
+  // maneuver
+  move?: number; // bands toward the enemy (+) or away (−)
+  anchor?: boolean; // nobody changes range this turn
+  dodge?: number; // enemy weapons that miss you this turn
+  // sensor
+  scan?: number; // your reveal level next turn
+  lock?: number; // + damage on each of your weapons this turn
+  jam?: number; // enemy sensors fail this turn, and their reveal level next turn drops by this
+  // shield
+  shield?: number;
+  pointDefense?: boolean; // shoots down enemy missiles
+  // weapon
+  damage?: number;
+  ranges?: readonly RangeIndex[];
+  missile?: boolean;
+  // decoy
+  fakeBet?: number; // added to your visible bet
+}
+
+const CARD_TABLE = {
+  // Maneuvers resolve first, so they set the range the weapons fire at.
+  afterburner: { name: 'Afterburner', type: 'maneuver', cost: 1, move: 2, text: 'Close 2 range bands.' },
+  reverse: { name: 'Hard Reverse', type: 'maneuver', cost: 1, move: -2, text: 'Open 2 range bands.' },
+  evasive: { name: 'Evasive Roll', type: 'maneuver', cost: 2, dodge: 1, text: 'The first enemy weapon that would hit you misses.' },
+  stationKeep: { name: 'Station Keep', type: 'maneuver', cost: 1, anchor: true, text: 'Nobody changes range this turn.' },
+
+  // Sensors resolve second.
+  scan: { name: 'Active Scan', type: 'sensor', cost: 1, scan: 1, text: 'Next turn, see one reveal level deeper.' },
+  lock: { name: 'Target Lock', type: 'sensor', cost: 1, lock: 1, text: 'Your weapons deal +1 damage this turn.' },
+  jammer: { name: 'Jammer', type: 'sensor', cost: 1, jam: 1, text: 'Enemy sensors fail this turn. Next turn they see one level less.' },
+
+  // Shields resolve third and last for this turn only.
+  deflector: { name: 'Deflector', type: 'shield', cost: 1, shield: 3, text: 'Block 3 damage this turn.' },
+  aegis: { name: 'Aegis Screen', type: 'shield', cost: 2, shield: 6, text: 'Block 6 damage this turn.' },
+  pointDefense: { name: 'Point Defense', type: 'shield', cost: 1, shield: 1, pointDefense: true, text: 'Shoot down every enemy missile. Block 1 damage.' },
+
+  // Weapons resolve last, at the range left after maneuvers.
+  laser: { name: 'Pulse Laser', type: 'weapon', cost: 1, damage: 2, ranges: [0, 1, 2], text: '2 damage.' },
+  railgun: { name: 'Railgun', type: 'weapon', cost: 2, damage: 3, ranges: [0, 1], text: '3 damage.' },
+  lance: { name: 'Siege Lance', type: 'weapon', cost: 3, damage: 5, ranges: [0], text: '5 damage.' },
+  torpedo: { name: 'Torpedo', type: 'weapon', cost: 3, damage: 5, ranges: [1, 2], missile: true, text: '5 damage. Missile.' },
+  autocannon: { name: 'Autocannon', type: 'weapon', cost: 2, damage: 4, ranges: [2], text: '4 damage.' },
+
+  // Decoys are the bluff: they do nothing but inflate the bet the enemy sees.
+  decoy: { name: 'Decoy Beacon', type: 'decoy', cost: 1, fakeBet: 2, text: 'Does nothing. Adds 2 to your visible bet.' },
+  echo: { name: 'Ghost Echo', type: 'decoy', cost: 0, fakeBet: 1, text: 'Does nothing. Adds 1 to your visible bet.' },
+} satisfies Record<string, CardDef>;
+
+export type CardId = keyof typeof CARD_TABLE;
+export const CARDS: Record<CardId, CardDef> = CARD_TABLE;
+export const CARD_ORDER = Object.keys(CARDS) as CardId[];
+
+export type HullClassId = 'corvette' | 'frigate' | 'monitor';
+
+export interface HullDef {
+  name: string;
+  hull: number;
+  /** Always in the deck. */
+  core: CardId[];
+  /** Weights for filling the rest of the deck at random. */
+  pool: Partial<Record<CardId, number>>;
+}
+
+export const HULLS: Record<HullClassId, HullDef> = {
+  corvette: {
+    name: 'Corvette',
+    hull: 14,
+    core: ['laser', 'laser', 'autocannon', 'afterburner', 'evasive', 'decoy'],
+    pool: { autocannon: 2, laser: 1, torpedo: 1, afterburner: 1, evasive: 1, deflector: 2, scan: 1, lock: 2, jammer: 1, echo: 1 },
+  },
+  frigate: {
+    name: 'Frigate',
+    hull: 18,
+    core: ['laser', 'railgun', 'torpedo', 'deflector', 'scan', 'decoy'],
+    pool: { laser: 2, railgun: 2, torpedo: 1, deflector: 2, pointDefense: 1, aegis: 1, afterburner: 1, reverse: 1, scan: 1, lock: 1, jammer: 1, echo: 1 },
+  },
+  monitor: {
+    name: 'Monitor',
+    hull: 22,
+    core: ['railgun', 'railgun', 'lance', 'aegis', 'deflector', 'echo'],
+    pool: { lance: 1, railgun: 1, laser: 1, aegis: 1, deflector: 2, pointDefense: 2, reverse: 2, stationKeep: 2, lock: 1, jammer: 1, decoy: 1 },
+  },
+};
+
+export const TUNING = {
+  deckSize: 12,
+  maxCopies: 3,
+  handSize: 5, // draw up to this many at the start of each turn
+  energyPerTurn: 3, // gained each turn; unspent energy carries over
+  energyMax: 6,
+  startRange: 0 as RangeIndex,
+  foldCost: [1, 2, 3], // by range: Long, Medium, Close
+  thrust: { cost: 1, move: 1 },
+  brace: { cost: 1, shield: 2 },
+  reveal: {
+    byRange: [1, 2, 3], // base reveal level at Long, Medium, Close
+    min: 1,
+    max: 4,
+    // what each level shows of the enemy
+    hullClass: 1,
+    deckList: 2,
+    hand: 3,
+    committed: 4, // their face-down cards, before you hold or fold
+  },
+};
+
+export interface CaptainDef {
+  name: string;
+  bluffRate: number; // chance to play decoys when its hand is weak
+  closeBias: number; // tie-break toward closer ranges, 0–1
+  shieldBias: number; // chance to spend on defense
+  scanRate: number; // chance to play sensors
+  foldAt: number; // folds when expected damage ≥ this × current hull
+  threatPerBet: number; // damage it expects per point of enemy bet
+  payInCards: number; // chance to pay a fold in cards rather than max HP
+}
+
+export const CAPTAINS: Record<'reckless' | 'cagey', CaptainDef> = {
+  reckless: { name: 'Reckless', bluffRate: 0.45, closeBias: 0.8, shieldBias: 0.2, scanRate: 0.2, foldAt: 1.2, threatPerBet: 1.4, payInCards: 0.3 },
+  cagey: { name: 'Cagey', bluffRate: 0.15, closeBias: 0.3, shieldBias: 0.6, scanRate: 0.5, foldAt: 0.7, threatPerBet: 1.6, payInCards: 0.8 },
+};
+
+export const UI_TIMING = {
+  resolvePauseMs: 600, // pause after each exchange resolves
+  watchPauseMs: 900, // extra pause per step in ?watch mode (AI vs AI)
+  watchRestartMs: 3000,
+};

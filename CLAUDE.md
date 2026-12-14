@@ -1,0 +1,44 @@
+# Cold Contact (working title)
+
+5-day solo game jam, started 2026-12-14. [SPEC.md](SPEC.md) is the source of truth; [LATER.md](LATER.md) lists features cut from the jam.
+
+## Spec summary
+
+A browser card duel. Two warships meet in uncharted space. Each turn: both draw cards and gain energy, **commit** cards and base actions face-down (each side sees only the other's energy bet), then **hold or fold** at the same time. Folding ends the encounter: the folder pays cards (the enemy loots them) or max HP, and the cost rises as range closes. If both hold, cards resolve in order: maneuvers, sensors, shields, weapons. Range (Long, Medium, Close) sets what your sensors reveal and which weapons can fire. Decoys inflate the bet; they are the bluff.
+
+A run is a string of encounters with one random build: win to raise your streak and haul, extract to bank it, die to reroll. Later: a Node + WebSocket server for PvP and ghosts.
+
+## Engine and layout
+
+Phaser 4 + TypeScript + Vite; Vitest for tests. Node 24.
+
+- `src/data/tuning.ts`: the config file. Every card stat and tuning number.
+- `src/rules/`: game rules in plain TypeScript. **No Phaser imports**; the server will reuse this code.
+  - `encounter.ts`: the state steps. `view.ts`: what one side may see. `driver.ts`: runs a turn by asking two controllers.
+- `src/ai/captain.ts`: the AI controller.
+- `src/client/`: Phaser screens. `LocalController.ts` turns player input into controller answers.
+- `tests/`: rules tests, plus a 500-game AI-vs-AI simulation that prints balance stats.
+
+Moves come from a `Controller` (local player, AI, later remote). The rules never know which kind it is. Screens draw only from a `PlayerView`, never from the full state.
+
+## Run locally
+
+- `./play.sh` (or `npm run play`): install dependencies if needed, build, and open the built game in the browser.
+- `npm run dev`: dev server with hot reload. Add `?watch` to the URL to watch AI vs AI.
+- `npm test`: rules tests and the simulation. `npx vitest run tests/sim.test.ts --silent=false` shows the balance line.
+- `npm run typecheck`
+
+## Rules for working here
+
+1. **Every tunable number lives in `src/data/tuning.ts`**: speeds, costs, timers, spawn rates, card stats, AI values. No other file holds a gameplay or timing number.
+2. **One feature per commit.**
+3. **Never add a feature listed in LATER.md without asking first.**
+4. Keep `src/rules/` free of Phaser and DOM code.
+
+## Decisions made beyond the spec
+
+- Thrust is two actions, in and out. Range is one shared distance, and both ships' moves add up.
+- Energy carries over: +3 per turn, capped at 6. The hand refills to 5 each turn.
+- You hold or fold only after both bets are shown. Fold payment cards come from your hand, picked by the folder; the rest of the cost comes off max HP.
+- Reveal levels: 1 hull class (Long), 2 deck list (Medium), 3 hand (Close), 4 the enemy's face-down cards (Close plus Active Scan). Jammers lower the enemy's level.
+- A win by hull damage does not yet pick a loot card; that waits for the loot screen.
