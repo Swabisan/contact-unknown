@@ -47,7 +47,6 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 
 ## Spec changes not yet applied
 
-- **In-fiction terms** (SPEC, Terms): the screen, the D key and README.md use engage, disengage and signature, but the code identifiers still use hold, fold and bet. Rename them in one commit.
 - **Pilot names** (SPEC, Multiplayer): the reveal shows the pilot's name (a player's username, or an NPC persona's name) instead of HUMAN or GHOST.
 - **PICO-8-style look** (SPEC, Screen): art on a 320×180 grid scaled up by whole numbers, a 16-color palette, 8×8 icons; text at full resolution. Do it as its own commit. Which palette to use (PICO-8's 16 colors or another set) is still open.
 - **Ghost lock-in timing** (SPEC, Multiplayer): ghosts imitate a human's commit timing. Do it with the "enemy has committed" indicator in the multiplayer work; local play has no lock-in tell yet.

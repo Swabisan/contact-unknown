@@ -12,13 +12,13 @@ export interface Commit {
   brace: boolean;
 }
 
-export type Decision = 'hold' | 'fold';
+export type Decision = 'engage' | 'disengage';
 
 /** Who flies a ship. Hidden from the enemy until their sensors identify it (SPEC: hidden pilot). */
 export type PilotKind = 'human' | 'ghost';
 
-/** Hand indices to give up. The rest of the fold cost comes off max HP. */
-export interface FoldPayment {
+/** Hand indices to give up. The rest of the disengage cost comes off max HP. */
+export interface DisengagePayment {
   cards: number[];
 }
 
@@ -36,9 +36,9 @@ export interface Ship {
 
 /**
  * commit: both ships choose face-down.
- * decide: bets are visible; both choose hold or fold.
- * resolve: both held and the exchange has played out.
- * pay: someone folded and owes the fold cost.
+ * decide: signatures are visible; both choose to engage or disengage.
+ * resolve: both engaged and the exchange has played out.
+ * pay: someone disengaged and owes the disengage cost.
  * over: the encounter has ended.
  */
 export type Phase = 'commit' | 'decide' | 'resolve' | 'pay' | 'over';
@@ -56,13 +56,13 @@ export interface Payment {
 }
 
 export interface Result {
-  /** null when nobody won: mutual destruction, or both folded. */
+  /** null when nobody won: mutual destruction, or both disengaged. */
   winner: Side | null;
-  how: 'hull' | 'fold' | 'bothFold';
-  /** Hull at 0, or max HP worn to 0 by a fold. */
+  how: 'hull' | 'disengage' | 'bothDisengage';
+  /** Hull at 0, or max HP worn to 0 by disengaging. */
   destroyed: [boolean, boolean];
   paid: [Payment | null, Payment | null];
-  /** Cards the winner takes from the folder. */
+  /** Cards the winner takes from the ship that disengaged. */
   loot: CardId[];
 }
 
@@ -94,7 +94,7 @@ export interface PlayerView {
   turn: number;
   phase: Phase;
   range: RangeIndex;
-  foldCost: number;
+  disengageCost: number;
   revealLevel: number;
   me: {
     hullClass: HullClassId;
@@ -106,7 +106,7 @@ export interface PlayerView {
     deckCount: number;
     discardCount: number;
     commit: Commit | null;
-    bet: number | null;
+    signature: number | null;
     decision: Decision | null;
   };
   enemy: {
@@ -118,7 +118,7 @@ export interface PlayerView {
     deckList: CardId[] | null;
     hand: CardId[] | null;
     committed: Played | null;
-    bet: number | null;
+    signature: number | null;
     decision: Decision | null;
   };
   lastReveal: { mine: Played; theirs: Played } | null;

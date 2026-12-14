@@ -3,15 +3,15 @@
  * A controller can be the local player, the AI, or later a remote player; the driver
  * treats them all the same and hands each one only its own view.
  */
-import { applyCommits, applyDecisions, applyPayments, foldCost, resolveTurn, startTurn } from './encounter';
+import { applyCommits, applyDecisions, applyPayments, disengageCost, resolveTurn, startTurn } from './encounter';
 import type { Rng } from './rng';
-import { SIDES, type Commit, type Decision, type Encounter, type FoldPayment, type PlayerView, type Result, type Side } from './types';
+import { SIDES, type Commit, type Decision, type DisengagePayment, type Encounter, type PlayerView, type Result, type Side } from './types';
 import { viewFor } from './view';
 
 export interface Controller {
   commit(view: PlayerView): Promise<Commit>;
   decide(view: PlayerView): Promise<Decision>;
-  pay(view: PlayerView, cost: number): Promise<FoldPayment>;
+  pay(view: PlayerView, cost: number): Promise<DisengagePayment>;
 }
 
 export type EncounterEvent = 'turnStart' | 'committed' | 'decided' | 'resolved' | 'over';
@@ -46,11 +46,11 @@ export async function runEncounter(
     await emit('decided');
 
     if (e.phase === 'pay') {
-      const cost = foldCost(e);
+      const cost = disengageCost(e);
       const payments = await Promise.all(
-        SIDES.map((s) => (e.decisions[s] === 'fold' ? controllers[s].pay(view(s), cost) : Promise.resolve(null))),
+        SIDES.map((s) => (e.decisions[s] === 'disengage' ? controllers[s].pay(view(s), cost) : Promise.resolve(null))),
       );
-      applyPayments(e, payments as [FoldPayment | null, FoldPayment | null]);
+      applyPayments(e, payments as [DisengagePayment | null, DisengagePayment | null]);
     } else {
       resolveTurn(e);
       await emit('resolved');

@@ -11,7 +11,7 @@ import {
   type Commit,
   type Decision,
   type Encounter,
-  type FoldPayment,
+  type DisengagePayment,
   type Payment,
   type PilotKind,
   type Played,
@@ -115,9 +115,9 @@ export function commitCost(hand: CardId[], c: Commit): number {
   );
 }
 
-/** The bet the enemy sees: real energy spent plus whatever decoys add. */
-export function commitBet(hand: CardId[], c: Commit): number {
-  return commitCost(hand, c) + sum(c.cards.map((i) => CARDS[hand[i]].fakeBet ?? 0));
+/** The signature the enemy sees: real energy spent plus whatever decoys add. */
+export function commitSignature(hand: CardId[], c: Commit): number {
+  return commitCost(hand, c) + sum(c.cards.map((i) => CARDS[hand[i]].fakeSignature ?? 0));
 }
 
 export function validateCommit(ship: Ship, c: Commit): string | null {
@@ -152,29 +152,29 @@ export function applyCommits(e: Encounter, commits: [Commit, Commit]) {
   e.phase = 'decide';
 }
 
-export function betOf(e: Encounter, s: Side): number | null {
+export function signatureOf(e: Encounter, s: Side): number | null {
   const c = e.commits[s];
-  return c ? commitBet(e.ships[s].hand, c) : null;
+  return c ? commitSignature(e.ships[s].hand, c) : null;
 }
 
-/** Step 3: both choose hold or fold at the same time. */
+/** Step 3: both choose to engage or disengage at the same time. */
 export function applyDecisions(e: Encounter, decisions: [Decision, Decision]) {
   if (e.phase !== 'decide') throw new Error(`cannot decide during ${e.phase}`);
-  e.decisions = [decisions[0] === 'fold' ? 'fold' : 'hold', decisions[1] === 'fold' ? 'fold' : 'hold'];
-  e.phase = e.decisions.includes('fold') ? 'pay' : 'resolve';
+  e.decisions = [decisions[0] === 'disengage' ? 'disengage' : 'engage', decisions[1] === 'disengage' ? 'disengage' : 'engage'];
+  e.phase = e.decisions.includes('disengage') ? 'pay' : 'resolve';
 }
 
-export function foldCost(e: Encounter): number {
-  return TUNING.foldCost[e.range];
+export function disengageCost(e: Encounter): number {
+  return TUNING.disengageCost[e.range];
 }
 
-/** Each folder pays the fold cost in hand cards (the enemy loots them) or max HP (nobody gets it). */
-export function applyPayments(e: Encounter, payments: [FoldPayment | null, FoldPayment | null]) {
+/** Each ship that disengages pays the disengage cost in hand cards (the enemy loots them) or max HP (nobody gets it). */
+export function applyPayments(e: Encounter, payments: [DisengagePayment | null, DisengagePayment | null]) {
   if (e.phase !== 'pay') throw new Error(`cannot pay during ${e.phase}`);
-  const cost = foldCost(e);
+  const cost = disengageCost(e);
   const paid: [Payment | null, Payment | null] = [null, null];
   for (const s of SIDES) {
-    if (e.decisions[s] !== 'fold') continue;
+    if (e.decisions[s] !== 'disengage') continue;
     const ship = e.ships[s];
     const asked = payments[s]?.cards ?? [];
     const indices = [...new Set(asked)]
@@ -189,19 +189,19 @@ export function applyPayments(e: Encounter, payments: [FoldPayment | null, FoldP
     log(e, s, `disengages and pays ${describePayment(paid[s]!)}`);
   }
   e.commits = [null, null]; // hand indices may be stale after paying with cards
-  const folders = SIDES.filter((s) => e.decisions[s] === 'fold');
+  const leaving = SIDES.filter((s) => e.decisions[s] === 'disengage');
   const destroyed: [boolean, boolean] = [e.ships[0].maxHp <= 0, e.ships[1].maxHp <= 0];
-  if (folders.length === 1) {
-    const folder = folders[0];
-    e.result = { winner: other(folder), how: 'fold', destroyed, paid, loot: paid[folder]!.cards };
+  if (leaving.length === 1) {
+    const leaver = leaving[0];
+    e.result = { winner: other(leaver), how: 'disengage', destroyed, paid, loot: paid[leaver]!.cards };
   } else {
-    e.result = { winner: null, how: 'bothFold', destroyed, paid, loot: [] };
+    e.result = { winner: null, how: 'bothDisengage', destroyed, paid, loot: [] };
   }
   e.phase = 'over';
 }
 
 /**
- * Both held: reveal, then resolve in the fixed order
+ * Both engaged: reveal, then resolve in the fixed order
  * maneuvers → sensors → shields → weapons. Weapons on both sides fire at once.
  */
 export function resolveTurn(e: Encounter) {

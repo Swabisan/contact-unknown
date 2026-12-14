@@ -4,7 +4,7 @@
  * hand at Close. Scans can push one level further: the enemy's face-down cards.
  */
 import { TUNING } from '../data/tuning';
-import { betOf, buildList, foldCost, played, revealLevel } from './encounter';
+import { buildList, disengageCost, played, revealLevel, signatureOf } from './encounter';
 import { other, type Encounter, type PlayerView, type Side } from './types';
 
 export function viewFor(e: Encounter, side: Side): PlayerView {
@@ -13,7 +13,7 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
   const them = e.ships[foe];
   const level = revealLevel(e, side);
   const R = TUNING.reveal;
-  const betsVisible = e.phase !== 'commit';
+  const signaturesVisible = e.phase !== 'commit';
   const theirCommit = e.commits[foe];
   const myCommit = e.commits[side];
   return {
@@ -21,7 +21,7 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
     turn: e.turn,
     phase: e.phase,
     range: e.range,
-    foldCost: foldCost(e),
+    disengageCost: disengageCost(e),
     revealLevel: level,
     me: {
       hullClass: me.hullClass,
@@ -33,7 +33,7 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
       deckCount: me.deck.length,
       discardCount: me.discard.length,
       commit: myCommit ? { ...myCommit, cards: [...myCommit.cards] } : null,
-      bet: betOf(e, side),
+      signature: signatureOf(e, side),
       decision: e.decisions[side],
     },
     enemy: {
@@ -45,7 +45,7 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
       deckList: level >= R.deckList ? buildList(them) : null,
       hand: level >= R.hand ? [...them.hand] : null,
       committed: level >= R.committed && e.phase === 'decide' && theirCommit ? played(them, theirCommit) : null,
-      bet: betsVisible ? betOf(e, foe) : null,
+      signature: signaturesVisible ? signatureOf(e, foe) : null,
       decision: e.phase === 'pay' || e.phase === 'over' ? e.decisions[foe] : null,
     },
     lastReveal: e.lastReveal ? { mine: e.lastReveal[side], theirs: e.lastReveal[foe] } : null,

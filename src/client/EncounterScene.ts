@@ -8,7 +8,7 @@ import { Captain } from '../ai/captain';
 import { CAPTAINS, CARDS, CARD_ORDER, HULLS, RANGE_NAMES, TUNING, UI_TIMING, type CardId } from '../data/tuning';
 import { describePayment, describePlayed } from '../rules/describe';
 import { runEncounter } from '../rules/driver';
-import { commitBet, commitCost, newEncounter, rollBuild } from '../rules/encounter';
+import { commitCost, commitSignature, newEncounter, rollBuild } from '../rules/encounter';
 import { mulberry32, pick } from '../rules/rng';
 import { other, type Commit, type PlayerView } from '../rules/types';
 import { LocalController, type Pending } from './LocalController';
@@ -58,7 +58,7 @@ export class EncounterScene extends Phaser.Scene {
   private layer!: Phaser.GameObjects.Container;
   private view: PlayerView | null = null;
   private pending: Pending | null = null;
-  private picked = new Set<number>(); // hand indices: cards to commit, or cards to pay a fold with
+  private picked = new Set<number>(); // hand indices: cards to commit, or cards to pay the disengage cost with
   private thrust: -1 | 0 | 1 = 0;
   private brace = false;
   private flash = '';
@@ -167,7 +167,7 @@ export class EncounterScene extends Phaser.Scene {
     this.render();
   }
 
-  /** Space: commit, hold, confirm payment, or start a new encounter. */
+  /** Space: commit, engage, confirm payment, or start a new encounter. */
   private primary() {
     const p = this.pending;
     if (!p) {
@@ -176,13 +176,13 @@ export class EncounterScene extends Phaser.Scene {
     }
     this.pending = null;
     if (p.kind === 'commit') p.resolve(this.draft());
-    else if (p.kind === 'decide') p.resolve('hold');
+    else if (p.kind === 'decide') p.resolve('engage');
     else p.resolve({ cards: [...this.picked] });
     this.resetDraft();
     this.render();
   }
 
-  private fold() {
+  private disengage() {
     const p = this.pending;
     if (p?.kind === 'commit') {
       this.flash = 'You engage or disengage after both signatures are shown. Commit first.';
@@ -190,7 +190,7 @@ export class EncounterScene extends Phaser.Scene {
     }
     if (p?.kind !== 'decide') return;
     this.pending = null;
-    p.resolve('fold');
+    p.resolve('disengage');
     this.render();
   }
 
@@ -205,7 +205,7 @@ export class EncounterScene extends Phaser.Scene {
       case 'enter':
         return this.focusables.find((f) => f.id === this.focusId)?.act();
       case 'd':
-        return this.fold();
+        return this.disengage();
       case 'q':
         return this.setThrust(-1);
       case 'e':
@@ -269,11 +269,11 @@ export class EncounterScene extends Phaser.Scene {
     this.bar(318, 20, 200, 16, e.hp, e.maxHp, hull?.hull ?? e.maxHp);
     this.label(526, 20, `${e.hp}/${e.maxHp}`, 14);
     this.label(590, 20, 'SIGNATURE', 14, TXT.dim);
-    if (e.bet === null) {
+    if (e.signature === null) {
       this.label(676, 21, v.phase === 'commit' ? 'shown once both commit' : '—', 13, TXT.dim);
     } else {
-      this.label(676, 17, String(e.bet), 20, TXT.bright);
-      this.pips(708, 20, Array(Math.min(e.bet, 12)).fill('full'), 7);
+      this.label(676, 17, String(e.signature), 20, TXT.bright);
+      this.pips(708, 20, Array(Math.min(e.signature, 12)).fill('full'), 7);
     }
 
     const seen = REVEALS.slice(0, v.revealLevel).join(', ');
@@ -296,7 +296,7 @@ export class EncounterScene extends Phaser.Scene {
 
     this.label(24, 182, 'FACE-DOWN', 14, TXT.dim);
     if (e.committed) this.label(130, 182, describePlayed(e.committed), 14, TXT.bright, 800);
-    else if (e.bet !== null && v.phase === 'decide')
+    else if (e.signature !== null && v.phase === 'decide')
       this.label(130, 182, 'hidden (needs Close range plus a scan)', 14, TXT.dim);
     else this.label(130, 182, '—', 14, TXT.dim);
 
@@ -329,7 +329,7 @@ export class EncounterScene extends Phaser.Scene {
     this.label(
       24,
       328,
-      `Disengage cost at ${RANGE_NAMES[v.range]}: ${v.foldCost} (cards or max HP). Weapons: L M C = ranges they fire at.`,
+      `Disengage cost at ${RANGE_NAMES[v.range]}: ${v.disengageCost} (cards or max HP). Weapons: L M C = ranges they fire at.`,
       13,
       TXT.dim,
     );
@@ -382,16 +382,16 @@ export class EncounterScene extends Phaser.Scene {
     if (v.result) {
       if (!this.watch) this.button('btn:primary', 700, by, 236, 'NEW ENCOUNTER  Space', 'idle', () => this.primary());
     } else if (p?.kind === 'commit') {
-      const bet = commitBet(me.hand, this.draft());
+      const sig = commitSignature(me.hand, this.draft());
       this.button('btn:out', 24, by, 180, '◀ THRUST OUT ● Q', this.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
       this.button('btn:in', 212, by, 180, 'THRUST IN ▶ ● E', this.thrust === 1 ? 'on' : 'idle', () => this.setThrust(1));
       this.button('btn:brace', 400, by, 150, `BRACE +${TUNING.brace.shield} ● B`, this.brace ? 'on' : 'idle', () =>
         this.toggleBrace(),
       );
-      this.button('btn:fold', 558, by, 134, 'DISENGAGE  D', 'off', () => {});
-      this.button('btn:primary', 700, by, 236, `COMMIT · sig ${bet}  Space`, 'idle', () => this.primary());
+      this.button('btn:disengage', 558, by, 134, 'DISENGAGE  D', 'off', () => {});
+      this.button('btn:primary', 700, by, 236, `COMMIT · sig ${sig}  Space`, 'idle', () => this.primary());
     } else if (p?.kind === 'decide') {
-      this.button('btn:fold', 24, by, 260, `DISENGAGE · pay ${v.foldCost}  D`, 'idle', () => this.fold());
+      this.button('btn:disengage', 24, by, 260, `DISENGAGE · pay ${v.disengageCost}  D`, 'idle', () => this.disengage());
       this.button('btn:primary', 700, by, 236, 'ENGAGE  Space', 'idle', () => this.primary());
     } else if (p?.kind === 'pay') {
       this.button('btn:primary', 700, by, 236, 'PAY  Space', 'idle', () => this.primary());
@@ -411,7 +411,7 @@ export class EncounterScene extends Phaser.Scene {
     if (p.kind === 'commit')
       return `TURN ${v.turn} · COMMIT face-down: pick cards (1–5) and actions, then Space. The enemy sees only your signature.`;
     if (p.kind === 'decide')
-      return `ENGAGE OR DISENGAGE · enemy signature ${v.enemy.bet}, yours ${v.me.bet}. Space engages; D disengages for ${v.foldCost}.`;
+      return `ENGAGE OR DISENGAGE · enemy signature ${v.enemy.signature}, yours ${v.me.signature}. Space engages; D disengages for ${v.disengageCost}.`;
     const n = this.picked.size;
     return `DISENGAGE COST ${p.cost}: pick cards to give the enemy (1–5); the rest is max HP. Now: ${n} card${n === 1 ? '' : 's'} + ${p.cost - n} max HP.`;
   }
@@ -443,13 +443,13 @@ export class EncounterScene extends Phaser.Scene {
     if (r.how === 'hull') {
       title = r.winner === null ? 'MUTUAL DESTRUCTION' : r.winner === me ? 'ENEMY DESTROYED' : 'YOUR HULL IS GONE';
       lines.push(r.winner === me ? 'You win.' : r.winner === null ? 'Both hulls hit 0 in the same exchange.' : 'You were destroyed.');
-    } else if (r.how === 'fold') {
-      const folder = r.winner === me ? them : me;
-      const paid = r.paid[folder]!;
-      title = folder === me ? 'YOU DISENGAGED' : 'ENEMY DISENGAGED';
-      lines.push(`${folder === me ? 'You' : 'They'} paid ${describePayment(paid)}.`);
+    } else if (r.how === 'disengage') {
+      const leaver = r.winner === me ? them : me;
+      const paid = r.paid[leaver]!;
+      title = leaver === me ? 'YOU DISENGAGED' : 'ENEMY DISENGAGED';
+      lines.push(`${leaver === me ? 'You' : 'They'} paid ${describePayment(paid)}.`);
       const names = paid.cards.map((id) => CARDS[id].name).join(', ');
-      if (folder === me) lines.push(paid.cards.length ? `The enemy loots: ${names}.` : 'You paid in max HP, so the enemy loots nothing.');
+      if (leaver === me) lines.push(paid.cards.length ? `The enemy loots: ${names}.` : 'You paid in max HP, so the enemy loots nothing.');
       else lines.push(paid.cards.length ? `You win and loot: ${names}.` : 'You win. They paid in max HP, so there is nothing to loot.');
     } else {
       title = 'BOTH DISENGAGED';

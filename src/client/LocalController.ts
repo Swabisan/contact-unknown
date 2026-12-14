@@ -1,11 +1,11 @@
 /** The local player as a controller: each request waits until the screen answers it. */
 import type { Controller } from '../rules/driver';
-import type { Commit, Decision, FoldPayment, PlayerView } from '../rules/types';
+import type { Commit, Decision, DisengagePayment, PlayerView } from '../rules/types';
 
 export type Pending =
   | { kind: 'commit'; view: PlayerView; resolve: (c: Commit) => void }
   | { kind: 'decide'; view: PlayerView; resolve: (d: Decision) => void }
-  | { kind: 'pay'; view: PlayerView; cost: number; resolve: (p: FoldPayment) => void };
+  | { kind: 'pay'; view: PlayerView; cost: number; resolve: (p: DisengagePayment) => void };
 
 export class LocalController implements Controller {
   constructor(private ask: (p: Pending) => void) {}
@@ -19,6 +19,6 @@ export class LocalController implements Controller {
   }
 
   pay(view: PlayerView, cost: number) {
-    return new Promise<FoldPayment>((resolve) => this.ask({ kind: 'pay', view, cost, resolve }));
+    return new Promise<DisengagePayment>((resolve) => this.ask({ kind: 'pay', view, cost, resolve }));
   }
 }

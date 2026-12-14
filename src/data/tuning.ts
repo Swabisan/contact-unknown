@@ -30,7 +30,7 @@ export interface CardDef {
   ranges?: readonly RangeIndex[];
   missile?: boolean;
   // decoy
-  fakeBet?: number; // added to your visible bet
+  fakeSignature?: number; // added to your signature
 }
 
 const CARD_TABLE = {
@@ -57,9 +57,9 @@ const CARD_TABLE = {
   torpedo: { name: 'Torpedo', type: 'weapon', cost: 3, damage: 5, ranges: [1, 2], missile: true, text: '5 damage. Missile.' },
   autocannon: { name: 'Autocannon', type: 'weapon', cost: 2, damage: 4, ranges: [2], text: '4 damage.' },
 
-  // Decoys are the bluff: they do nothing but inflate the bet the enemy sees.
-  decoy: { name: 'Decoy Beacon', type: 'decoy', cost: 1, fakeBet: 2, text: 'Does nothing. Adds 2 to your signature.' },
-  echo: { name: 'Ghost Echo', type: 'decoy', cost: 0, fakeBet: 1, text: 'Does nothing. Adds 1 to your signature.' },
+  // Decoys are the bluff: they do nothing but inflate the signature the enemy sees.
+  decoy: { name: 'Decoy Beacon', type: 'decoy', cost: 1, fakeSignature: 2, text: 'Does nothing. Adds 2 to your signature.' },
+  echo: { name: 'Ghost Echo', type: 'decoy', cost: 0, fakeSignature: 1, text: 'Does nothing. Adds 1 to your signature.' },
 } satisfies Record<string, CardDef>;
 
 export type CardId = keyof typeof CARD_TABLE;
@@ -105,7 +105,7 @@ export const TUNING = {
   energyPerTurn: 3, // gained each turn; unspent energy carries over
   energyMax: 6,
   startRange: 0 as RangeIndex,
-  foldCost: [1, 2, 3], // by range: Long, Medium, Close
+  disengageCost: [1, 2, 3], // by range: Long, Medium, Close
   thrust: { cost: 1, move: 1 },
   brace: { cost: 1, shield: 2 },
   reveal: {
@@ -117,7 +117,7 @@ export const TUNING = {
     deckList: 2,
     hand: 3,
     pilot: 3, // whether the enemy pilot is a human or a ghost; once seen, it stays known
-    committed: 4, // their face-down cards, before you hold or fold
+    committed: 4, // their face-down cards, before you engage or disengage
   },
 };
 
@@ -127,14 +127,14 @@ export interface CaptainDef {
   closeBias: number; // tie-break toward closer ranges, 0–1
   shieldBias: number; // chance to spend on defense
   scanRate: number; // chance to play sensors
-  foldAt: number; // folds when expected damage ≥ this × current hull
-  threatPerBet: number; // damage it expects per point of enemy bet
-  payInCards: number; // chance to pay a fold in cards rather than max HP
+  disengageAt: number; // disengages when expected damage ≥ this × current hull
+  threatPerSignature: number; // damage it expects per point of enemy signature
+  payInCards: number; // chance to pay the disengage cost in cards rather than max HP
 }
 
 export const CAPTAINS: Record<'reckless' | 'cagey', CaptainDef> = {
-  reckless: { name: 'Reckless', bluffRate: 0.45, closeBias: 0.8, shieldBias: 0.2, scanRate: 0.2, foldAt: 1.2, threatPerBet: 1.4, payInCards: 0.3 },
-  cagey: { name: 'Cagey', bluffRate: 0.15, closeBias: 0.3, shieldBias: 0.6, scanRate: 0.5, foldAt: 0.7, threatPerBet: 1.6, payInCards: 0.8 },
+  reckless: { name: 'Reckless', bluffRate: 0.45, closeBias: 0.8, shieldBias: 0.2, scanRate: 0.2, disengageAt: 1.2, threatPerSignature: 1.4, payInCards: 0.3 },
+  cagey: { name: 'Cagey', bluffRate: 0.15, closeBias: 0.3, shieldBias: 0.6, scanRate: 0.5, disengageAt: 0.7, threatPerSignature: 1.6, payInCards: 0.8 },
 };
 
 export const UI_TIMING = {

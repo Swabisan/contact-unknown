@@ -8,7 +8,7 @@ import { mulberry32, pick } from '../src/rules/rng';
 
 describe('AI vs AI', () => {
   it('500 encounters all finish', async () => {
-    const tally = { hull: 0, fold: 0, bothFold: 0, unfinished: 0, turns: 0, side0: 0, side1: 0, draws: 0 };
+    const tally = { hull: 0, disengage: 0, bothDisengage: 0, unfinished: 0, turns: 0, side0: 0, side1: 0, draws: 0 };
     for (let seed = 1; seed <= 500; seed++) {
       const rng = mulberry32(seed);
       const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng, ['ghost', 'ghost']);
@@ -32,7 +32,7 @@ describe('AI vs AI', () => {
     const finished = 500 - tally.unfinished;
     console.log(
       `sim: ${finished}/500 finished, avg ${(tally.turns / finished).toFixed(1)} turns; ` +
-        `hull ${tally.hull}, fold ${tally.fold}, both fold ${tally.bothFold}; ` +
+        `hull ${tally.hull}, disengage ${tally.disengage}, both disengage ${tally.bothDisengage}; ` +
         `side 0 wins ${tally.side0}, side 1 wins ${tally.side1}, no winner ${tally.draws}`,
     );
     expect(tally.unfinished).toBe(0);

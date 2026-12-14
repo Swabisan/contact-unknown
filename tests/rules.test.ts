@@ -4,10 +4,10 @@ import {
   applyCommits,
   applyDecisions,
   applyPayments,
-  betOf,
   newEncounter,
   resolveTurn,
   rollBuild,
+  signatureOf,
   startTurn,
 } from '../src/rules/encounter';
 import { mulberry32 } from '../src/rules/rng';
@@ -36,14 +36,14 @@ function encounter(range: RangeIndex, a: Partial<Ship> = {}, b: Partial<Ship> = 
 
 const commit = (c: Partial<Commit> = {}): Commit => ({ cards: [], thrust: 0, brace: false, ...c });
 
-/** Commit, both hold, resolve. */
+/** Commit, both engage, resolve. */
 function exchange(e: Encounter, a: Partial<Commit>, b: Partial<Commit>) {
   applyCommits(e, [commit(a), commit(b)]);
-  applyDecisions(e, ['hold', 'hold']);
+  applyDecisions(e, ['engage', 'engage']);
   resolveTurn(e);
 }
 
-function foldTurn(e: Encounter, decisions: [Decision, Decision], cards: [number[], number[]] = [[], []]) {
+function disengageTurn(e: Encounter, decisions: [Decision, Decision], cards: [number[], number[]] = [[], []]) {
   applyCommits(e, [commit(), commit()]);
   applyDecisions(e, decisions);
   expect(e.phase).toBe('pay');
@@ -86,12 +86,12 @@ describe('turn start', () => {
   });
 });
 
-describe('commit and bet', () => {
-  it('shows real energy plus decoy padding as the bet, but only spends real energy', () => {
+describe('commit and signature', () => {
+  it('shows real energy plus decoy padding as the signature, but only spends real energy', () => {
     const e = encounter(0, { hand: ['laser', 'decoy'], energy: 3 });
     applyCommits(e, [commit({ cards: [0, 1], thrust: 1 }), commit()]);
     expect(e.ships[0].energy).toBe(0); // 1 + 1 + 1
-    expect(betOf(e, 0)).toBe(5); // 3 spent + 2 from the decoy
+    expect(signatureOf(e, 0)).toBe(5); // 3 spent + 2 from the decoy
   });
 
   it('treats an unaffordable commit as committing nothing', () => {
@@ -101,11 +101,11 @@ describe('commit and bet', () => {
     expect(e.ships[0].energy).toBe(2);
   });
 
-  it('hides which cards were committed but shows the bet', () => {
+  it('hides which cards were committed but shows the signature', () => {
     const e = encounter(1, {}, { hand: ['railgun', 'decoy'] });
     applyCommits(e, [commit(), commit({ cards: [0, 1] })]);
     const v = viewFor(e, 0);
-    expect(v.enemy.bet).toBe(5);
+    expect(v.enemy.signature).toBe(5);
     expect(v.enemy.committed).toBeNull();
   });
 });
@@ -192,7 +192,7 @@ describe('sensors and range reveal', () => {
     expect(close.hand).toEqual(['laser']);
   });
 
-  it('a scan at Close shows the enemy commitment before you hold or fold', () => {
+  it('a scan at Close shows the enemy commitment before you engage or disengage', () => {
     const e = encounter(2, { hand: ['scan'] }, { hand: ['laser', 'laser'] });
     exchange(e, { cards: [0] }, {});
     expect(e.ships[0].revealMod).toBe(1);
@@ -209,42 +209,42 @@ describe('sensors and range reveal', () => {
   });
 });
 
-describe('fold', () => {
+describe('disengage', () => {
   it('costs more as range closes', () => {
     for (const r of [0, 1, 2] as RangeIndex[]) {
       const e = encounter(r, {}, {});
       applyCommits(e, [commit(), commit()]);
-      applyDecisions(e, ['fold', 'hold']);
-      expect(viewFor(e, 0).foldCost).toBe(TUNING.foldCost[r]);
+      applyDecisions(e, ['disengage', 'engage']);
+      expect(viewFor(e, 0).disengageCost).toBe(TUNING.disengageCost[r]);
     }
   });
 
-  it('the folder pays in cards (looted) and max HP (lost); the holder wins', () => {
+  it('the ship that disengages pays in cards (looted) and max HP (lost); the other wins', () => {
     const e = encounter(2, { hand: ['laser', 'decoy', 'railgun'] }, {});
-    foldTurn(e, ['fold', 'hold'], [[1], []]);
-    expect(e.result).toMatchObject({ how: 'fold', winner: 1, loot: ['decoy'] });
+    disengageTurn(e, ['disengage', 'engage'], [[1], []]);
+    expect(e.result).toMatchObject({ how: 'disengage', winner: 1, loot: ['decoy'] });
     expect(e.ships[0].maxHp).toBe(16); // cost 3: one card, two max HP
     expect(e.ships[0].hand).toEqual(['laser', 'railgun']);
   });
 
-  it('both fold: both pay and nobody loots', () => {
+  it('both disengage: both pay and nobody loots', () => {
     const e = encounter(1, { hand: ['laser'] }, { hand: ['railgun'] });
-    foldTurn(e, ['fold', 'fold'], [[0], [0]]);
-    expect(e.result).toMatchObject({ how: 'bothFold', winner: null, loot: [] });
+    disengageTurn(e, ['disengage', 'disengage'], [[0], [0]]);
+    expect(e.result).toMatchObject({ how: 'bothDisengage', winner: null, loot: [] });
     expect(e.ships[0].maxHp).toBe(17);
     expect(e.ships[1].maxHp).toBe(17);
   });
 
   it('a ship with no cards pays in max HP, and max HP worn to 0 destroys it', () => {
     const e = encounter(2, { hand: [], hp: 2, maxHp: 2 }, {});
-    foldTurn(e, ['fold', 'hold']);
+    disengageTurn(e, ['disengage', 'engage']);
     expect(e.ships[0].maxHp).toBe(0);
-    expect(e.result).toMatchObject({ how: 'fold', winner: 1, destroyed: [true, false] });
+    expect(e.result).toMatchObject({ how: 'disengage', winner: 1, destroyed: [true, false] });
   });
 
   it('cannot pay more cards than the cost', () => {
     const e = encounter(0, { hand: ['laser', 'railgun', 'torpedo'] }, {});
-    foldTurn(e, ['fold', 'hold'], [[0, 1, 2], []]);
+    disengageTurn(e, ['disengage', 'engage'], [[0, 1, 2], []]);
     expect(e.result?.loot).toEqual(['laser']);
   });
 });

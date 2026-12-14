@@ -1,12 +1,12 @@
 /**
  * The AI controller. One AI with adjustable values; CAPTAINS in the data file sets them.
  * It sees only its PlayerView, the same as a human would.
- * It bluffs with decoys only when its hand is weak, so its bet is a tell you can learn.
+ * It bluffs with decoys only when its hand is weak, so its signature is a tell you can learn.
  */
 import { CARDS, TUNING, type CaptainDef, type CardDef, type CardId, type RangeIndex } from '../data/tuning';
 import type { Controller } from '../rules/driver';
 import type { Rng } from '../rules/rng';
-import type { Commit, Decision, FoldPayment, Played, PlayerView } from '../rules/types';
+import type { Commit, Decision, DisengagePayment, Played, PlayerView } from '../rules/types';
 
 const clampRange = (r: number): RangeIndex => Math.max(0, Math.min(2, r)) as RangeIndex;
 
@@ -97,7 +97,7 @@ export class Captain implements Controller {
     const anchor = open((c) => !!c.anchor)[0];
     if (anchor !== undefined && v.range === target && this.rng() < 0.4) take(anchor);
 
-    // 6. Bluff only from weakness, so the bet stays a readable tell.
+    // 6. Bluff only from weakness, so the signature stays a readable tell.
     if (firepower < 4 && this.rng() < this.def.bluffRate) for (const i of open((c) => c.type === 'decoy')) take(i);
 
     return { cards: chosen, thrust, brace };
@@ -109,12 +109,12 @@ export class Captain implements Controller {
       (mine?.brace ? TUNING.brace.shield : 0) + (mine?.cards ?? []).reduce((a, i) => a + (CARDS[v.me.hand[i]].shield ?? 0), 0);
     const threat = v.enemy.committed
       ? damageAt(v.enemy.committed, v.range)
-      : (v.enemy.bet ?? 0) * this.def.threatPerBet;
+      : (v.enemy.signature ?? 0) * this.def.threatPerSignature;
     const exposure = Math.max(0, threat - myShield) * (0.75 + 0.5 * this.rng());
-    return exposure >= v.me.hp * this.def.foldAt ? 'fold' : 'hold';
+    return exposure >= v.me.hp * this.def.disengageAt ? 'disengage' : 'engage';
   }
 
-  async pay(v: PlayerView, cost: number): Promise<FoldPayment> {
+  async pay(v: PlayerView, cost: number): Promise<DisengagePayment> {
     const mustUseCards = v.me.maxHp <= cost;
     if (!mustUseCards && this.rng() >= this.def.payInCards) return { cards: [] };
     const cheapest = v.me.hand.map((_, i) => i).sort((a, b) => cardValue(v.me.hand[a]) - cardValue(v.me.hand[b]));
