@@ -150,7 +150,7 @@ export class EncounterScene extends Phaser.Scene {
     } else if (p.kind === 'pay') {
       if (this.picked.has(i)) this.picked.delete(i);
       else if (this.picked.size < p.cost) this.picked.add(i);
-      else this.flash = `The fold cost is ${p.cost}: you can give up at most ${p.cost} card${p.cost > 1 ? 's' : ''}.`;
+      else this.flash = `The disengage cost is ${p.cost}: you can give up at most ${p.cost} card${p.cost > 1 ? 's' : ''}.`;
     } else return;
     this.render();
   }
@@ -185,7 +185,7 @@ export class EncounterScene extends Phaser.Scene {
   private fold() {
     const p = this.pending;
     if (p?.kind === 'commit') {
-      this.flash = 'You hold or fold after both bets are shown. Commit first.';
+      this.flash = 'You engage or disengage after both signatures are shown. Commit first.';
       this.render();
     }
     if (p?.kind !== 'decide') return;
@@ -204,7 +204,7 @@ export class EncounterScene extends Phaser.Scene {
         return this.primary();
       case 'enter':
         return this.focusables.find((f) => f.id === this.focusId)?.act();
-      case 'f':
+      case 'd':
         return this.fold();
       case 'q':
         return this.setThrust(-1);
@@ -268,12 +268,12 @@ export class EncounterScene extends Phaser.Scene {
     this.label(290, 20, 'HP', 14, TXT.dim);
     this.bar(318, 20, 200, 16, e.hp, e.maxHp, hull?.hull ?? e.maxHp);
     this.label(526, 20, `${e.hp}/${e.maxHp}`, 14);
-    this.label(620, 20, 'BET', 14, TXT.dim);
+    this.label(590, 20, 'SIGNATURE', 14, TXT.dim);
     if (e.bet === null) {
-      this.label(660, 21, v.phase === 'commit' ? 'shown once both commit' : '—', 13, TXT.dim);
+      this.label(676, 21, v.phase === 'commit' ? 'shown once both commit' : '—', 13, TXT.dim);
     } else {
-      this.label(660, 17, String(e.bet), 20, TXT.bright);
-      this.pips(692, 20, Array(Math.min(e.bet, 12)).fill('full'), 7);
+      this.label(676, 17, String(e.bet), 20, TXT.bright);
+      this.pips(708, 20, Array(Math.min(e.bet, 12)).fill('full'), 7);
     }
 
     const seen = REVEALS.slice(0, v.revealLevel).join(', ');
@@ -329,7 +329,7 @@ export class EncounterScene extends Phaser.Scene {
     this.label(
       24,
       328,
-      `Fold cost at ${RANGE_NAMES[v.range]}: ${v.foldCost} (cards or max HP). Weapons: L M C = ranges they fire at.`,
+      `Disengage cost at ${RANGE_NAMES[v.range]}: ${v.foldCost} (cards or max HP). Weapons: L M C = ranges they fire at.`,
       13,
       TXT.dim,
     );
@@ -388,11 +388,11 @@ export class EncounterScene extends Phaser.Scene {
       this.button('btn:brace', 400, by, 150, `BRACE +${TUNING.brace.shield} ● B`, this.brace ? 'on' : 'idle', () =>
         this.toggleBrace(),
       );
-      this.button('btn:fold', 558, by, 120, 'FOLD  F', 'off', () => {});
-      this.button('btn:primary', 700, by, 236, `COMMIT · bet ${bet}  Space`, 'idle', () => this.primary());
+      this.button('btn:fold', 558, by, 134, 'DISENGAGE  D', 'off', () => {});
+      this.button('btn:primary', 700, by, 236, `COMMIT · sig ${bet}  Space`, 'idle', () => this.primary());
     } else if (p?.kind === 'decide') {
-      this.button('btn:fold', 24, by, 260, `FOLD · pay ${v.foldCost}  F`, 'idle', () => this.fold());
-      this.button('btn:primary', 700, by, 236, 'HOLD  Space', 'idle', () => this.primary());
+      this.button('btn:fold', 24, by, 260, `DISENGAGE · pay ${v.foldCost}  D`, 'idle', () => this.fold());
+      this.button('btn:primary', 700, by, 236, 'ENGAGE  Space', 'idle', () => this.primary());
     } else if (p?.kind === 'pay') {
       this.button('btn:primary', 700, by, 236, 'PAY  Space', 'idle', () => this.primary());
     }
@@ -404,16 +404,16 @@ export class EncounterScene extends Phaser.Scene {
     if (v.result) return 'Encounter over.';
     if (!p) {
       if (v.phase === 'commit') return 'Waiting for the enemy to commit…';
-      if (v.phase === 'decide') return 'Waiting for the enemy to hold or fold…';
-      if (v.phase === 'pay') return 'The enemy is paying its fold cost…';
+      if (v.phase === 'decide') return 'Waiting for the enemy to engage or disengage…';
+      if (v.phase === 'pay') return 'The enemy is paying its disengage cost…';
       return 'Resolving: maneuvers, sensors, shields, weapons…';
     }
     if (p.kind === 'commit')
-      return `TURN ${v.turn} · COMMIT face-down: pick cards (1–5) and actions, then Space. The enemy sees only your bet.`;
+      return `TURN ${v.turn} · COMMIT face-down: pick cards (1–5) and actions, then Space. The enemy sees only your signature.`;
     if (p.kind === 'decide')
-      return `HOLD OR FOLD · enemy bet ${v.enemy.bet}, yours ${v.me.bet}. Space holds; F folds for ${v.foldCost}.`;
+      return `ENGAGE OR DISENGAGE · enemy signature ${v.enemy.bet}, yours ${v.me.bet}. Space engages; D disengages for ${v.foldCost}.`;
     const n = this.picked.size;
-    return `FOLD COST ${p.cost}: pick cards to give the enemy (1–5); the rest is max HP. Now: ${n} card${n === 1 ? '' : 's'} + ${p.cost - n} max HP.`;
+    return `DISENGAGE COST ${p.cost}: pick cards to give the enemy (1–5); the rest is max HP. Now: ${n} card${n === 1 ? '' : 's'} + ${p.cost - n} max HP.`;
   }
 
   private drawLog(v: PlayerView) {
@@ -446,17 +446,17 @@ export class EncounterScene extends Phaser.Scene {
     } else if (r.how === 'fold') {
       const folder = r.winner === me ? them : me;
       const paid = r.paid[folder]!;
-      title = folder === me ? 'YOU FOLDED' : 'ENEMY FOLDED';
+      title = folder === me ? 'YOU DISENGAGED' : 'ENEMY DISENGAGED';
       lines.push(`${folder === me ? 'You' : 'They'} paid ${describePayment(paid)}.`);
       const names = paid.cards.map((id) => CARDS[id].name).join(', ');
       if (folder === me) lines.push(paid.cards.length ? `The enemy loots: ${names}.` : 'You paid in max HP, so the enemy loots nothing.');
       else lines.push(paid.cards.length ? `You win and loot: ${names}.` : 'You win. They paid in max HP, so there is nothing to loot.');
     } else {
-      title = 'BOTH FOLDED';
+      title = 'BOTH DISENGAGED';
       lines.push(`Both ships pay and nobody loots. You paid ${describePayment(r.paid[me]!)}.`);
     }
-    if (r.how !== 'hull' && r.destroyed[me]) lines.push('Folding wore your max HP to 0: destroyed.');
-    if (r.how !== 'hull' && r.destroyed[them]) lines.push('Folding wore their max HP to 0: destroyed.');
+    if (r.how !== 'hull' && r.destroyed[me]) lines.push('Disengaging wore your max HP to 0: destroyed.');
+    if (r.how !== 'hull' && r.destroyed[them]) lines.push('Disengaging wore their max HP to 0: destroyed.');
     lines.push(v.enemy.pilot ? `The pilot was ${v.enemy.pilot === 'human' ? 'a human' : 'a ghost'}.` : 'You never identified the pilot.');
     lines.push(this.watch ? 'Next encounter in a moment.' : 'Space or click for a new encounter.');
 

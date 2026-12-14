@@ -1,6 +1,6 @@
 # Contact: Unknown
 
-A browser card duel. Two warships make contact in uncharted space. Each turn both ships commit cards face-down, see only each other's energy bet, and then choose at the same time to hold or fold. The closer the ships get, the more your sensors reveal about the enemy, and the more it costs to run.
+A browser card duel. Two warships make contact in uncharted space. Each turn both ships commit cards face-down, see only each other's energy signature, and then choose at the same time to engage or disengage. The closer the ships get, the more your sensors reveal about the enemy, and the more it costs to run.
 
 Made in a 5-day solo game jam that started on 2026-12-14. The name is a working title. Built with Phaser 4, TypeScript and Vite.
 
@@ -8,7 +8,7 @@ Made in a 5-day solo game jam that started on 2026-12-14. The name is a working 
 
 - **Playable:** single encounters against the AI.
 - **Not built yet:** the run loop (streak, haul, extraction), the loot, jump and destroyed screens, and multiplayer.
-- **Known issue:** the action cards need a balance overhaul. In the AI-vs-AI simulation, most fights end in a fold, and few end by hull damage.
+- **Known issue:** the action cards need a balance overhaul. In the AI-vs-AI simulation, most fights end with a ship disengaging, and few end by hull damage.
 
 ## Requirements
 
@@ -39,14 +39,14 @@ To see the simulation's balance summary, run:
 npx vitest run tests/sim.test.ts --silent=false
 ```
 
-It prints one line: how many fights ended by hull damage, by a fold, or by both ships folding, and how many each side won.
+It prints one line: how many fights ended by hull damage, by one ship disengaging, or by both ships disengaging, and how many each side won.
 
 ## How to play
 
 1. **Draw and charge.** Your hand refills, and you gain energy. Unspent energy carries over, up to a cap.
-2. **Commit.** Choose cards and base actions (Thrust in or out, Brace) face-down. Each one costs energy. Both ships see only the total energy the other ship committed: its bet. Decoys make a bet look bigger; they are the bluff.
-3. **Hold or fold,** both ships at the same time. Folding ends the encounter. The ship that folds pays a cost that rises as the range closes: in cards from its hand, which the enemy loots, or in max HP.
-4. **Resolve.** If both ships hold, the cards resolve in order: maneuvers, sensors, shields, weapons.
+2. **Commit.** Choose cards and base actions (Thrust in or out, Brace) face-down. Each one costs energy. Each ship sees only the total energy the other committed: its signature. Decoys make a signature look bigger; they are the bluff.
+3. **Engage or disengage,** both ships at the same time. Disengaging ends the encounter. The ship that disengages pays a cost that rises as the range closes: in cards from its hand, which the enemy loots, or in max HP.
+4. **Resolve.** If both ships engage, the cards resolve in order: maneuvers, sensors, shields, weapons.
 
 Range (Long, Medium, Close) decides which weapons can fire and what your sensors reveal: the enemy's hull class at Long, its deck list at Medium, and its hand and pilot at Close. An Active Scan at Close also shows the enemy's face-down cards.
 
@@ -59,8 +59,8 @@ Everything works with a mouse, touch or the keyboard.
 | 1–5 | Pick or unpick a card |
 | Q / E | Thrust out / Thrust in |
 | B | Brace |
-| Space | Commit, hold, confirm a fold payment, or start a new encounter |
-| F | Fold (once both bets are shown) |
+| Space | Commit, engage, confirm a disengage payment, or start a new encounter |
+| D | Disengage (once both signatures are shown) |
 | Tab, arrow keys | Move focus |
 | Enter | Press the focused button |
 

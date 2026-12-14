@@ -58,8 +58,8 @@ const CARD_TABLE = {
   autocannon: { name: 'Autocannon', type: 'weapon', cost: 2, damage: 4, ranges: [2], text: '4 damage.' },
 
   // Decoys are the bluff: they do nothing but inflate the bet the enemy sees.
-  decoy: { name: 'Decoy Beacon', type: 'decoy', cost: 1, fakeBet: 2, text: 'Does nothing. Adds 2 to your visible bet.' },
-  echo: { name: 'Ghost Echo', type: 'decoy', cost: 0, fakeBet: 1, text: 'Does nothing. Adds 1 to your visible bet.' },
+  decoy: { name: 'Decoy Beacon', type: 'decoy', cost: 1, fakeBet: 2, text: 'Does nothing. Adds 2 to your signature.' },
+  echo: { name: 'Ghost Echo', type: 'decoy', cost: 0, fakeBet: 1, text: 'Does nothing. Adds 1 to your signature.' },
 } satisfies Record<string, CardDef>;
 
 export type CardId = keyof typeof CARD_TABLE;

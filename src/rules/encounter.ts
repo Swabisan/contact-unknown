@@ -186,7 +186,7 @@ export function applyPayments(e: Encounter, payments: [FoldPayment | null, FoldP
     ship.maxHp = Math.max(0, ship.maxHp - hpPaid);
     ship.hp = Math.min(ship.hp, ship.maxHp);
     paid[s] = { cards, maxHp: hpPaid };
-    log(e, s, `folds and pays ${describePayment(paid[s]!)}`);
+    log(e, s, `disengages and pays ${describePayment(paid[s]!)}`);
   }
   e.commits = [null, null]; // hand indices may be stale after paying with cards
   const folders = SIDES.filter((s) => e.decisions[s] === 'fold');
