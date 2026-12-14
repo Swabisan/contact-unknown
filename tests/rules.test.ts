@@ -24,6 +24,8 @@ function encounter(range: RangeIndex, a: Partial<Ship> = {}, b: Partial<Ship> = 
     range,
     phase: 'commit',
     ships: [ship(a), ship(b)],
+    pilots: ['human', 'ghost'],
+    identified: [false, false],
     commits: [null, null],
     decisions: [null, null],
     lastReveal: null,
@@ -65,7 +67,7 @@ describe('builds', () => {
 describe('turn start', () => {
   it('draws to hand size, gains energy, caps it, and starts at Long', () => {
     const rng = mulberry32(2);
-    const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng);
+    const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng, ['human', 'ghost']);
     startTurn(e, rng);
     expect(e.range).toBe(0);
     expect(e.ships[0].hand).toHaveLength(TUNING.handSize);
@@ -244,5 +246,20 @@ describe('fold', () => {
     const e = encounter(0, { hand: ['laser', 'railgun', 'torpedo'] }, {});
     foldTurn(e, ['fold', 'hold'], [[0, 1, 2], []]);
     expect(e.result?.loot).toEqual(['laser']);
+  });
+});
+
+describe('hidden pilot', () => {
+  it('stays unknown until Close, then stays identified after pulling back', () => {
+    const e = encounter(1);
+    expect(viewFor(e, 0).enemy.pilot).toBeNull();
+    exchange(e, { thrust: 1 }, {});
+    expect(e.range).toBe(2);
+    expect(viewFor(e, 0).enemy.pilot).toBe('ghost');
+    expect(viewFor(e, 1).enemy.pilot).toBe('human');
+    e.phase = 'commit';
+    exchange(e, { thrust: -1 }, {});
+    expect(e.range).toBe(1);
+    expect(viewFor(e, 0).enemy.pilot).toBe('ghost');
   });
 });

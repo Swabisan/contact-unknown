@@ -38,6 +38,7 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
     },
     enemy: {
       hullClass: level >= R.hullClass ? them.hullClass : null,
+      pilot: e.identified[side] ? e.pilots[foe] : null,
       hp: them.hp,
       maxHp: them.maxHp,
       handCount: them.hand.length,

@@ -11,7 +11,7 @@ describe('AI vs AI', () => {
     const tally = { hull: 0, fold: 0, bothFold: 0, unfinished: 0, turns: 0, side0: 0, side1: 0, draws: 0 };
     for (let seed = 1; seed <= 500; seed++) {
       const rng = mulberry32(seed);
-      const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng);
+      const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng, ['ghost', 'ghost']);
       const captains = Object.values(CAPTAINS);
       const result = await runEncounter(
         e,

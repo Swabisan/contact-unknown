@@ -38,7 +38,8 @@ const COL = {
   overlay: 0x0c0c0c,
 };
 const TXT = { normal: '#cfcfcf', dim: '#8a8a8a', off: '#555555', bright: '#ffffff', dark: '#161616' };
-const REVEALS = ['hull class', 'deck list', 'hand', 'face-down cards'];
+const REVEALS = ['hull class', 'deck list', 'hand and pilot', 'face-down cards'];
+const PILOT_NAMES = { human: 'HUMAN', ghost: 'GHOST' } as const;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -87,7 +88,7 @@ export class EncounterScene extends Phaser.Scene {
     this.view = null;
     this.resetDraft();
     const rng = mulberry32((Math.random() * 2 ** 32) >>> 0);
-    const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng);
+    const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng, this.watch ? ['ghost', 'ghost'] : ['human', 'ghost']);
     const captains = Object.values(CAPTAINS);
     const me = this.watch ? new Captain(pick(captains, rng), rng) : new LocalController((p) => this.onPending(p));
     const enemy = new Captain(pick(captains, rng), rng);
@@ -263,7 +264,7 @@ export class EncounterScene extends Phaser.Scene {
     const e = v.enemy;
     this.rect(12, 8, 936, 224, COL.panel, COL.edge);
     const hull = e.hullClass ? HULLS[e.hullClass] : null;
-    this.label(24, 17, `ENEMY · ${hull ? hull.name.toUpperCase() : 'UNKNOWN HULL'}`, 18, TXT.bright);
+    this.label(24, 18, `CONTACT: ${e.pilot ? PILOT_NAMES[e.pilot] : 'UNKNOWN'} · ${hull ? hull.name.toUpperCase() : 'UNKNOWN HULL'}`, 15, TXT.bright);
     this.label(290, 20, 'HP', 14, TXT.dim);
     this.bar(318, 20, 200, 16, e.hp, e.maxHp, hull?.hull ?? e.maxHp);
     this.label(526, 20, `${e.hp}/${e.maxHp}`, 14);
@@ -456,6 +457,7 @@ export class EncounterScene extends Phaser.Scene {
     }
     if (r.how !== 'hull' && r.destroyed[me]) lines.push('Folding wore your max HP to 0: destroyed.');
     if (r.how !== 'hull' && r.destroyed[them]) lines.push('Folding wore their max HP to 0: destroyed.');
+    lines.push(v.enemy.pilot ? `The pilot was ${v.enemy.pilot === 'human' ? 'a human' : 'a ghost'}.` : 'You never identified the pilot.');
     lines.push(this.watch ? 'Next encounter in a moment.' : 'Space or click for a new encounter.');
 
     const box = this.rect(170, 222, 620, 210, COL.overlay, 0xbbbbbb, 2, 0.96);

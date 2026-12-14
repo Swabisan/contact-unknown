@@ -1,6 +1,6 @@
 import type { CardId, HullClassId, RangeIndex } from '../data/tuning';
 
-/** The two ships. The rules never know which one is a human. */
+/** The two ships. The rules never act on which one is a human; they only carry the pilot label for sensors to reveal. */
 export type Side = 0 | 1;
 export const SIDES = [0, 1] as const;
 export const other = (s: Side): Side => (s === 0 ? 1 : 0);
@@ -13,6 +13,9 @@ export interface Commit {
 }
 
 export type Decision = 'hold' | 'fold';
+
+/** Who flies a ship. Hidden from the enemy until their sensors identify it (SPEC: hidden pilot). */
+export type PilotKind = 'human' | 'ghost';
 
 /** Hand indices to give up. The rest of the fold cost comes off max HP. */
 export interface FoldPayment {
@@ -75,6 +78,9 @@ export interface Encounter {
   range: RangeIndex;
   phase: Phase;
   ships: [Ship, Ship];
+  pilots: [PilotKind, PilotKind];
+  /** identified[s]: side s has seen the enemy pilot. Once true, it stays true for the encounter. */
+  identified: [boolean, boolean];
   commits: [Commit | null, Commit | null];
   decisions: [Decision | null, Decision | null];
   lastReveal: [Played, Played] | null;
@@ -105,6 +111,7 @@ export interface PlayerView {
   };
   enemy: {
     hullClass: HullClassId | null;
+    pilot: PilotKind | null;
     hp: number;
     maxHp: number;
     handCount: number;

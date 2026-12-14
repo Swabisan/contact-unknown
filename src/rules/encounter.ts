@@ -13,6 +13,7 @@ import {
   type Encounter,
   type FoldPayment,
   type Payment,
+  type PilotKind,
   type Played,
   type Ship,
   type Side,
@@ -59,18 +60,22 @@ export function newShip(build: Build, rng: Rng): Ship {
   };
 }
 
-export function newEncounter(builds: [Build, Build], rng: Rng): Encounter {
-  return {
+export function newEncounter(builds: [Build, Build], rng: Rng, pilots: [PilotKind, PilotKind]): Encounter {
+  const e: Encounter = {
     turn: 0,
     range: TUNING.startRange,
     phase: 'commit',
     ships: [newShip(builds[0], rng), newShip(builds[1], rng)],
+    pilots,
+    identified: [false, false],
     commits: [null, null],
     decisions: [null, null],
     lastReveal: null,
     log: [],
     result: null,
   };
+  noteIdentification(e);
+  return e;
 }
 
 /** Every card a ship owns, sorted. */
@@ -273,6 +278,8 @@ export function resolveTurn(e: Encounter) {
   }
   e.commits = [null, null]; // the hand indices are stale now; lastReveal keeps what was played
 
+  noteIdentification(e);
+
   const destroyed: [boolean, boolean] = [e.ships[0].hp <= 0, e.ships[1].hp <= 0];
   if (destroyed[0] || destroyed[1]) {
     const winner = destroyed[0] && destroyed[1] ? null : destroyed[0] ? 1 : 0;
@@ -286,4 +293,9 @@ export function resolveTurn(e: Encounter) {
 export function revealLevel(e: Encounter, s: Side): number {
   const { byRange, min, max } = TUNING.reveal;
   return Math.max(min, Math.min(max, byRange[e.range] + e.ships[s].revealMod));
+}
+
+/** Sensors identify the enemy pilot once a ship's reveal level reaches TUNING.reveal.pilot. It stays identified. */
+export function noteIdentification(e: Encounter) {
+  for (const s of SIDES) if (revealLevel(e, s) >= TUNING.reveal.pilot) e.identified[s] = true;
 }

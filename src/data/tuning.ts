@@ -116,6 +116,7 @@ export const TUNING = {
     hullClass: 1,
     deckList: 2,
     hand: 3,
+    pilot: 3, // whether the enemy pilot is a human or a ghost; once seen, it stays known
     committed: 4, // their face-down cards, before you hold or fold
   },
 };
