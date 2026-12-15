@@ -16,15 +16,15 @@ describe('dev tuning', () => {
     const edits = [
       { path: 'CARDS.laser.damage', value: 3 },
       { path: 'CARDS.reverse.move', value: -3 },
-      { path: 'CAPTAINS.cagey.bluffRate', value: 0.1 + 0.15 },
-      { path: 'TUNING.disengageCost.2', value: 4 },
+      { path: 'CAPTAINS.cagey.scanRate', value: 0.1 + 0.15 },
+      { path: 'TUNING.disengage.toll.2', value: 4 },
       { path: 'HULLS.monitor.pool.lance', value: 0 },
     ];
     const out = applyEdits(source, edits);
     const before = findNumberLiterals(source);
     const after = findNumberLiterals(out);
     for (const e of edits) expect(after.get(e.path)?.value, e.path).toBeCloseTo(e.value, 10);
-    expect(out).toContain('bluffRate: 0.25,');
+    expect(out).toContain('scanRate: 0.25,');
     for (const [path, lit] of before) {
       if (!edits.some((e) => e.path === path)) expect(after.get(path)?.value, path).toBe(lit.value);
     }

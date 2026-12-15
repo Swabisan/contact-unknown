@@ -3,29 +3,18 @@
  * A controller can be the local player, the AI, or later a remote player; the driver
  * treats them all the same and hands each one only its own view.
  */
-import { applyCommits, applyDecisions, applyPayments, disengageCost, resolveTurn, startTurn } from './encounter';
+import { applyCommits, resolveTurn, startTurn } from './encounter';
 import type { SeededRng } from './rng';
-import {
-  SIDES,
-  type Commit,
-  type Decision,
-  type DisengagePayment,
-  type Encounter,
-  type GameEvent,
-  type PlayerView,
-  type Result,
-  type Side,
-} from './types';
+import { SIDES, type Commit, type Encounter, type GameEvent, type PlayerView, type Result, type Side } from './types';
 import { eventsFor, viewFor } from './view';
 
+/** One prompt a turn: the commit, which may hold a disengage. */
 export interface Controller {
   commit(view: PlayerView): Promise<Commit>;
-  decide(view: PlayerView): Promise<Decision>;
-  pay(view: PlayerView, cost: number): Promise<DisengagePayment>;
 }
 
 /** Where the driver has got to in a turn. A screen paces itself by these. */
-export type Step = 'turnStart' | 'committed' | 'decided' | 'resolved' | 'over';
+export type Step = 'turnStart' | 'committed' | 'resolved' | 'over';
 
 export interface DriverHooks {
   /**
@@ -63,20 +52,8 @@ export async function runEncounter(
     applyCommits(e, commits as [Commit, Commit]);
     await emit('committed');
 
-    const decisions = await Promise.all(SIDES.map((s) => controllers[s].decide(view(s))));
-    applyDecisions(e, decisions as [Decision, Decision]);
-    await emit('decided');
-
-    if (e.phase === 'pay') {
-      const cost = disengageCost(e);
-      const payments = await Promise.all(
-        SIDES.map((s) => (e.decisions[s] === 'disengage' ? controllers[s].pay(view(s), cost) : Promise.resolve(null))),
-      );
-      applyPayments(e, payments as [DisengagePayment | null, DisengagePayment | null]);
-    } else {
-      resolveTurn(e);
-      await emit('resolved');
-    }
+    resolveTurn(e);
+    await emit('resolved');
   }
   await emit('over');
   return e.result;

@@ -8,13 +8,12 @@ import {
   SIDES,
   other,
   type Commit,
-  type Decision,
+  type DisengageBlock,
   type Encounter,
   type EventBody,
-  type DisengagePayment,
-  type Payment,
   type PilotKind,
   type Played,
+  type Result,
   type Ship,
   type Side,
 } from './types';
@@ -24,7 +23,7 @@ export interface Build {
   cards: CardId[];
 }
 
-export const EMPTY_COMMIT: Commit = { cards: [], thrust: 0, brace: false };
+export const EMPTY_COMMIT: Commit = { cards: [], thrust: 0, brace: false, disengage: false };
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const clampRange = (r: number): RangeIndex => Math.max(0, Math.min(2, r)) as RangeIndex;
@@ -73,7 +72,6 @@ export function newEncounter(builds: [Build, Build], rng: SeededRng, pilots: [Pi
     pilots,
     identified: [false, false],
     commits: [null, null],
-    decisions: [null, null],
     lastReveal: null,
     events: [],
     result: null,
@@ -105,7 +103,6 @@ export function startTurn(e: Encounter, rng: Rng) {
   e.turn++;
   e.phase = 'commit';
   e.commits = [null, null];
-  e.decisions = [null, null];
   for (const ship of e.ships) {
     ship.energy = Math.min(TUNING.energyMax, ship.energy + TUNING.energyPerTurn);
     draw(ship, rng);
@@ -113,7 +110,9 @@ export function startTurn(e: Encounter, rng: Rng) {
   emit(e, { type: 'turnStarted' });
 }
 
+/** Energy a commit spends. Disengaging is free (its toll is hull), and drops the rest of the commit. */
 export function commitCost(hand: CardId[], c: Commit): number {
+  if (c.disengage) return 0;
   return (
     sum(c.cards.map((i) => CARDS[hand[i]].cost)) +
     (c.thrust !== 0 ? TUNING.thrust.cost : 0) +
@@ -121,22 +120,39 @@ export function commitCost(hand: CardId[], c: Commit): number {
   );
 }
 
-/** The signature the enemy sees: real energy spent plus whatever decoys add. */
-export function commitSignature(hand: CardId[], c: Commit): number {
-  return commitCost(hand, c) + sum(c.cards.map((i) => CARDS[hand[i]].fakeSignature ?? 0));
+/** Hull it costs to disengage at the current range. */
+export function disengageToll(e: Encounter): number {
+  return TUNING.disengage.toll[e.range];
 }
 
-export function validateCommit(ship: Ship, c: Commit): string | null {
+/** What stops ship `s` from disengaging now, or null if it may. */
+export function disengageBlock(e: Encounter, s: Side): DisengageBlock | null {
+  if (e.range > TUNING.disengage.closest) return 'range';
+  if (e.ships[s].hp <= disengageToll(e)) return 'hull';
+  return null;
+}
+
+const BLOCK_REASONS: Record<DisengageBlock, string> = {
+  range: 'too close to disengage',
+  hull: 'not enough hull to pay the disengage toll',
+};
+
+export function validateCommit(e: Encounter, s: Side, c: Commit): string | null {
+  const ship = e.ships[s];
   if (!Array.isArray(c.cards)) return 'cards must be a list';
   if (new Set(c.cards).size !== c.cards.length) return 'a card was picked twice';
   if (c.cards.some((i) => !Number.isInteger(i) || i < 0 || i >= ship.hand.length)) return 'no such card in hand';
   if (![-1, 0, 1].includes(c.thrust)) return 'bad thrust';
+  if (c.disengage) {
+    const block = disengageBlock(e, s);
+    if (block) return BLOCK_REASONS[block];
+  }
   if (commitCost(ship.hand, c) > ship.energy) return 'not enough energy';
   return null;
 }
 
 export function played(ship: Ship, c: Commit): Played {
-  return { cards: c.cards.map((i) => ship.hand[i]), thrust: c.thrust, brace: c.brace };
+  return { cards: c.cards.map((i) => ship.hand[i]), thrust: c.thrust, brace: c.brace, disengage: c.disengage };
 }
 
 /** Record a gameplay moment (types.ts, GameEvent). */
@@ -144,77 +160,32 @@ function emit(e: Encounter, body: EventBody) {
   e.events.push({ ...body, turn: e.turn });
 }
 
-/** Step 2: both commits arrive together. A bad commit counts as committing nothing. */
+/**
+ * Step 2: both commits arrive together, face-down. A bad commit counts as committing nothing.
+ * A disengage drops the rest of its commit: nothing else of that ship's resolves.
+ */
 export function applyCommits(e: Encounter, commits: [Commit, Commit]) {
   if (e.phase !== 'commit') throw new Error(`cannot commit during ${e.phase}`);
   for (const s of SIDES) {
     const ship = e.ships[s];
     const raw = commits[s];
-    const error = validateCommit(ship, raw);
+    const error = validateCommit(e, s, raw);
     if (error) emit(e, { type: 'commitRejected', side: s, reason: error });
-    const c: Commit = error ? { ...EMPTY_COMMIT } : { cards: [...raw.cards], thrust: raw.thrust, brace: raw.brace };
+    const c: Commit = error
+      ? { ...EMPTY_COMMIT }
+      : raw.disengage
+        ? { ...EMPTY_COMMIT, disengage: true }
+        : { cards: [...raw.cards], thrust: raw.thrust, brace: raw.brace, disengage: false };
     ship.energy -= commitCost(ship.hand, c);
     e.commits[s] = c;
-    emit(e, { type: 'committed', side: s, signature: commitSignature(ship.hand, c) });
+    emit(e, { type: 'committed', side: s });
   }
-  e.phase = 'decide';
-}
-
-export function signatureOf(e: Encounter, s: Side): number | null {
-  const c = e.commits[s];
-  return c ? commitSignature(e.ships[s].hand, c) : null;
-}
-
-/** Step 3: both choose to engage or disengage at the same time. */
-export function applyDecisions(e: Encounter, decisions: [Decision, Decision]) {
-  if (e.phase !== 'decide') throw new Error(`cannot decide during ${e.phase}`);
-  e.decisions = [decisions[0] === 'disengage' ? 'disengage' : 'engage', decisions[1] === 'disengage' ? 'disengage' : 'engage'];
-  for (const s of SIDES) emit(e, { type: 'decided', side: s, decision: e.decisions[s]! });
-  e.phase = e.decisions.includes('disengage') ? 'pay' : 'resolve';
-}
-
-export function disengageCost(e: Encounter): number {
-  return TUNING.disengageCost[e.range];
-}
-
-/** Each ship that disengages pays the disengage cost in hand cards (the enemy loots them) or max HP (nobody gets it). */
-export function applyPayments(e: Encounter, payments: [DisengagePayment | null, DisengagePayment | null]) {
-  if (e.phase !== 'pay') throw new Error(`cannot pay during ${e.phase}`);
-  const cost = disengageCost(e);
-  const paid: [Payment | null, Payment | null] = [null, null];
-  for (const s of SIDES) {
-    if (e.decisions[s] !== 'disengage') continue;
-    const ship = e.ships[s];
-    const asked = payments[s]?.cards ?? [];
-    const indices = [...new Set(asked)]
-      .filter((i) => Number.isInteger(i) && i >= 0 && i < ship.hand.length)
-      .slice(0, cost);
-    const cards = indices.map((i) => ship.hand[i]);
-    for (const i of [...indices].sort((a, b) => b - a)) ship.hand.splice(i, 1);
-    const hpPaid = cost - cards.length;
-    ship.maxHp = Math.max(0, ship.maxHp - hpPaid);
-    ship.hp = Math.min(ship.hp, ship.maxHp);
-    paid[s] = { cards, maxHp: hpPaid };
-    emit(e, { type: 'disengaged', side: s, paid: paid[s]! });
-  }
-  e.commits = [null, null]; // hand indices may be stale after paying with cards
-  const leaving = SIDES.filter((s) => e.decisions[s] === 'disengage');
-  const destroyed: [boolean, boolean] = [e.ships[0].maxHp <= 0, e.ships[1].maxHp <= 0];
-  for (const s of SIDES) if (destroyed[s]) emit(e, { type: 'destroyed', side: s, cause: 'maxHp' });
-  if (leaving.length === 1) {
-    const leaver = leaving[0];
-    e.result = { winner: other(leaver), how: 'disengage', destroyed, paid, loot: paid[leaver]!.cards };
-    if (e.result.loot.length) emit(e, { type: 'looted', side: other(leaver), from: leaver, cards: [...e.result.loot] });
-  } else {
-    e.result = { winner: null, how: 'bothDisengage', destroyed, paid, loot: [] };
-  }
-  e.phase = 'over';
-  emit(e, { type: 'encounterOver', result: e.result });
+  e.phase = 'resolve';
 }
 
 /**
- * Both engaged: reveal, then resolve in the fixed order
- * maneuvers → sensors → shields → weapons. Weapons on both sides fire at once.
+ * Step 3: reveal both commits, then resolve in the fixed order
+ * disengage → maneuvers → sensors → shields → weapons. Weapons on both sides fire at once.
  */
 export function resolveTurn(e: Encounter) {
   if (e.phase !== 'resolve') throw new Error(`cannot resolve during ${e.phase}`);
@@ -224,6 +195,21 @@ export function resolveTurn(e: Encounter) {
   const defs = plays.map((p) => p.cards.map((id) => CARDS[id]));
   const levelsBefore = SIDES.map((s) => revealLevel(e, s));
   for (const s of SIDES) emit(e, { type: 'revealed', side: s, played: { ...plays[s], cards: [...plays[s].cards] } });
+
+  // 0. Disengage, before anything else: the ship leaves, and nothing else this turn resolves.
+  const leaving = SIDES.filter((s) => plays[s].disengage);
+  if (leaving.length) {
+    const toll: [number, number] = [0, 0];
+    for (const s of leaving) {
+      toll[s] = disengageToll(e);
+      e.ships[s].hp -= toll[s];
+      emit(e, { type: 'disengaged', side: s, toll: toll[s] });
+    }
+    discardPlayed(e, commits);
+    const winner = leaving.length === 1 ? other(leaving[0]) : null;
+    endEncounter(e, { winner, how: winner === null ? 'bothDisengage' : 'disengage', destroyed: [false, false], toll });
+    return;
+  }
 
   // 1. Maneuvers
   const before = e.range;
@@ -285,12 +271,7 @@ export function resolveTurn(e: Encounter) {
   }
   for (const s of SIDES) e.ships[s].hp = Math.max(0, e.ships[s].hp - hullDamage[s]);
 
-  // Played cards go to the discard pile.
-  for (const s of SIDES) {
-    const ship = e.ships[s];
-    for (const i of [...commits[s].cards].sort((a, b) => b - a)) ship.discard.push(...ship.hand.splice(i, 1));
-  }
-  e.commits = [null, null]; // the hand indices are stale now; lastReveal keeps what was played
+  discardPlayed(e, commits);
 
   for (const s of SIDES) {
     const to = revealLevel(e, s);
@@ -301,11 +282,24 @@ export function resolveTurn(e: Encounter) {
   const destroyed: [boolean, boolean] = [e.ships[0].hp <= 0, e.ships[1].hp <= 0];
   if (destroyed[0] || destroyed[1]) {
     const winner = destroyed[0] && destroyed[1] ? null : destroyed[0] ? 1 : 0;
-    e.result = { winner, how: 'hull', destroyed, paid: [null, null], loot: [] };
-    for (const s of SIDES) if (destroyed[s]) emit(e, { type: 'destroyed', side: s, cause: 'hull' });
-    e.phase = 'over';
-    emit(e, { type: 'encounterOver', result: e.result });
+    for (const s of SIDES) if (destroyed[s]) emit(e, { type: 'destroyed', side: s });
+    endEncounter(e, { winner, how: 'hull', destroyed, toll: [0, 0] });
   }
+}
+
+/** Played cards go to the discard pile. The hand indices in the commits are stale after this; lastReveal keeps what was played. */
+function discardPlayed(e: Encounter, commits: Commit[]) {
+  for (const s of SIDES) {
+    const ship = e.ships[s];
+    for (const i of [...commits[s].cards].sort((a, b) => b - a)) ship.discard.push(...ship.hand.splice(i, 1));
+  }
+  e.commits = [null, null];
+}
+
+function endEncounter(e: Encounter, result: Result) {
+  e.result = result;
+  e.phase = 'over';
+  emit(e, { type: 'encounterOver', result });
 }
 
 /** How deep a ship's sensors see this turn: set by range, nudged by last turn's scans and jams. */

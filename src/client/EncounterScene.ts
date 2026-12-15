@@ -6,11 +6,11 @@
 import * as Phaser from 'phaser';
 import { Captain } from '../ai/captain';
 import { CAPTAINS, CARDS, CARD_ORDER, HULLS, RANGE_NAMES, TUNING, UI_TIMING, type CardId } from '../data/tuning';
-import { cardText, describePayment, describePlayed } from '../rules/describe';
+import { cardText, describePlayed } from '../rules/describe';
 import { runEncounter } from '../rules/driver';
-import { commitCost, commitSignature, newEncounter, rollBuild } from '../rules/encounter';
+import { commitCost, newEncounter, rollBuild } from '../rules/encounter';
 import { mulberry32, pick } from '../rules/rng';
-import { other, type Commit, type PlayerView } from '../rules/types';
+import { other, type Commit, type DisengageBlock, type PlayerView } from '../rules/types';
 import { LocalController, type Pending } from './LocalController';
 
 const FONT = 'ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace';
@@ -38,7 +38,11 @@ const COL = {
   overlay: 0x0c0c0c,
 };
 const TXT = { normal: '#cfcfcf', dim: '#8a8a8a', off: '#555555', bright: '#ffffff', dark: '#161616' };
-const REVEALS = ['hull class', 'deck list', 'hand and pilot', 'face-down cards'];
+const REVEALS = ['hull class', 'deck list', 'hand and pilot', 'stored energy'];
+const BLOCKED: Record<DisengageBlock, string> = {
+  range: 'You cannot disengage this close.',
+  hull: 'Not enough hull to pay the disengage toll.',
+};
 const PILOT_NAMES = { human: 'HUMAN', ghost: 'GHOST' } as const;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -58,9 +62,10 @@ export class EncounterScene extends Phaser.Scene {
   private layer!: Phaser.GameObjects.Container;
   private view: PlayerView | null = null;
   private pending: Pending | null = null;
-  private picked = new Set<number>(); // hand indices: cards to commit, or cards to pay the disengage cost with
+  private picked = new Set<number>(); // hand indices: cards to commit
   private thrust: -1 | 0 | 1 = 0;
   private brace = false;
+  private disengaging = false;
   private flash = '';
   private focusId: string | null = null;
   private focusables: Focusable[] = [];
@@ -110,7 +115,7 @@ export class EncounterScene extends Phaser.Scene {
     this.pending = p;
     this.view = p.view;
     this.resetDraft();
-    this.focusId = p.kind === 'decide' || p.view.me.hand.length === 0 ? 'btn:primary' : 'card:0';
+    this.focusId = p.view.me.hand.length === 0 ? 'btn:primary' : 'card:0';
     this.render();
   }
 
@@ -118,11 +123,12 @@ export class EncounterScene extends Phaser.Scene {
     this.picked.clear();
     this.thrust = 0;
     this.brace = false;
+    this.disengaging = false;
     this.flash = '';
   }
 
   private draft(): Commit {
-    return { cards: [...this.picked], thrust: this.thrust, brace: this.brace };
+    return { cards: [...this.picked], thrust: this.thrust, brace: this.brace, disengage: this.disengaging };
   }
 
   /** Accept a change to the face-down commit only if the energy covers it. */
@@ -135,39 +141,53 @@ export class EncounterScene extends Phaser.Scene {
     this.picked = new Set(next.cards);
     this.thrust = next.thrust;
     this.brace = next.brace;
+    this.disengaging = next.disengage;
     this.flash = '';
   }
 
   // ── Player actions (mouse and keyboard both land here) ────────────
 
+  /** Picking a card or an action takes a planned disengage back out of the commit. */
   private toggleCard(i: number) {
-    const p = this.pending;
     const v = this.view;
-    if (!p || !v || i >= v.me.hand.length) return;
-    if (p.kind === 'commit') {
-      const cards = this.picked.has(i) ? [...this.picked].filter((x) => x !== i) : [...this.picked, i];
-      this.tryDraft({ ...this.draft(), cards });
-    } else if (p.kind === 'pay') {
-      if (this.picked.has(i)) this.picked.delete(i);
-      else if (this.picked.size < p.cost) this.picked.add(i);
-      else this.flash = `The disengage cost is ${p.cost}: you can give up at most ${p.cost} card${p.cost > 1 ? 's' : ''}.`;
-    } else return;
+    if (!this.pending || !v || i >= v.me.hand.length) return;
+    const cards = this.picked.has(i) ? [...this.picked].filter((x) => x !== i) : [...this.picked, i];
+    this.tryDraft({ ...this.draft(), cards, disengage: false });
     this.render();
   }
 
   private setThrust(dir: -1 | 1) {
-    if (this.pending?.kind !== 'commit') return;
-    this.tryDraft({ ...this.draft(), thrust: this.thrust === dir ? 0 : dir });
+    if (!this.pending) return;
+    this.tryDraft({ ...this.draft(), thrust: this.thrust === dir ? 0 : dir, disengage: false });
     this.render();
   }
 
   private toggleBrace() {
-    if (this.pending?.kind !== 'commit') return;
-    this.tryDraft({ ...this.draft(), brace: !this.brace });
+    if (!this.pending) return;
+    this.tryDraft({ ...this.draft(), brace: !this.brace, disengage: false });
     this.render();
   }
 
-  /** Space: commit, engage, confirm payment, or start a new encounter. */
+  /** D: put a disengage in the commit (it drops everything else), or take it back out. */
+  private toggleDisengage() {
+    const v = this.view;
+    if (!this.pending || !v) return;
+    if (!this.disengaging && v.disengage.blocked) {
+      this.flash = BLOCKED[v.disengage.blocked];
+    } else if (this.disengaging) {
+      this.disengaging = false;
+      this.flash = '';
+    } else {
+      this.picked.clear();
+      this.thrust = 0;
+      this.brace = false;
+      this.disengaging = true;
+      this.flash = '';
+    }
+    this.render();
+  }
+
+  /** Space: commit, or start a new encounter. */
   private primary() {
     const p = this.pending;
     if (!p) {
@@ -175,22 +195,8 @@ export class EncounterScene extends Phaser.Scene {
       return;
     }
     this.pending = null;
-    if (p.kind === 'commit') p.resolve(this.draft());
-    else if (p.kind === 'decide') p.resolve('engage');
-    else p.resolve({ cards: [...this.picked] });
+    p.resolve(this.draft());
     this.resetDraft();
-    this.render();
-  }
-
-  private disengage() {
-    const p = this.pending;
-    if (p?.kind === 'commit') {
-      this.flash = 'You engage or disengage after both signatures are shown. Commit first.';
-      this.render();
-    }
-    if (p?.kind !== 'decide') return;
-    this.pending = null;
-    p.resolve('disengage');
     this.render();
   }
 
@@ -207,7 +213,7 @@ export class EncounterScene extends Phaser.Scene {
       case 'enter':
         return this.focusables.find((f) => f.id === this.focusId)?.act();
       case 'd':
-        return this.disengage();
+        return this.toggleDisengage();
       case 'q':
         return this.setThrust(-1);
       case 'e':
@@ -270,12 +276,12 @@ export class EncounterScene extends Phaser.Scene {
     this.label(290, 20, 'HP', 14, TXT.dim);
     this.bar(318, 20, 200, 16, e.hp, e.maxHp, hull?.hull ?? e.maxHp);
     this.label(526, 20, `${e.hp}/${e.maxHp}`, 14);
-    this.label(590, 20, 'SIGNATURE', 14, TXT.dim);
-    if (e.signature === null) {
-      this.label(676, 21, v.phase === 'commit' ? 'shown once both commit' : '—', 13, TXT.dim);
+    this.label(590, 20, 'ENERGY', 14, TXT.dim);
+    if (e.energy === null) {
+      this.label(656, 21, 'needs Close range plus a scan', 13, TXT.dim);
     } else {
-      this.label(676, 17, String(e.signature), 20, TXT.bright);
-      this.pips(708, 20, Array(Math.min(e.signature, 12)).fill('full'), 7);
+      const states = Array.from({ length: TUNING.energyMax }, (_, i) => (i < e.energy! ? 'full' : 'empty')) as PipState[];
+      this.pips(656, 20, states, 7);
     }
 
     const seen = REVEALS.slice(0, v.revealLevel).join(', ');
@@ -296,14 +302,8 @@ export class EncounterScene extends Phaser.Scene {
     }
     if (!e.hand) this.label(100 + e.handCount * 128 + 6, 134, 'hand: needs Close range', 13, TXT.dim);
 
-    this.label(24, 182, 'FACE-DOWN', 14, TXT.dim);
-    if (e.committed) this.label(130, 182, describePlayed(e.committed), 14, TXT.bright, 800);
-    else if (e.signature !== null && v.phase === 'decide')
-      this.label(130, 182, 'hidden (needs Close range plus a scan)', 14, TXT.dim);
-    else this.label(130, 182, '—', 14, TXT.dim);
-
-    this.label(24, 206, 'LAST TURN', 14, TXT.dim);
-    this.label(130, 206, v.lastReveal ? describePlayed(v.lastReveal.theirs) : '—', 14, TXT.normal, 800);
+    this.label(24, 194, 'LAST TURN', 14, TXT.dim);
+    this.label(130, 194, v.lastReveal ? describePlayed(v.lastReveal.theirs) : '—', 14, TXT.normal, 800);
   }
 
   private drawRange(v: PlayerView) {
@@ -328,13 +328,11 @@ export class EncounterScene extends Phaser.Scene {
     g.fillTriangle(foe + 14, 290, foe + 14, 310, foe - 14, 300);
     this.label(you - 16, 312, 'YOU', 12, TXT.normal);
     this.label(foe - 16, 312, 'ENEMY', 12, TXT.dim);
-    this.label(
-      24,
-      328,
-      `Disengage cost at ${RANGE_NAMES[v.range]}: ${v.disengageCost} (cards or max HP). Weapons: L M C = ranges they fire at.`,
-      13,
-      TXT.dim,
-    );
+    const run =
+      v.disengage.blocked === 'range'
+        ? `No disengaging at ${RANGE_NAMES[v.range]}.`
+        : `Disengage toll at ${RANGE_NAMES[v.range]}: ${v.disengage.toll} hull.`;
+    this.label(24, 328, `${run} Weapons: L M C = ranges they fire at.`, 13, TXT.dim);
   }
 
   private drawPlayer(v: PlayerView) {
@@ -344,11 +342,10 @@ export class EncounterScene extends Phaser.Scene {
     this.rect(12, 356, 936, 356, COL.panel, COL.edge);
     this.label(24, 365, `YOU · ${hull.name.toUpperCase()}`, 18, TXT.bright);
     this.label(220, 368, 'HP', 14, TXT.dim);
-    this.bar(248, 368, 200, 16, me.hp, me.maxHp, hull.hull);
-    const lost = hull.hull - me.maxHp;
-    this.label(456, 368, `${me.hp}/${me.maxHp}${lost > 0 ? `  max −${lost}` : ''}`, 14);
+    this.bar(248, 368, 200, 16, me.hp, me.maxHp, me.maxHp);
+    this.label(456, 368, `${me.hp}/${me.maxHp}`, 14);
 
-    const spend = p?.kind === 'commit' ? commitCost(me.hand, this.draft()) : 0;
+    const spend = p ? commitCost(me.hand, this.draft()) : 0;
     this.label(590, 368, 'ENERGY', 14, TXT.dim);
     const states = Array.from({ length: TUNING.energyMax }, (_, i) =>
       i < me.energy - spend ? 'full' : i < me.energy ? 'spend' : 'empty',
@@ -363,18 +360,11 @@ export class EncounterScene extends Phaser.Scene {
     const y0 = 432;
     me.hand.forEach((id, i) => {
       const x = 24 + i * (cardW + 12);
-      let picked = false;
-      let tag = '';
-      if (p?.kind === 'commit' || p?.kind === 'pay') {
-        picked = this.picked.has(i);
-        tag = picked ? (p.kind === 'commit' ? 'COMMIT' : 'GIVE UP') : '';
-      } else if (me.commit && v.phase === 'decide') {
-        picked = me.commit.cards.includes(i);
-        tag = picked ? 'COMMITTED' : '';
-      }
-      const dim = p?.kind === 'commit' && !picked && CARDS[id].cost > me.energy - spend;
+      const picked = !!p && this.picked.has(i);
+      const tag = picked ? 'COMMIT' : '';
+      const dim = !!p && !picked && (this.disengaging || CARDS[id].cost > me.energy - spend);
       const r = this.card(id, x, picked ? y0 - 18 : y0, cardW, cardH, { picked, tag, dim, key: String(i + 1) });
-      if (p?.kind === 'commit' || p?.kind === 'pay') this.clickable(r, `card:${i}`, () => this.toggleCard(i));
+      if (p) this.clickable(r, `card:${i}`, () => this.toggleCard(i));
     });
     if (me.hand.length === 0) this.label(24, 500, 'No cards in hand.', 15, TXT.dim);
 
@@ -383,20 +373,18 @@ export class EncounterScene extends Phaser.Scene {
     const by = 652;
     if (v.result) {
       if (!this.watch) this.button('btn:primary', 700, by, 236, 'NEW ENCOUNTER  Space', 'idle', () => this.primary());
-    } else if (p?.kind === 'commit') {
-      const sig = commitSignature(me.hand, this.draft());
-      this.button('btn:out', 24, by, 180, '◀ THRUST OUT ● Q', this.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
-      this.button('btn:in', 212, by, 180, 'THRUST IN ▶ ● E', this.thrust === 1 ? 'on' : 'idle', () => this.setThrust(1));
-      this.button('btn:brace', 400, by, 150, `BRACE +${TUNING.brace.shield} ● B`, this.brace ? 'on' : 'idle', () =>
+    } else if (p) {
+      this.button('btn:out', 24, by, 160, '◀ THRUST OUT  Q', this.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
+      this.button('btn:in', 192, by, 160, 'THRUST IN ▶  E', this.thrust === 1 ? 'on' : 'idle', () => this.setThrust(1));
+      this.button('btn:brace', 360, by, 140, `BRACE +${TUNING.brace.shield}  B`, this.brace ? 'on' : 'idle', () =>
         this.toggleBrace(),
       );
-      this.button('btn:disengage', 558, by, 134, 'DISENGAGE  D', 'off', () => {});
-      this.button('btn:primary', 700, by, 236, `COMMIT · sig ${sig}  Space`, 'idle', () => this.primary());
-    } else if (p?.kind === 'decide') {
-      this.button('btn:disengage', 24, by, 260, `DISENGAGE · pay ${v.disengageCost}  D`, 'idle', () => this.disengage());
-      this.button('btn:primary', 700, by, 236, 'ENGAGE  Space', 'idle', () => this.primary());
-    } else if (p?.kind === 'pay') {
-      this.button('btn:primary', 700, by, 236, 'PAY  Space', 'idle', () => this.primary());
+      const runLabel = v.disengage.blocked === 'range' ? 'NO DISENGAGE' : `DISENGAGE −${v.disengage.toll}  D`;
+      const runState = this.disengaging ? 'on' : v.disengage.blocked ? 'off' : 'idle';
+      this.button('btn:disengage', 508, by, 184, runLabel, runState, () => this.toggleDisengage());
+      this.button('btn:primary', 700, by, 236, this.disengaging ? 'DISENGAGE  Space' : 'COMMIT  Space', 'idle', () =>
+        this.primary(),
+      );
     }
   }
 
@@ -406,16 +394,11 @@ export class EncounterScene extends Phaser.Scene {
     if (v.result) return 'Encounter over.';
     if (!p) {
       if (v.phase === 'commit') return 'Waiting for the enemy to commit…';
-      if (v.phase === 'decide') return 'Waiting for the enemy to engage or disengage…';
-      if (v.phase === 'pay') return 'The enemy is paying its disengage cost…';
-      return 'Resolving: maneuvers, sensors, shields, weapons…';
+      return 'Resolving: disengage, maneuvers, sensors, shields, weapons…';
     }
-    if (p.kind === 'commit')
-      return `TURN ${v.turn} · COMMIT face-down: pick cards (1–5) and actions, then Space. The enemy sees only your signature.`;
-    if (p.kind === 'decide')
-      return `ENGAGE OR DISENGAGE · enemy signature ${v.enemy.signature}, yours ${v.me.signature}. Space engages; D disengages for ${v.disengageCost}.`;
-    const n = this.picked.size;
-    return `DISENGAGE COST ${p.cost}: pick cards to give the enemy (1–5); the rest is max HP. Now: ${n} card${n === 1 ? '' : 's'} + ${p.cost - n} max HP.`;
+    if (this.disengaging)
+      return `TURN ${v.turn} · DISENGAGE: you leave before anything else resolves, paying ${v.disengage.toll} hull. Space commits; D takes it back.`;
+    return `TURN ${v.turn} · COMMIT face-down: pick cards (1–5) and actions, or D to disengage, then Space.`;
   }
 
   private drawLog(v: PlayerView) {
@@ -447,18 +430,12 @@ export class EncounterScene extends Phaser.Scene {
       lines.push(r.winner === me ? 'You win.' : r.winner === null ? 'Both hulls hit 0 in the same exchange.' : 'You were destroyed.');
     } else if (r.how === 'disengage') {
       const leaver = r.winner === me ? them : me;
-      const paid = r.paid[leaver]!;
       title = leaver === me ? 'YOU DISENGAGED' : 'ENEMY DISENGAGED';
-      lines.push(`${leaver === me ? 'You' : 'They'} paid ${describePayment(paid)}.`);
-      const names = paid.cards.map((id) => CARDS[id].name).join(', ');
-      if (leaver === me) lines.push(paid.cards.length ? `The enemy loots: ${names}.` : 'You paid in max HP, so the enemy loots nothing.');
-      else lines.push(paid.cards.length ? `You win and loot: ${names}.` : 'You win. They paid in max HP, so there is nothing to loot.');
+      lines.push(leaver === me ? `You got away for ${r.toll[me]} hull. The enemy wins.` : `They paid ${r.toll[them]} hull to get away. You win.`);
     } else {
       title = 'BOTH DISENGAGED';
-      lines.push(`Both ships pay and nobody loots. You paid ${describePayment(r.paid[me]!)}.`);
+      lines.push(`Both ships leave, and nobody wins. You paid ${r.toll[me]} hull.`);
     }
-    if (r.how !== 'hull' && r.destroyed[me]) lines.push('Disengaging wore your max HP to 0: destroyed.');
-    if (r.how !== 'hull' && r.destroyed[them]) lines.push('Disengaging wore their max HP to 0: destroyed.');
     lines.push(v.enemy.pilot ? `The pilot was ${v.enemy.pilot === 'human' ? 'a human' : 'a ghost'}.` : 'You never identified the pilot.');
     lines.push(this.watch ? 'Next encounter in a moment.' : 'Space or click for a new encounter.');
 

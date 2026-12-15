@@ -1,56 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CARDS, HULLS, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
-import {
-  applyCommits,
-  applyDecisions,
-  applyPayments,
-  newEncounter,
-  resolveTurn,
-  rollBuild,
-  signatureOf,
-  startTurn,
-} from '../src/rules/encounter';
+import { applyCommits, newEncounter, rollBuild, startTurn } from '../src/rules/encounter';
 import { cardText } from '../src/rules/describe';
 import { mulberry32 } from '../src/rules/rng';
-import type { Commit, Decision, Encounter, Ship } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
-
-function ship(over: Partial<Ship> = {}): Ship {
-  return { hullClass: 'frigate', hp: 18, maxHp: 18, energy: 6, deck: [], hand: [], discard: [], revealMod: 0, ...over };
-}
-
-function encounter(range: RangeIndex, a: Partial<Ship> = {}, b: Partial<Ship> = {}): Encounter {
-  return {
-    turn: 1,
-    range,
-    phase: 'commit',
-    ships: [ship(a), ship(b)],
-    pilots: ['human', 'ghost'],
-    identified: [false, false],
-    commits: [null, null],
-    decisions: [null, null],
-    lastReveal: null,
-    events: [],
-    result: null,
-    rng: { counter: 0 },
-  };
-}
-
-const commit = (c: Partial<Commit> = {}): Commit => ({ cards: [], thrust: 0, brace: false, ...c });
-
-/** Commit, both engage, resolve. */
-function exchange(e: Encounter, a: Partial<Commit>, b: Partial<Commit>) {
-  applyCommits(e, [commit(a), commit(b)]);
-  applyDecisions(e, ['engage', 'engage']);
-  resolveTurn(e);
-}
-
-function disengageTurn(e: Encounter, decisions: [Decision, Decision], cards: [number[], number[]] = [[], []]) {
-  applyCommits(e, [commit(), commit()]);
-  applyDecisions(e, decisions);
-  expect(e.phase).toBe('pay');
-  applyPayments(e, [{ cards: cards[0] }, { cards: cards[1] }]);
-}
+import { commit, encounter, exchange, nextTurn } from './fixtures';
 
 describe('builds', () => {
   it('rolls a full deck with the hull core and no more than the copy limit', () => {
@@ -75,25 +29,23 @@ describe('turn start', () => {
     expect(e.ships[0].hand).toHaveLength(TUNING.handSize);
     expect(e.ships[0].energy).toBe(TUNING.energyPerTurn);
     e.ships[0].energy = TUNING.energyMax - 1;
-    e.phase = 'resolve';
     startTurn(e, rng);
     expect(e.ships[0].energy).toBe(TUNING.energyMax);
   });
 
   it('reshuffles the discard pile when the deck runs out', () => {
-    const e = encounter(0, { deck: ['laser'], discard: ['railgun', 'torpedo', 'echo', 'decoy'] });
+    const e = encounter(0, { deck: ['laser'], discard: ['railgun', 'torpedo', 'scan', 'jammer'] });
     startTurn(e, mulberry32(3));
     expect(e.ships[0].hand).toHaveLength(5);
     expect(e.ships[0].discard).toHaveLength(0);
   });
 });
 
-describe('commit and signature', () => {
-  it('shows real energy plus decoy padding as the signature, but only spends real energy', () => {
-    const e = encounter(0, { hand: ['laser', 'decoy'], energy: 3 });
-    applyCommits(e, [commit({ cards: [0, 1], thrust: 1 }), commit()]);
-    expect(e.ships[0].energy).toBe(0); // 1 + 1 + 1
-    expect(signatureOf(e, 0)).toBe(5); // 3 spent + 2 from the decoy
+describe('commit', () => {
+  it('spends energy on cards, Thrust and Brace', () => {
+    const e = encounter(0, { hand: ['laser', 'scan'], energy: 4 });
+    applyCommits(e, [commit({ cards: [0, 1], thrust: 1, brace: true }), commit()]);
+    expect(e.ships[0].energy).toBe(0); // 1 + 1 + 1 + 1
   });
 
   it('treats an unaffordable commit as committing nothing', () => {
@@ -103,12 +55,10 @@ describe('commit and signature', () => {
     expect(e.ships[0].energy).toBe(2);
   });
 
-  it('hides which cards were committed but shows the signature', () => {
-    const e = encounter(1, {}, { hand: ['railgun', 'decoy'] });
-    applyCommits(e, [commit(), commit({ cards: [0, 1] })]);
-    const v = viewFor(e, 0);
-    expect(v.enemy.signature).toBe(5);
-    expect(v.enemy.committed).toBeNull();
+  it('keeps the commit hidden until it is revealed', () => {
+    const e = encounter(0, {}, { hand: ['railgun'] }); // Long: their deck list and hand are hidden too
+    applyCommits(e, [commit(), commit({ cards: [0] })]);
+    expect(JSON.stringify(viewFor(e, 0))).not.toContain('railgun');
   });
 });
 
@@ -173,10 +123,10 @@ describe('resolution order: maneuvers, sensors, shields, weapons', () => {
   });
 
   it('played cards go to the discard pile and the rest stay in hand', () => {
-    const e = encounter(0, { hand: ['laser', 'railgun', 'echo'] }, {});
+    const e = encounter(0, { hand: ['laser', 'railgun', 'scan'] }, {});
     exchange(e, { cards: [0, 2] }, {});
     expect(e.ships[0].hand).toEqual(['railgun']);
-    expect(e.ships[0].discard.sort()).toEqual(['echo', 'laser']);
+    expect(e.ships[0].discard.sort()).toEqual(['laser', 'scan']);
   });
 });
 
@@ -194,13 +144,14 @@ describe('sensors and range reveal', () => {
     expect(close.hand).toEqual(['laser']);
   });
 
-  it('a scan at Close shows the enemy commitment before you engage or disengage', () => {
-    const e = encounter(2, { hand: ['scan'] }, { hand: ['laser', 'laser'] });
+  it('a scan at Close shows the enemy’s stored energy', () => {
+    const e = encounter(2, { hand: ['scan'] }, { energy: 5 });
+    expect(viewFor(e, 0).enemy.energy).toBeNull();
     exchange(e, { cards: [0] }, {});
     expect(e.ships[0].revealMod).toBe(1);
-    e.phase = 'commit';
-    applyCommits(e, [commit(), commit({ cards: [0] })]);
-    expect(viewFor(e, 0).enemy.committed?.cards).toEqual(['laser']);
+    expect(viewFor(e, 0).revealLevel).toBe(TUNING.reveal.energy);
+    expect(viewFor(e, 0).enemy.energy).toBe(5);
+    expect(viewFor(e, 1).enemy.energy).toBeNull();
   });
 
   it('a jammer lowers the enemy reveal level next turn', () => {
@@ -212,42 +163,58 @@ describe('sensors and range reveal', () => {
 });
 
 describe('disengage', () => {
-  it('costs more as range closes', () => {
+  const D = TUNING.disengage;
+
+  it('costs more hull as range closes, and is not allowed closer than TUNING.disengage.closest', () => {
     for (const r of [0, 1, 2] as RangeIndex[]) {
-      const e = encounter(r, {}, {});
-      applyCommits(e, [commit(), commit()]);
-      applyDecisions(e, ['disengage', 'engage']);
-      expect(viewFor(e, 0).disengageCost).toBe(TUNING.disengageCost[r]);
+      const v = viewFor(encounter(r), 0);
+      expect(v.disengage.toll).toBe(D.toll[r]);
+      expect(v.disengage.blocked).toBe(r > D.closest ? 'range' : null);
     }
   });
 
-  it('the ship that disengages pays in cards (looted) and max HP (lost); the other wins', () => {
-    const e = encounter(2, { hand: ['laser', 'decoy', 'railgun'] }, {});
-    disengageTurn(e, ['disengage', 'engage'], [[1], []]);
-    expect(e.result).toMatchObject({ how: 'disengage', winner: 1, loot: ['decoy'] });
-    expect(e.ships[0].maxHp).toBe(16); // cost 3: one card, two max HP
-    expect(e.ships[0].hand).toEqual(['laser', 'railgun']);
+  it('resolves first: the ship leaves paying its toll in hull, nothing else resolves, and the other wins', () => {
+    const e = encounter(1, { hand: ['railgun'] }, { hand: ['railgun', 'afterburner'] });
+    exchange(e, { disengage: true }, { cards: [0, 1] });
+    expect(e.result).toMatchObject({ how: 'disengage', winner: 1, destroyed: [false, false] });
+    expect(e.result?.toll).toEqual([D.toll[1], 0]);
+    expect(e.ships[0].hp).toBe(18 - D.toll[1]); // the toll, and no railgun hit
+    expect(e.range).toBe(1); // the Afterburner never resolved
+    expect(e.phase).toBe('over');
   });
 
-  it('both disengage: both pay and nobody loots', () => {
-    const e = encounter(1, { hand: ['laser'] }, { hand: ['railgun'] });
-    disengageTurn(e, ['disengage', 'disengage'], [[0], [0]]);
-    expect(e.result).toMatchObject({ how: 'bothDisengage', winner: null, loot: [] });
-    expect(e.ships[0].maxHp).toBe(17);
-    expect(e.ships[1].maxHp).toBe(17);
+  it('drops the rest of a disengaging ship’s commit, and spends no energy', () => {
+    const e = encounter(0, { hand: ['lance'], energy: 3 }, {});
+    exchange(e, { cards: [0], thrust: 1, disengage: true }, {});
+    expect(e.lastReveal?.[0]).toEqual({ cards: [], thrust: 0, brace: false, disengage: true });
+    expect(e.ships[0].energy).toBe(3);
   });
 
-  it('a ship with no cards pays in max HP, and max HP worn to 0 destroys it', () => {
-    const e = encounter(2, { hand: [], hp: 2, maxHp: 2 }, {});
-    disengageTurn(e, ['disengage', 'engage']);
-    expect(e.ships[0].maxHp).toBe(0);
-    expect(e.result).toMatchObject({ how: 'disengage', winner: 1, destroyed: [true, false] });
+  it('both disengage: both pay, and nobody wins', () => {
+    const e = encounter(0);
+    exchange(e, { disengage: true }, { disengage: true });
+    expect(e.result).toMatchObject({ how: 'bothDisengage', winner: null, toll: [D.toll[0], D.toll[0]] });
   });
 
-  it('cannot pay more cards than the cost', () => {
-    const e = encounter(0, { hand: ['laser', 'railgun', 'torpedo'] }, {});
-    disengageTurn(e, ['disengage', 'engage'], [[0, 1, 2], []]);
-    expect(e.result?.loot).toEqual(['laser']);
+  it('is refused closer than TUNING.disengage.closest, and the ship commits nothing', () => {
+    const closest = D.closest;
+    D.closest = 1;
+    try {
+      const e = encounter(2, { hand: ['laser'] }, {});
+      exchange(e, { disengage: true }, {});
+      expect(e.result).toBeNull();
+      expect(e.events.find((ev) => ev.type === 'commitRejected')).toMatchObject({ side: 0, reason: 'too close to disengage' });
+    } finally {
+      D.closest = closest;
+    }
+  });
+
+  it('is refused when the toll would take the last hull', () => {
+    const e = encounter(0, { hp: D.toll[0] }, {});
+    expect(viewFor(e, 0).disengage.blocked).toBe('hull');
+    exchange(e, { disengage: true }, {});
+    expect(e.result).toBeNull();
+    expect(e.ships[0].hp).toBe(D.toll[0]);
   });
 });
 
@@ -259,7 +226,7 @@ describe('hidden pilot', () => {
     expect(e.range).toBe(2);
     expect(viewFor(e, 0).enemy.pilot).toBe('ghost');
     expect(viewFor(e, 1).enemy.pilot).toBe('human');
-    e.phase = 'commit';
+    nextTurn(e);
     exchange(e, { thrust: -1 }, {});
     expect(e.range).toBe(1);
     expect(viewFor(e, 0).enemy.pilot).toBe('ghost');

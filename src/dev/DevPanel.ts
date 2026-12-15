@@ -16,7 +16,7 @@ const STORE_KEY = 'contact-unknown:dev-tuning';
 const OPEN_KEY = 'contact-unknown:dev-open';
 const PANEL_WIDTH = 420;
 const SIM_ENCOUNTERS = 500;
-const STAT_LABELS: Record<string, string> = { damage: 'dmg', fakeSignature: 'sig' };
+const STAT_LABELS: Record<string, string> = { damage: 'dmg' };
 
 type Child = Node | string;
 

@@ -11,17 +11,12 @@ export interface Commit {
   cards: number[]; // indices into the hand
   thrust: -1 | 0 | 1; // +1 toward the enemy, −1 away
   brace: boolean;
+  /** Leave the encounter. It resolves before anything else, so the rest of the commit is dropped. */
+  disengage: boolean;
 }
-
-export type Decision = 'engage' | 'disengage';
 
 /** Who flies a ship. Hidden from the enemy until their sensors identify it (SPEC: hidden pilot). */
 export type PilotKind = 'human' | 'ghost';
-
-/** Hand indices to give up. The rest of the disengage cost comes off max HP. */
-export interface DisengagePayment {
-  cards: number[];
-}
 
 export interface Ship {
   hullClass: HullClassId;
@@ -37,34 +32,32 @@ export interface Ship {
 
 /**
  * commit: both ships choose face-down.
- * decide: signatures are visible; both choose to engage or disengage.
- * resolve: both engaged and the exchange has played out.
- * pay: someone disengaged and owes the disengage cost.
+ * resolve: both commits are in; the turn resolves, and stays here until the next one starts.
  * over: the encounter has ended.
  */
-export type Phase = 'commit' | 'decide' | 'resolve' | 'pay' | 'over';
+export type Phase = 'commit' | 'resolve' | 'over';
 
 /** A commit with the cards named, for showing after it is revealed. */
 export interface Played {
   cards: CardId[];
   thrust: -1 | 0 | 1;
   brace: boolean;
+  disengage: boolean;
 }
 
-export interface Payment {
-  cards: CardId[];
-  maxHp: number;
-}
+/** Why a ship may not disengage right now. */
+export type DisengageBlock =
+  | 'range' // too close: TUNING.disengage.closest
+  | 'hull'; // the toll would take its last hull
 
 export interface Result {
   /** null when nobody won: mutual destruction, or both disengaged. */
   winner: Side | null;
   how: 'hull' | 'disengage' | 'bothDisengage';
-  /** Hull at 0, or max HP worn to 0 by disengaging. */
+  /** Hull at 0. */
   destroyed: [boolean, boolean];
-  paid: [Payment | null, Payment | null];
-  /** Cards the winner takes from the ship that disengaged. */
-  loot: CardId[];
+  /** Hull each ship paid to disengage. */
+  toll: [number, number];
 }
 
 /** One log line. `actor` is the ship it is about; text reads from that ship's side. */
@@ -86,13 +79,11 @@ export interface LogLine {
 export type EventBody =
   | { type: 'turnStarted' }
   | { type: 'commitRejected'; side: Side; reason: string }
-  /** Signatures are public once both ships have committed. */
-  | { type: 'committed'; side: Side; signature: number }
-  | { type: 'decided'; side: Side; decision: Decision }
-  | { type: 'disengaged'; side: Side; paid: Payment }
-  /** The winner takes the cards a disengaging ship paid with (`side` is the winner). */
-  | { type: 'looted'; side: Side; from: Side; cards: CardId[] }
+  /** The ship has locked in its commit. What it holds stays hidden until 'revealed'. */
+  | { type: 'committed'; side: Side }
   | { type: 'revealed'; side: Side; played: Played }
+  /** The ship left the encounter, paying `toll` hull. */
+  | { type: 'disengaged'; side: Side; toll: number }
   /** Station Keep stopped a range change. */
   | { type: 'rangeHeld' }
   | { type: 'rangeChanged'; from: RangeIndex; to: RangeIndex }
@@ -107,8 +98,8 @@ export type EventBody =
   | { type: 'revealLevelChanged'; side: Side; from: number; to: number }
   /** Side `side` has identified the enemy pilot. Happens once per side. */
   | { type: 'identified'; side: Side }
-  /** Hull at 0, or max HP worn to 0 by disengaging. */
-  | { type: 'destroyed'; side: Side; cause: 'hull' | 'maxHp' }
+  /** Hull at 0. */
+  | { type: 'destroyed'; side: Side }
   | { type: 'encounterOver'; result: Result };
 
 export type GameEvent = EventBody & { turn: number };
@@ -128,7 +119,6 @@ export interface Encounter {
   /** identified[s]: side s has seen the enemy pilot. Once true, it stays true for the encounter. */
   identified: [boolean, boolean];
   commits: [Commit | null, Commit | null];
-  decisions: [Decision | null, Decision | null];
   lastReveal: [Played, Played] | null;
   /** Everything that has happened, in order. The log is written from this. */
   events: GameEvent[];
@@ -143,7 +133,8 @@ export interface PlayerView {
   turn: number;
   phase: Phase;
   range: RangeIndex;
-  disengageCost: number;
+  /** What disengaging costs this ship now, in hull, and what stops it, if anything. */
+  disengage: { toll: number; blocked: DisengageBlock | null };
   revealLevel: number;
   me: {
     hullClass: HullClassId;
@@ -155,8 +146,6 @@ export interface PlayerView {
     deckCount: number;
     discardCount: number;
     commit: Commit | null;
-    signature: number | null;
-    decision: Decision | null;
   };
   enemy: {
     hullClass: HullClassId | null;
@@ -166,9 +155,8 @@ export interface PlayerView {
     handCount: number;
     deckList: CardId[] | null;
     hand: CardId[] | null;
-    committed: Played | null;
-    signature: number | null;
-    decision: Decision | null;
+    /** Their stored energy: what they can spend this turn (reveal level TUNING.reveal.energy). */
+    energy: number | null;
   };
   lastReveal: { mine: Played; theirs: Played } | null;
   log: LogLine[];

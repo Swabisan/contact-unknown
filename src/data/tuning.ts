@@ -3,7 +3,7 @@
  * Tune here by hand. No other file holds a gameplay number.
  */
 
-export type CardType = 'maneuver' | 'sensor' | 'shield' | 'weapon' | 'decoy';
+export type CardType = 'maneuver' | 'sensor' | 'shield' | 'weapon';
 
 /** 0 = Long, 1 = Medium, 2 = Close. A higher number is closer. */
 export type RangeIndex = 0 | 1 | 2;
@@ -30,8 +30,6 @@ export interface CardDef {
   damage?: number;
   ranges?: readonly RangeIndex[];
   missile?: boolean;
-  // decoy
-  fakeSignature?: number; // added to your signature
 }
 
 const CARD_TABLE = {
@@ -57,10 +55,6 @@ const CARD_TABLE = {
   lance: { name: 'Siege Lance', type: 'weapon', cost: 3, damage: 5, ranges: [0], text: '{damage} damage.' },
   torpedo: { name: 'Torpedo', type: 'weapon', cost: 3, damage: 5, ranges: [1, 2], missile: true, text: '{damage} damage. Missile.' },
   autocannon: { name: 'Autocannon', type: 'weapon', cost: 2, damage: 4, ranges: [2], text: '{damage} damage.' },
-
-  // Decoys are the bluff: they do nothing but inflate the signature the enemy sees.
-  decoy: { name: 'Decoy Beacon', type: 'decoy', cost: 1, fakeSignature: 2, text: 'Does nothing. Adds {fakeSignature} to your signature.' },
-  echo: { name: 'Ghost Echo', type: 'decoy', cost: 0, fakeSignature: 1, text: 'Does nothing. Adds {fakeSignature} to your signature.' },
 } satisfies Record<string, CardDef>;
 
 export type CardId = keyof typeof CARD_TABLE;
@@ -82,20 +76,20 @@ export const HULLS: Record<HullClassId, HullDef> = {
   corvette: {
     name: 'Corvette',
     hull: 14,
-    core: ['laser', 'laser', 'autocannon', 'afterburner', 'evasive', 'decoy'],
-    pool: { autocannon: 2, laser: 1, torpedo: 1, afterburner: 1, evasive: 1, deflector: 2, scan: 1, lock: 2, jammer: 1, echo: 1 },
+    core: ['laser', 'laser', 'autocannon', 'afterburner', 'evasive', 'lock'],
+    pool: { autocannon: 2, laser: 1, torpedo: 1, afterburner: 1, evasive: 1, deflector: 2, scan: 1, lock: 2, jammer: 1 },
   },
   frigate: {
     name: 'Frigate',
     hull: 18,
-    core: ['laser', 'railgun', 'torpedo', 'deflector', 'scan', 'decoy'],
-    pool: { laser: 2, railgun: 2, torpedo: 1, deflector: 2, pointDefense: 1, aegis: 1, afterburner: 1, reverse: 1, scan: 1, lock: 1, jammer: 1, echo: 1 },
+    core: ['laser', 'railgun', 'torpedo', 'deflector', 'scan', 'jammer'],
+    pool: { laser: 2, railgun: 2, torpedo: 1, deflector: 2, pointDefense: 1, aegis: 1, afterburner: 1, reverse: 1, scan: 1, lock: 1, jammer: 1 },
   },
   monitor: {
     name: 'Monitor',
     hull: 22,
-    core: ['railgun', 'railgun', 'lance', 'aegis', 'deflector', 'echo'],
-    pool: { lance: 1, railgun: 1, laser: 1, aegis: 1, deflector: 2, pointDefense: 2, reverse: 2, stationKeep: 2, lock: 1, jammer: 1, decoy: 1 },
+    core: ['railgun', 'railgun', 'lance', 'aegis', 'deflector', 'pointDefense'],
+    pool: { lance: 1, railgun: 1, laser: 1, aegis: 1, deflector: 2, pointDefense: 2, reverse: 2, stationKeep: 2, lock: 1, jammer: 1 },
   },
 };
 
@@ -106,7 +100,10 @@ export const TUNING = {
   energyPerTurn: 3, // gained each turn; unspent energy carries over
   energyMax: 6,
   startRange: 0 as RangeIndex,
-  disengageCost: [1, 2, 3], // by range: Long, Medium, Close
+  disengage: {
+    toll: [1, 2, 3], // hull it costs to disengage, by range: Long, Medium, Close
+    closest: 2, // the closest range band where disengaging is allowed: 0 Long, 1 Medium, 2 Close (anywhere)
+  },
   thrust: { cost: 1, move: 1 },
   brace: { cost: 1, shield: 2 },
   reveal: {
@@ -118,17 +115,16 @@ export const TUNING = {
     deckList: 2,
     hand: 3,
     pilot: 3, // whether the enemy pilot is a human or a ghost; once seen, it stays known
-    committed: 4, // their face-down cards, before you engage or disengage
+    energy: 4, // their stored energy: how much they can spend this turn
   },
 };
 
 /** Every number the AI decides by (src/ai/captain.ts). The dev panel shows them side by side. */
 export interface CaptainDef {
   name: string;
-  bluffRate: number; // chance to play decoys when its hand is weak
-  bluffBelow: number; // its hand is weak below this much weapon damage committed
   closeBias: number; // damage it would give up to fight one range band closer; picks the range it heads for
   burnRate: number; // chance to use a maneuver card, not Thrust, to head there
+  yieldRate: number; // chance to stop pushing and fight where it is, after a turn of thrusting against the enemy's thrust
   shieldBias: number; // chance to spend on defense
   hurtBelow: number; // counts as hurt below this share of max HP
   hurtShieldBonus: number; // added to shieldBias while hurt
@@ -137,20 +133,16 @@ export interface CaptainDef {
   lockRate: number; // chance to add Target Lock when it has weapons to fire
   anchorRate: number; // chance to play Station Keep once it is at the range it wants
   disengageAt: number; // disengages when expected damage ≥ this × current hull
-  threatPerSignature: number; // damage it expects per point of enemy signature
   threatNoiseMin: number; // it misjudges incoming damage by a factor from threatNoiseMin
   threatNoiseSpread: number; // up to threatNoiseMin + threatNoiseSpread
-  payInCards: number; // chance to pay the disengage cost in cards rather than max HP
-  cardWorthPerDamage: number; // pays with the cards worth least: cost + damage × this (decoys 0)
 }
 
 export const CAPTAINS: Record<'reckless' | 'cagey', CaptainDef> = {
   reckless: {
     name: 'Reckless',
-    bluffRate: 0.45,
-    bluffBelow: 4,
     closeBias: 0.4,
     burnRate: 0.7,
+    yieldRate: 0.4,
     shieldBias: 0.2,
     hurtBelow: 0.5,
     hurtShieldBonus: 0.3,
@@ -159,18 +151,14 @@ export const CAPTAINS: Record<'reckless' | 'cagey', CaptainDef> = {
     lockRate: 0.6,
     anchorRate: 0.4,
     disengageAt: 1.2,
-    threatPerSignature: 1.4,
     threatNoiseMin: 0.75,
     threatNoiseSpread: 0.5,
-    payInCards: 0.3,
-    cardWorthPerDamage: 0.5,
   },
   cagey: {
     name: 'Cagey',
-    bluffRate: 0.15,
-    bluffBelow: 4,
     closeBias: 0.15,
     burnRate: 0.7,
+    yieldRate: 0.7,
     shieldBias: 0.6,
     hurtBelow: 0.5,
     hurtShieldBonus: 0.3,
@@ -179,11 +167,8 @@ export const CAPTAINS: Record<'reckless' | 'cagey', CaptainDef> = {
     lockRate: 0.6,
     anchorRate: 0.4,
     disengageAt: 0.7,
-    threatPerSignature: 1.6,
     threatNoiseMin: 0.75,
     threatNoiseSpread: 0.5,
-    payInCards: 0.8,
-    cardWorthPerDamage: 0.5,
   },
 };
 
