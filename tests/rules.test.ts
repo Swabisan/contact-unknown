@@ -418,6 +418,21 @@ describe('disengage', () => {
   });
 });
 
+describe('deck inspector', () => {
+  it('shows your draw pile and discard grouped by card, never their order', () => {
+    const a = encounter(0, { deck: ['laser', 'torpedo', 'laser', 'web'], discard: ['scan', 'scan'] });
+    const b = encounter(0, { deck: ['web', 'laser', 'laser', 'torpedo'], discard: ['scan', 'scan'] });
+    const me = viewFor(a, 0).me;
+    expect(me.drawPile).toEqual([
+      { card: 'torpedo', count: 1 },
+      { card: 'laser', count: 2 },
+      { card: 'web', count: 1 },
+    ]);
+    expect(me.discardPile).toEqual([{ card: 'scan', count: 2 }]);
+    expect(viewFor(b, 0)).toEqual(viewFor(a, 0));
+  });
+});
+
 describe('hidden pilot', () => {
   it('stays unknown until Close, then stays identified after pulling back', () => {
     const e = encounter(1);

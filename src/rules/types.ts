@@ -158,6 +158,12 @@ export interface Encounter {
   rng: RngState;
 }
 
+/** How many of one card a pile holds. */
+export interface CardCount {
+  card: CardId;
+  count: number;
+}
+
 /** A shot in flight as a ship sees it. Shots in flight are always fully visible. */
 export interface ShotView {
   card: CardId;
@@ -184,6 +190,9 @@ export interface PlayerView {
     build: CardId[];
     deckCount: number;
     discardCount: number;
+    /** The draw pile and the discard pile, grouped by card in card order, so the draw order stays hidden. */
+    drawPile: CardCount[];
+    discardPile: CardCount[];
     commit: Commit | null;
     /** Tackle holding this ship this turn (between turns: next turn). */
     tackle: TackleEffect;

@@ -3,11 +3,18 @@
  * exactly this. Range sets the base level: hull class at Long, deck list at Medium,
  * hand at Close. Scans can push one level further: the enemy's stored energy.
  */
-import { TUNING } from '../data/tuning';
+import { CARD_ORDER, TUNING, type CardId } from '../data/tuning';
 import { logLines } from './describe';
 import { buildList, disengageBlock, disengageToll, revealLevel } from './encounter';
 import { maxVolley } from './threat';
-import { other, type Encounter, type GameEvent, type PlayerView, type Shot, type ShotView, type Side } from './types';
+import { other, type CardCount, type Encounter, type GameEvent, type PlayerView, type Shot, type ShotView, type Side } from './types';
+
+/** A pile as counts per card, in card order: what it holds, but not in what order. */
+export function countCards(cards: readonly CardId[]): CardCount[] {
+  const counts = new Map<CardId, number>();
+  for (const id of cards) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return CARD_ORDER.filter((id) => counts.has(id)).map((card) => ({ card, count: counts.get(card)! }));
+}
 
 export function viewFor(e: Encounter, side: Side): PlayerView {
   const me = e.ships[side];
@@ -38,6 +45,8 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
       build: buildList(me),
       deckCount: me.deck.length,
       discardCount: me.discard.length,
+      drawPile: countCards(me.deck),
+      discardPile: countCards(me.discard),
       commit: myCommit ? { ...myCommit, cards: [...myCommit.cards] } : null,
       tackle: { ...me.tackle },
     },

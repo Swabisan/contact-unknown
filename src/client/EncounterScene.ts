@@ -31,9 +31,11 @@ import {
   type DisengageBlock,
   type GameEvent,
   type PlayerView,
+  type CardCount,
   type ShotView,
   type TackleEffect,
 } from '../rules/types';
+import { countCards } from '../rules/view';
 import { LocalController, type Pending } from './LocalController';
 import { Sfx } from './sfx';
 
@@ -130,6 +132,7 @@ export class EncounterScene extends Phaser.Scene {
   private thrust: -1 | 0 | 1 = 0;
   private brace = false;
   private disengaging = false;
+  private inspecting = false; // the deck inspector is open
   private flash = '';
   private focusId: string | null = null;
   private focusables: Focusable[] = [];
@@ -298,6 +301,13 @@ export class EncounterScene extends Phaser.Scene {
     this.render();
   }
 
+  /** I: open or close the deck inspector. */
+  private toggleInspector() {
+    if (!this.view) return;
+    this.inspecting = !this.inspecting;
+    this.render();
+  }
+
   private toggleMute() {
     this.sfx.toggleMute();
     this.render();
@@ -311,6 +321,7 @@ export class EncounterScene extends Phaser.Scene {
     if ([' ', 'Tab', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) ev.preventDefault();
     if (ev.repeat) return;
     if (k.toLowerCase() === 'm') return this.toggleMute();
+    if (k.toLowerCase() === 'i' || (k === 'Escape' && this.inspecting)) return this.toggleInspector();
     if (this.watch) return;
     if (/^[1-9]$/.test(k)) return this.toggleCard(Number(k) - 1);
     switch (k.toLowerCase()) {
@@ -373,6 +384,7 @@ export class EncounterScene extends Phaser.Scene {
     this.drawPlayer(v);
     this.drawLog(v);
     if (v.result && this.resultReady) this.drawResult(v);
+    if (this.inspecting) this.drawInspector(v);
     this.drawFocus();
   }
 
@@ -525,7 +537,8 @@ export class EncounterScene extends Phaser.Scene {
       i < me.energy - spend ? 'full' : i < me.energy ? 'spend' : 'empty',
     ) as PipState[];
     this.pips(584, top + 11, states, 7);
-    this.label(770, top + 11, `deck ${me.deckCount} · discard ${me.discardCount}`, 13, TXT.dim);
+    this.button('btn:deck', 744, top + 5, 192, `DECK ${me.deckCount} · DISCARD ${me.discardCount}  I`, this.inspecting ? 'on' : 'idle', () =>
+      this.toggleInspector(), 26, 12);
 
     this.label(24, top + 34, this.statusText(v), 13, TXT.bright, 910);
 
@@ -638,6 +651,37 @@ export class EncounterScene extends Phaser.Scene {
       const t = this.label(194, y, s, 15, i === lines.length - 1 ? TXT.dim : TXT.normal, 572, undefined, this.overlay);
       y += t.height + 8;
     }
+  }
+
+  /**
+   * The deck inspector: your whole deck, your hand, your draw pile and your discard, each
+   * grouped by card, so you can count what is left to draw without seeing its order.
+   */
+  private drawInspector(v: PlayerView) {
+    const me = v.me;
+    const o = this.overlay;
+    const box = this.rect(VIEW.x + 20, VIEW.y + 20, VIEW.w - 40, VIEW.h - 30, COL.overlay, 0xbbbbbb, 2, 0.97, o);
+    box.setInteractive({ useHandCursor: true });
+    box.on('pointerdown', () => queueMicrotask(() => this.toggleInspector()));
+    this.label(VIEW.x + 40, VIEW.y + 34, 'DECK INSPECTOR', 18, TXT.bright, undefined, undefined, o);
+    this.label(VIEW.x + 40, VIEW.y + 60, 'Piles are grouped by card: the draw order stays hidden. I or Esc closes.', 12, TXT.dim, undefined, undefined, o);
+    const columns: [string, CardCount[]][] = [
+      [`YOUR DECK · ${me.build.length}`, countCards(me.build)],
+      [`IN HAND · ${me.hand.length}`, countCards(me.hand)],
+      [`DRAW PILE · ${me.deckCount}`, me.drawPile],
+      [`DISCARD · ${me.discardCount}`, me.discardPile],
+    ];
+    const colW = (VIEW.w - 80) / columns.length;
+    columns.forEach(([title, cards], i) => {
+      const x = VIEW.x + 40 + i * colW;
+      this.label(x, VIEW.y + 92, title, 13, TXT.bright, undefined, undefined, o);
+      if (!cards.length) this.label(x, VIEW.y + 116, 'empty', 12, TXT.dim, undefined, undefined, o);
+      cards.forEach(({ card, count }, j) => {
+        const y = VIEW.y + 116 + j * 30;
+        this.label(x, y, `${count} × ${CARDS[card].name}`, 13, TXT.normal, colW - 12, undefined, o);
+        this.label(x + 22, y + 15, kindLine(card), 10, TXT.dim, colW - 30, undefined, o);
+      });
+    });
   }
 
   private drawFocus() {
@@ -911,11 +955,10 @@ export class EncounterScene extends Phaser.Scene {
     });
   }
 
-  private button(id: string, x: number, y: number, w: number, text: string, state: ButtonState, act: () => void) {
-    const h = 44;
+  private button(id: string, x: number, y: number, w: number, text: string, state: ButtonState, act: () => void, h = 44, size = 15) {
     const fill = state === 'on' ? COL.buttonOn : state === 'off' ? COL.buttonOff : COL.button;
     const r = this.rect(x, y, w, h, fill, state === 'off' ? COL.edge : 0x7a7a7a);
-    const t = this.label(0, 0, text, 15, state === 'off' ? TXT.off : state === 'on' ? TXT.dark : TXT.bright);
+    const t = this.label(0, 0, text, size, state === 'off' ? TXT.off : state === 'on' ? TXT.dark : TXT.bright);
     t.setPosition(x + (w - t.width) / 2, y + (h - t.height) / 2);
     if (state !== 'off') this.clickable(r, id, act);
   }
