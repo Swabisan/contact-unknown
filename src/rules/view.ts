@@ -4,8 +4,9 @@
  * hand at Close. Scans can push one level further: the enemy's face-down cards.
  */
 import { TUNING } from '../data/tuning';
+import { logLines } from './describe';
 import { buildList, disengageCost, played, revealLevel, signatureOf } from './encounter';
-import { other, type Encounter, type PlayerView, type Side } from './types';
+import { other, type Encounter, type GameEvent, type PlayerView, type Side } from './types';
 
 export function viewFor(e: Encounter, side: Side): PlayerView {
   const me = e.ships[side];
@@ -49,7 +50,16 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
       decision: e.phase === 'pay' || e.phase === 'over' ? e.decisions[foe] : null,
     },
     lastReveal: e.lastReveal ? { mine: e.lastReveal[side], theirs: e.lastReveal[foe] } : null,
-    log: e.log.slice(-40),
+    log: logLines(e.events).slice(-40),
     result: e.result,
   };
+}
+
+/**
+ * The events one ship may see, from index `from` of Encounter.events on. Every event
+ * is public today; a private one (the cards a ship draws) gets filtered here, so the
+ * server can send this list as it is.
+ */
+export function eventsFor(e: Encounter, _side: Side, from = 0): GameEvent[] {
+  return e.events.slice(from);
 }

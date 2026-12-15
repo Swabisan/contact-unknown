@@ -30,7 +30,7 @@ function encounter(range: RangeIndex, a: Partial<Ship> = {}, b: Partial<Ship> = 
     commits: [null, null],
     decisions: [null, null],
     lastReveal: null,
-    log: [],
+    events: [],
     result: null,
     rng: { counter: 0 },
   };

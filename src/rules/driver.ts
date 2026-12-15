@@ -5,8 +5,18 @@
  */
 import { applyCommits, applyDecisions, applyPayments, disengageCost, resolveTurn, startTurn } from './encounter';
 import type { SeededRng } from './rng';
-import { SIDES, type Commit, type Decision, type DisengagePayment, type Encounter, type PlayerView, type Result, type Side } from './types';
-import { viewFor } from './view';
+import {
+  SIDES,
+  type Commit,
+  type Decision,
+  type DisengagePayment,
+  type Encounter,
+  type GameEvent,
+  type PlayerView,
+  type Result,
+  type Side,
+} from './types';
+import { eventsFor, viewFor } from './view';
 
 export interface Controller {
   commit(view: PlayerView): Promise<Commit>;
@@ -14,11 +24,16 @@ export interface Controller {
   pay(view: PlayerView, cost: number): Promise<DisengagePayment>;
 }
 
-export type EncounterEvent = 'turnStart' | 'committed' | 'decided' | 'resolved' | 'over';
+/** Where the driver has got to in a turn. A screen paces itself by these. */
+export type Step = 'turnStart' | 'committed' | 'decided' | 'resolved' | 'over';
 
 export interface DriverHooks {
-  /** Called after each step. The driver waits if it returns a promise, so a screen can pause. */
-  onEvent?(event: EncounterEvent, view: (side: Side) => PlayerView): void | Promise<void>;
+  /**
+   * Called after each step. The driver waits if it returns a promise, so a screen can pause.
+   * `events(side)` is what happened since the previous call, as that side may see it
+   * (GameEvent in types.ts): hang sound and animation on these.
+   */
+  onEvent?(step: Step, view: (side: Side) => PlayerView, events: (side: Side) => GameEvent[]): void | Promise<void>;
   /** Stop after this many turns without a result. For simulations. */
   maxTurns?: number;
 }
@@ -32,7 +47,12 @@ export async function runEncounter(
 ): Promise<Result | null> {
   if (rng.state !== e.rng) throw new Error('runEncounter needs the encounter’s own random stream: the rng newEncounter got, or rngFrom(e.rng)');
   const view = (s: Side) => viewFor(e, s);
-  const emit = async (event: EncounterEvent) => hooks.onEvent?.(event, view);
+  let sent = e.events.length; // events from before this call are not sent again
+  const emit = async (step: Step) => {
+    const from = sent;
+    sent = e.events.length;
+    await hooks.onEvent?.(step, view, (s) => eventsFor(e, s, from));
+  };
 
   while (!e.result) {
     if (hooks.maxTurns && e.turn >= hooks.maxTurns) return null;

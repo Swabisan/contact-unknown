@@ -75,6 +75,46 @@ export interface LogLine {
 }
 
 /**
+ * Every gameplay moment, as data. The rules record one each time something happens
+ * (Encounter.events); the log text is written from them (describeEvent), and screens
+ * hang sound and animation on them (the driver's onEvent hook).
+ *
+ * `side` is the ship the event is about, as in the log: for a shot, the ship that fired.
+ * Every event is public: both ships may see it. A private fact (the cards a ship draws)
+ * must not go in an event unless eventsFor in view.ts filters it out.
+ */
+export type EventBody =
+  | { type: 'turnStarted' }
+  | { type: 'commitRejected'; side: Side; reason: string }
+  /** Signatures are public once both ships have committed. */
+  | { type: 'committed'; side: Side; signature: number }
+  | { type: 'decided'; side: Side; decision: Decision }
+  | { type: 'disengaged'; side: Side; paid: Payment }
+  /** The winner takes the cards a disengaging ship paid with (`side` is the winner). */
+  | { type: 'looted'; side: Side; from: Side; cards: CardId[] }
+  | { type: 'revealed'; side: Side; played: Played }
+  /** Station Keep stopped a range change. */
+  | { type: 'rangeHeld' }
+  | { type: 'rangeChanged'; from: RangeIndex; to: RangeIndex }
+  | { type: 'sensorsJammed'; side: Side }
+  | { type: 'shieldsUp'; side: Side; shield: number }
+  | { type: 'outOfRange'; side: Side; card: CardId; range: RangeIndex }
+  | { type: 'shotDown'; side: Side; target: Side; card: CardId }
+  | { type: 'dodged'; side: Side; target: Side; card: CardId }
+  /** `damage` before shields; the hull takes damage − blocked. */
+  | { type: 'hit'; side: Side; target: Side; card: CardId; damage: number; blocked: number }
+  /** A ship's sensors now see deeper or shallower (TUNING.reveal) for next turn. */
+  | { type: 'revealLevelChanged'; side: Side; from: number; to: number }
+  /** Side `side` has identified the enemy pilot. Happens once per side. */
+  | { type: 'identified'; side: Side }
+  /** Hull at 0, or max HP worn to 0 by disengaging. */
+  | { type: 'destroyed'; side: Side; cause: 'hull' | 'maxHp' }
+  | { type: 'encounterOver'; result: Result };
+
+export type GameEvent = EventBody & { turn: number };
+export type EventType = GameEvent['type'];
+
+/**
  * The whole state of one encounter, as plain data: JSON.stringify saves it and
  * JSON.parse brings it back (tests/state.test.ts holds that true). Keep every piece
  * of encounter state here, not in closures, class instances or module variables.
@@ -90,7 +130,8 @@ export interface Encounter {
   commits: [Commit | null, Commit | null];
   decisions: [Decision | null, Decision | null];
   lastReveal: [Played, Played] | null;
-  log: LogLine[];
+  /** Everything that has happened, in order. The log is written from this. */
+  events: GameEvent[];
   result: Result | null;
   /** The random stream this encounter draws from, shared with the AI captains in it. */
   rng: RngState;

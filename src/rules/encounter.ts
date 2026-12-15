@@ -2,15 +2,15 @@
  * The rules of one encounter: plain TypeScript, no Phaser (SPEC, architecture rule 1).
  * Each function moves the encounter one step. The driver calls them in order.
  */
-import { CARDS, CARD_ORDER, HULLS, RANGE_NAMES, TUNING, type CardId, type HullClassId, type RangeIndex } from '../data/tuning';
+import { CARDS, CARD_ORDER, HULLS, TUNING, type CardId, type HullClassId, type RangeIndex } from '../data/tuning';
 import { pick, shuffle, type Rng, type SeededRng } from './rng';
-import { describePayment, describePlayed } from './describe';
 import {
   SIDES,
   other,
   type Commit,
   type Decision,
   type Encounter,
+  type EventBody,
   type DisengagePayment,
   type Payment,
   type PilotKind,
@@ -75,7 +75,7 @@ export function newEncounter(builds: [Build, Build], rng: SeededRng, pilots: [Pi
     commits: [null, null],
     decisions: [null, null],
     lastReveal: null,
-    log: [],
+    events: [],
     result: null,
     rng: rng.state,
   };
@@ -110,6 +110,7 @@ export function startTurn(e: Encounter, rng: Rng) {
     ship.energy = Math.min(TUNING.energyMax, ship.energy + TUNING.energyPerTurn);
     draw(ship, rng);
   }
+  emit(e, { type: 'turnStarted' });
 }
 
 export function commitCost(hand: CardId[], c: Commit): number {
@@ -138,8 +139,9 @@ export function played(ship: Ship, c: Commit): Played {
   return { cards: c.cards.map((i) => ship.hand[i]), thrust: c.thrust, brace: c.brace };
 }
 
-function log(e: Encounter, actor: Side | null, text: string) {
-  e.log.push({ turn: e.turn, actor, text });
+/** Record a gameplay moment (types.ts, GameEvent). */
+function emit(e: Encounter, body: EventBody) {
+  e.events.push({ ...body, turn: e.turn });
 }
 
 /** Step 2: both commits arrive together. A bad commit counts as committing nothing. */
@@ -149,10 +151,11 @@ export function applyCommits(e: Encounter, commits: [Commit, Commit]) {
     const ship = e.ships[s];
     const raw = commits[s];
     const error = validateCommit(ship, raw);
-    if (error) log(e, s, `commit rejected (${error}): commits nothing`);
+    if (error) emit(e, { type: 'commitRejected', side: s, reason: error });
     const c: Commit = error ? { ...EMPTY_COMMIT } : { cards: [...raw.cards], thrust: raw.thrust, brace: raw.brace };
     ship.energy -= commitCost(ship.hand, c);
     e.commits[s] = c;
+    emit(e, { type: 'committed', side: s, signature: commitSignature(ship.hand, c) });
   }
   e.phase = 'decide';
 }
@@ -166,6 +169,7 @@ export function signatureOf(e: Encounter, s: Side): number | null {
 export function applyDecisions(e: Encounter, decisions: [Decision, Decision]) {
   if (e.phase !== 'decide') throw new Error(`cannot decide during ${e.phase}`);
   e.decisions = [decisions[0] === 'disengage' ? 'disengage' : 'engage', decisions[1] === 'disengage' ? 'disengage' : 'engage'];
+  for (const s of SIDES) emit(e, { type: 'decided', side: s, decision: e.decisions[s]! });
   e.phase = e.decisions.includes('disengage') ? 'pay' : 'resolve';
 }
 
@@ -191,18 +195,21 @@ export function applyPayments(e: Encounter, payments: [DisengagePayment | null, 
     ship.maxHp = Math.max(0, ship.maxHp - hpPaid);
     ship.hp = Math.min(ship.hp, ship.maxHp);
     paid[s] = { cards, maxHp: hpPaid };
-    log(e, s, `disengages and pays ${describePayment(paid[s]!)}`);
+    emit(e, { type: 'disengaged', side: s, paid: paid[s]! });
   }
   e.commits = [null, null]; // hand indices may be stale after paying with cards
   const leaving = SIDES.filter((s) => e.decisions[s] === 'disengage');
   const destroyed: [boolean, boolean] = [e.ships[0].maxHp <= 0, e.ships[1].maxHp <= 0];
+  for (const s of SIDES) if (destroyed[s]) emit(e, { type: 'destroyed', side: s, cause: 'maxHp' });
   if (leaving.length === 1) {
     const leaver = leaving[0];
     e.result = { winner: other(leaver), how: 'disengage', destroyed, paid, loot: paid[leaver]!.cards };
+    if (e.result.loot.length) emit(e, { type: 'looted', side: other(leaver), from: leaver, cards: [...e.result.loot] });
   } else {
     e.result = { winner: null, how: 'bothDisengage', destroyed, paid, loot: [] };
   }
   e.phase = 'over';
+  emit(e, { type: 'encounterOver', result: e.result });
 }
 
 /**
@@ -215,18 +222,19 @@ export function resolveTurn(e: Encounter) {
   const plays = SIDES.map((s) => played(e.ships[s], commits[s])) as [Played, Played];
   e.lastReveal = plays;
   const defs = plays.map((p) => p.cards.map((id) => CARDS[id]));
-  for (const s of SIDES) log(e, s, `reveals ${describePlayed(plays[s])}`);
+  const levelsBefore = SIDES.map((s) => revealLevel(e, s));
+  for (const s of SIDES) emit(e, { type: 'revealed', side: s, played: { ...plays[s], cards: [...plays[s].cards] } });
 
   // 1. Maneuvers
   const before = e.range;
   const moves = SIDES.map((s) => plays[s].thrust * TUNING.thrust.move + sum(defs[s].map((c) => c.move ?? 0)));
   const anchored = defs.some((d) => d.some((c) => c.anchor));
   if (anchored) {
-    if (moves.some((m) => m !== 0)) log(e, null, 'Station Keep: nobody changes range');
+    if (moves.some((m) => m !== 0)) emit(e, { type: 'rangeHeld' });
   } else {
     e.range = clampRange(before + moves[0] + moves[1]);
   }
-  if (e.range !== before) log(e, null, `range ${RANGE_NAMES[before]} → ${RANGE_NAMES[e.range]}`);
+  if (e.range !== before) emit(e, { type: 'rangeChanged', from: before, to: e.range });
   const dodges = defs.map((d) => sum(d.map((c) => c.dodge ?? 0)));
 
   // 2. Sensors. Jammers act first and cancel the other side's sensors.
@@ -236,7 +244,7 @@ export function resolveTurn(e: Encounter) {
     const jammed = jams[other(s)] > 0;
     const scan = sum(defs[s].map((c) => c.scan ?? 0));
     const lock = sum(defs[s].map((c) => c.lock ?? 0));
-    if (jammed && scan + lock > 0) log(e, s, 'sensors jammed');
+    if (jammed && scan + lock > 0) emit(e, { type: 'sensorsJammed', side: s });
     locks[s] = jammed ? 0 : lock;
     e.ships[s].revealMod = (jammed ? 0 : scan) - jams[other(s)];
   }
@@ -246,32 +254,33 @@ export function resolveTurn(e: Encounter) {
     (s) => (plays[s].brace ? TUNING.brace.shield : 0) + sum(defs[s].map((c) => c.shield ?? 0)),
   );
   const pointDefense = defs.map((d) => d.some((c) => c.pointDefense));
-  for (const s of SIDES) if (shields[s] > 0) log(e, s, `shields up: ${shields[s]}`);
+  for (const s of SIDES) if (shields[s] > 0) emit(e, { type: 'shieldsUp', side: s, shield: shields[s] });
 
   // 4. Weapons, fired at the range the maneuvers left.
   const hullDamage = [0, 0];
   for (const s of SIDES) {
     const t = other(s);
-    for (const c of defs[s]) {
+    for (const card of plays[s].cards) {
+      const c = CARDS[card];
       if (c.type !== 'weapon') continue;
       if (!c.ranges!.includes(e.range)) {
-        log(e, s, `${c.name}: out of range at ${RANGE_NAMES[e.range]}`);
+        emit(e, { type: 'outOfRange', side: s, card, range: e.range });
         continue;
       }
       if (c.missile && pointDefense[t]) {
-        log(e, s, `${c.name}: shot down by point defense`);
+        emit(e, { type: 'shotDown', side: s, target: t, card });
         continue;
       }
       if (dodges[t] > 0) {
         dodges[t]--;
-        log(e, s, `${c.name}: dodged`);
+        emit(e, { type: 'dodged', side: s, target: t, card });
         continue;
       }
       const dmg = c.damage! + locks[s];
       const absorbed = Math.min(shields[t], dmg);
       shields[t] -= absorbed;
       hullDamage[t] += dmg - absorbed;
-      log(e, s, `${c.name} hits for ${dmg}${absorbed ? ` (${absorbed} blocked)` : ''}`);
+      emit(e, { type: 'hit', side: s, target: t, card, damage: dmg, blocked: absorbed });
     }
   }
   for (const s of SIDES) e.ships[s].hp = Math.max(0, e.ships[s].hp - hullDamage[s]);
@@ -283,14 +292,19 @@ export function resolveTurn(e: Encounter) {
   }
   e.commits = [null, null]; // the hand indices are stale now; lastReveal keeps what was played
 
+  for (const s of SIDES) {
+    const to = revealLevel(e, s);
+    if (to !== levelsBefore[s]) emit(e, { type: 'revealLevelChanged', side: s, from: levelsBefore[s], to });
+  }
   noteIdentification(e);
 
   const destroyed: [boolean, boolean] = [e.ships[0].hp <= 0, e.ships[1].hp <= 0];
   if (destroyed[0] || destroyed[1]) {
     const winner = destroyed[0] && destroyed[1] ? null : destroyed[0] ? 1 : 0;
     e.result = { winner, how: 'hull', destroyed, paid: [null, null], loot: [] };
-    for (const s of SIDES) if (destroyed[s]) log(e, s, 'hull breached: destroyed');
+    for (const s of SIDES) if (destroyed[s]) emit(e, { type: 'destroyed', side: s, cause: 'hull' });
     e.phase = 'over';
+    emit(e, { type: 'encounterOver', result: e.result });
   }
 }
 
@@ -302,5 +316,9 @@ export function revealLevel(e: Encounter, s: Side): number {
 
 /** Sensors identify the enemy pilot once a ship's reveal level reaches TUNING.reveal.pilot. It stays identified. */
 export function noteIdentification(e: Encounter) {
-  for (const s of SIDES) if (revealLevel(e, s) >= TUNING.reveal.pilot) e.identified[s] = true;
+  for (const s of SIDES) {
+    if (e.identified[s] || revealLevel(e, s) < TUNING.reveal.pilot) continue;
+    e.identified[s] = true;
+    emit(e, { type: 'identified', side: s });
+  }
 }
