@@ -15,11 +15,12 @@ Phaser 4 + TypeScript + Vite; Vitest for tests. Node 24.
 - `src/data/tuning.ts`: the config file. Every card stat and tuning number.
 - `src/rules/`: game rules in plain TypeScript. **No Phaser imports**; the server will reuse this code.
   - `encounter.ts`: the state steps. `view.ts`: what one side may see. `driver.ts`: runs a turn by asking two controllers.
+  - `types.ts`: `Encounter`, the whole state of an encounter as one plain object (its random stream included).
 - `src/ai/captain.ts`: the AI controller. `src/ai/sim.ts`: the AI-vs-AI simulation, shared by the tests and the dev panel.
 - `src/client/`: Phaser screens. `LocalController.ts` turns player input into controller answers.
 - `src/dev/`: the dev tuning panel (DOM, not Phaser). `main.ts` loads it only when `import.meta.env.DEV`, so the release build leaves it out. `tunables.ts` addresses config numbers by path (`CARDS.laser.damage`); `tuningSource.ts` rewrites those literals in tuning.ts, and the `save-tuning` plugin in `vite.config.ts` calls it from the dev server.
 - `scripts/package-itch.mjs`: zips `dist/` for itch.io.
-- `tests/`: rules tests, a 500-game AI-vs-AI simulation that prints balance stats, and a check that the panel can find and save every number in tuning.ts.
+- `tests/`: rules tests, a save-and-reload test for the encounter state, a 500-game AI-vs-AI simulation that prints balance stats, and a check that the panel can find and save every number in tuning.ts.
 
 Moves come from a `Controller` (local player, AI, later remote). The rules never know which kind it is. Screens draw only from a `PlayerView`, never from the full state.
 
@@ -38,6 +39,7 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 2. **One feature per commit.**
 3. **Never add a feature listed in LATER.md without asking first.**
 4. Keep `src/rules/` free of Phaser and DOM code.
+5. **All encounter state lives in the `Encounter` object, as plain data**: no closures, class instances, Maps or module variables. `tests/state.test.ts` saves one as JSON mid-fight and fails if the reloaded copy plays differently.
 
 ## Decisions made beyond the spec
 

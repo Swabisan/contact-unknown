@@ -4,7 +4,7 @@
  * treats them all the same and hands each one only its own view.
  */
 import { applyCommits, applyDecisions, applyPayments, disengageCost, resolveTurn, startTurn } from './encounter';
-import type { Rng } from './rng';
+import type { SeededRng } from './rng';
 import { SIDES, type Commit, type Decision, type DisengagePayment, type Encounter, type PlayerView, type Result, type Side } from './types';
 import { viewFor } from './view';
 
@@ -23,12 +23,14 @@ export interface DriverHooks {
   maxTurns?: number;
 }
 
+/** `rng` must be the stream the encounter was made with (or rngFrom(e.rng) for a saved one). */
 export async function runEncounter(
   e: Encounter,
   controllers: [Controller, Controller],
-  rng: Rng,
+  rng: SeededRng,
   hooks: DriverHooks = {},
 ): Promise<Result | null> {
+  if (rng.state !== e.rng) throw new Error('runEncounter needs the encounter’s own random stream: the rng newEncounter got, or rngFrom(e.rng)');
   const view = (s: Side) => viewFor(e, s);
   const emit = async (event: EncounterEvent) => hooks.onEvent?.(event, view);
 

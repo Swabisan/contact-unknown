@@ -32,6 +32,7 @@ function encounter(range: RangeIndex, a: Partial<Ship> = {}, b: Partial<Ship> = 
     lastReveal: null,
     log: [],
     result: null,
+    rng: { counter: 0 },
   };
 }
 

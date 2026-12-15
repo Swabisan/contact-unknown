@@ -1,4 +1,5 @@
 import type { CardId, HullClassId, RangeIndex } from '../data/tuning';
+import type { RngState } from './rng';
 
 /** The two ships. The rules never act on which one is a human; they only carry the pilot label for sensors to reveal. */
 export type Side = 0 | 1;
@@ -73,6 +74,11 @@ export interface LogLine {
   text: string;
 }
 
+/**
+ * The whole state of one encounter, as plain data: JSON.stringify saves it and
+ * JSON.parse brings it back (tests/state.test.ts holds that true). Keep every piece
+ * of encounter state here, not in closures, class instances or module variables.
+ */
 export interface Encounter {
   turn: number;
   range: RangeIndex;
@@ -86,6 +92,8 @@ export interface Encounter {
   lastReveal: [Played, Played] | null;
   log: LogLine[];
   result: Result | null;
+  /** The random stream this encounter draws from, shared with the AI captains in it. */
+  rng: RngState;
 }
 
 /** Everything one ship is allowed to know. Controllers and screens only ever get this. */

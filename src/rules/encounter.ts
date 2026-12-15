@@ -3,7 +3,7 @@
  * Each function moves the encounter one step. The driver calls them in order.
  */
 import { CARDS, CARD_ORDER, HULLS, RANGE_NAMES, TUNING, type CardId, type HullClassId, type RangeIndex } from '../data/tuning';
-import { pick, shuffle, type Rng } from './rng';
+import { pick, shuffle, type Rng, type SeededRng } from './rng';
 import { describePayment, describePlayed } from './describe';
 import {
   SIDES,
@@ -60,7 +60,11 @@ export function newShip(build: Build, rng: Rng): Ship {
   };
 }
 
-export function newEncounter(builds: [Build, Build], rng: Rng, pilots: [PilotKind, PilotKind]): Encounter {
+/**
+ * A new encounter. It keeps `rng`'s state (Encounter.rng), so pass the same `rng` to
+ * runEncounter and to the AI captains, and the saved encounter knows where the stream is.
+ */
+export function newEncounter(builds: [Build, Build], rng: SeededRng, pilots: [PilotKind, PilotKind]): Encounter {
   const e: Encounter = {
     turn: 0,
     range: TUNING.startRange,
@@ -73,6 +77,7 @@ export function newEncounter(builds: [Build, Build], rng: Rng, pilots: [PilotKin
     lastReveal: null,
     log: [],
     result: null,
+    rng: rng.state,
   };
   noteIdentification(e);
   return e;
