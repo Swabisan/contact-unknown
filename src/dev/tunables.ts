@@ -3,10 +3,10 @@
  * (for example CARDS.laser.damage). The dev panel reads and changes values through these.
  * Changing a value changes the live config object, so the game uses it at once.
  */
-import { CAPTAINS, CARDS, HULLS, TUNING, UI_TIMING } from '../data/tuning';
+import { CAPTAINS, CARDS, HULLS, SOUNDS, TUNING, UI_TIMING } from '../data/tuning';
 
 /** The config objects the panel edits, by the names they have in tuning.ts. */
-export const ROOTS = { TUNING, CARDS, HULLS, CAPTAINS, UI_TIMING } as const;
+export const ROOTS = { TUNING, CARDS, HULLS, CAPTAINS, UI_TIMING, SOUNDS } as const;
 
 /** Keys that hold numbers that are not quantities: a weapon's ranges are a set of range bands. */
 const SKIP = new Set(['ranges']);

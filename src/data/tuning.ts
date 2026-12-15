@@ -226,4 +226,30 @@ export const UI_TIMING = {
   resolvePauseMs: 600, // pause after each exchange resolves
   watchPauseMs: 900, // extra pause per step in ?watch mode (AI vs AI)
   watchRestartMs: 3000,
+  effectGapMs: 140, // between one effect of a resolving turn and the next
+  moveMs: 450, // the enemy silhouette and the shots in flight sliding along the grid
+  flashMs: 380, // a hit, shield or interception flash
+  floatMs: 900, // a damage number rising and fading
+  bannerMs: 1400, // what the enemy revealed, shown across the viewport
+  shakeMs: 220, // the view shaking when you are hit
 };
+
+/**
+ * Synthesized sound effects (src/client/sfx.ts): a tone that slides from `from` to `to` Hz
+ * over `ms`, with noise mixed in by `noise` (0–1), at `volume` (0–1).
+ */
+export const SOUNDS = {
+  launch: { from: 520, to: 880, ms: 160, noise: 0.2, volume: 0.25 },
+  hit: { from: 140, to: 50, ms: 260, noise: 0.7, volume: 0.5 },
+  hitEnemy: { from: 260, to: 120, ms: 180, noise: 0.5, volume: 0.3 },
+  shield: { from: 1200, to: 900, ms: 140, noise: 0, volume: 0.18 },
+  intercept: { from: 900, to: 300, ms: 120, noise: 0.6, volume: 0.3 },
+  dodge: { from: 400, to: 700, ms: 200, noise: 0.4, volume: 0.2 },
+  tackle: { from: 90, to: 110, ms: 300, noise: 0.1, volume: 0.25 },
+  move: { from: 70, to: 140, ms: 350, noise: 0.3, volume: 0.15 },
+  identify: { from: 1000, to: 1000, ms: 90, noise: 0, volume: 0.15 },
+  destroyed: { from: 120, to: 30, ms: 900, noise: 0.9, volume: 0.6 },
+  disengage: { from: 600, to: 80, ms: 600, noise: 0.2, volume: 0.3 },
+  commit: { from: 700, to: 700, ms: 50, noise: 0, volume: 0.1 },
+};
+export type SoundId = keyof typeof SOUNDS;

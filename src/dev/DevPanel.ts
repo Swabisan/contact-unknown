@@ -280,6 +280,7 @@ export function mountDevPanel(boot: () => Phaser.Game) {
     section('Hulls', hulls(), false),
     section('Captains (AI)', captains()),
     section('Screen timing', list('UI_TIMING'), false),
+    section('Sound', list('SOUNDS'), false),
   );
   for (const path of inputs.keys()) refresh(path);
   say(overrides.size ? `${overrides.size} unsaved changes from last time are applied.` : 'Changes apply at once; hulls and decks from the next encounter.');
