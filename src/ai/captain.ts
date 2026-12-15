@@ -1,5 +1,5 @@
 /**
- * The AI controller. One AI with adjustable values; CAPTAINS in the data file sets them.
+ * The AI controller. One AI with adjustable values; CAPTAINS in the data file sets every one of them.
  * It sees only its PlayerView, the same as a human would.
  * It bluffs with decoys only when its hand is weak, so its signature is a tell you can learn.
  */
@@ -10,13 +10,13 @@ import type { Commit, Decision, DisengagePayment, Played, PlayerView } from '../
 
 const clampRange = (r: number): RangeIndex => Math.max(0, Math.min(2, r)) as RangeIndex;
 
-/** The range where this build's weapons hit hardest, tie-broken toward close by closeBias. */
+/** The range where this build's weapons hit hardest, counting closeBias damage per band closer. */
 export function preferredRange(build: CardId[], closeBias: number): RangeIndex {
   let best: RangeIndex = 0;
   let bestScore = -Infinity;
   for (const r of [0, 1, 2] as RangeIndex[]) {
     const dmg = build.map((id) => CARDS[id]).filter((c) => c.ranges?.includes(r)).reduce((a, c) => a + c.damage!, 0);
-    const score = dmg + closeBias * r * 0.5;
+    const score = dmg + closeBias * r;
     if (score > bestScore) [best, bestScore] = [r, score];
   }
   return best;
@@ -26,9 +26,9 @@ function damageAt(p: Played, range: RangeIndex): number {
   return p.cards.map((id) => CARDS[id]).filter((c) => c.ranges?.includes(range)).reduce((a, c) => a + c.damage!, 0);
 }
 
-function cardValue(id: CardId): number {
+function cardValue(id: CardId, perDamage: number): number {
   const c = CARDS[id];
-  return c.type === 'decoy' ? 0 : c.cost + (c.damage ?? 0) / 2;
+  return c.type === 'decoy' ? 0 : c.cost + (c.damage ?? 0) * perDamage;
 }
 
 export class Captain implements Controller {
@@ -38,6 +38,7 @@ export class Captain implements Controller {
   ) {}
 
   async commit(v: PlayerView): Promise<Commit> {
+    const d = this.def;
     const hand = v.me.hand;
     let energy = v.me.energy;
     const chosen: number[] = [];
@@ -52,12 +53,12 @@ export class Captain implements Controller {
     };
 
     // 1. Move toward the range where this build hits hardest.
-    const target = preferredRange(v.me.build, this.def.closeBias);
+    const target = preferredRange(v.me.build, d.closeBias);
     let range = v.range;
     const dir = Math.sign(target - range) as -1 | 0 | 1;
     if (dir !== 0) {
       const burn = open((c) => (c.move ?? 0) * dir > 0)[0];
-      if (burn !== undefined && this.rng() < 0.7) {
+      if (burn !== undefined && this.rng() < d.burnRate) {
         take(burn);
         range = clampRange(range + card(burn).move!);
       } else if (energy >= TUNING.thrust.cost) {
@@ -76,13 +77,13 @@ export class Captain implements Controller {
 
     // 3. Lock on if there is something to fire.
     const lock = open((c) => (c.lock ?? 0) > 0)[0];
-    if (firepower > 0 && lock !== undefined && this.rng() < 0.6) take(lock);
+    if (firepower > 0 && lock !== undefined && this.rng() < d.lockRate) take(lock);
 
     // 4. Defense, more likely when hurt.
-    const hurt = v.me.hp / v.me.maxHp < 0.5;
-    if (this.rng() < this.def.shieldBias + (hurt ? 0.3 : 0)) {
+    const hurt = v.me.hp / v.me.maxHp < d.hurtBelow;
+    if (this.rng() < d.shieldBias + (hurt ? d.hurtShieldBonus : 0)) {
       const guard = open((c) => c.type === 'shield' || (c.dodge ?? 0) > 0).sort(
-        (a, b) => (card(b).shield ?? 4) - (card(a).shield ?? 4),
+        (a, b) => (card(b).shield ?? d.dodgeWorth) - (card(a).shield ?? d.dodgeWorth),
       )[0];
       if (guard !== undefined) take(guard);
       else if (energy >= TUNING.brace.cost) {
@@ -93,12 +94,12 @@ export class Captain implements Controller {
 
     // 5. Sensors, and anchoring once it is where it wants to be.
     const sensor = open((c) => (c.scan ?? 0) > 0 || (c.jam ?? 0) > 0)[0];
-    if (sensor !== undefined && this.rng() < this.def.scanRate) take(sensor);
+    if (sensor !== undefined && this.rng() < d.scanRate) take(sensor);
     const anchor = open((c) => !!c.anchor)[0];
-    if (anchor !== undefined && v.range === target && this.rng() < 0.4) take(anchor);
+    if (anchor !== undefined && v.range === target && this.rng() < d.anchorRate) take(anchor);
 
     // 6. Bluff only from weakness, so the signature stays a readable tell.
-    if (firepower < 4 && this.rng() < this.def.bluffRate) for (const i of open((c) => c.type === 'decoy')) take(i);
+    if (firepower < d.bluffBelow && this.rng() < d.bluffRate) for (const i of open((c) => c.type === 'decoy')) take(i);
 
     return { cards: chosen, thrust, brace };
   }
@@ -110,14 +111,15 @@ export class Captain implements Controller {
     const threat = v.enemy.committed
       ? damageAt(v.enemy.committed, v.range)
       : (v.enemy.signature ?? 0) * this.def.threatPerSignature;
-    const exposure = Math.max(0, threat - myShield) * (0.75 + 0.5 * this.rng());
+    const exposure = Math.max(0, threat - myShield) * (this.def.threatNoiseMin + this.def.threatNoiseSpread * this.rng());
     return exposure >= v.me.hp * this.def.disengageAt ? 'disengage' : 'engage';
   }
 
   async pay(v: PlayerView, cost: number): Promise<DisengagePayment> {
     const mustUseCards = v.me.maxHp <= cost;
     if (!mustUseCards && this.rng() >= this.def.payInCards) return { cards: [] };
-    const cheapest = v.me.hand.map((_, i) => i).sort((a, b) => cardValue(v.me.hand[a]) - cardValue(v.me.hand[b]));
+    const worth = (id: CardId) => cardValue(id, this.def.cardWorthPerDamage);
+    const cheapest = v.me.hand.map((_, i) => i).sort((a, b) => worth(v.me.hand[a]) - worth(v.me.hand[b]));
     return { cards: cheapest.slice(0, cost) };
   }
 }

@@ -122,20 +122,69 @@ export const TUNING = {
   },
 };
 
+/** Every number the AI decides by (src/ai/captain.ts). The dev panel shows them side by side. */
 export interface CaptainDef {
   name: string;
   bluffRate: number; // chance to play decoys when its hand is weak
-  closeBias: number; // tie-break toward closer ranges, 0–1
+  bluffBelow: number; // its hand is weak below this much weapon damage committed
+  closeBias: number; // damage it would give up to fight one range band closer; picks the range it heads for
+  burnRate: number; // chance to use a maneuver card, not Thrust, to head there
   shieldBias: number; // chance to spend on defense
+  hurtBelow: number; // counts as hurt below this share of max HP
+  hurtShieldBonus: number; // added to shieldBias while hurt
+  dodgeWorth: number; // shield points a dodge card counts as, when it picks its defense card
   scanRate: number; // chance to play sensors
+  lockRate: number; // chance to add Target Lock when it has weapons to fire
+  anchorRate: number; // chance to play Station Keep once it is at the range it wants
   disengageAt: number; // disengages when expected damage ≥ this × current hull
   threatPerSignature: number; // damage it expects per point of enemy signature
+  threatNoiseMin: number; // it misjudges incoming damage by a factor from threatNoiseMin
+  threatNoiseSpread: number; // up to threatNoiseMin + threatNoiseSpread
   payInCards: number; // chance to pay the disengage cost in cards rather than max HP
+  cardWorthPerDamage: number; // pays with the cards worth least: cost + damage × this (decoys 0)
 }
 
 export const CAPTAINS: Record<'reckless' | 'cagey', CaptainDef> = {
-  reckless: { name: 'Reckless', bluffRate: 0.45, closeBias: 0.8, shieldBias: 0.2, scanRate: 0.2, disengageAt: 1.2, threatPerSignature: 1.4, payInCards: 0.3 },
-  cagey: { name: 'Cagey', bluffRate: 0.15, closeBias: 0.3, shieldBias: 0.6, scanRate: 0.5, disengageAt: 0.7, threatPerSignature: 1.6, payInCards: 0.8 },
+  reckless: {
+    name: 'Reckless',
+    bluffRate: 0.45,
+    bluffBelow: 4,
+    closeBias: 0.4,
+    burnRate: 0.7,
+    shieldBias: 0.2,
+    hurtBelow: 0.5,
+    hurtShieldBonus: 0.3,
+    dodgeWorth: 4,
+    scanRate: 0.2,
+    lockRate: 0.6,
+    anchorRate: 0.4,
+    disengageAt: 1.2,
+    threatPerSignature: 1.4,
+    threatNoiseMin: 0.75,
+    threatNoiseSpread: 0.5,
+    payInCards: 0.3,
+    cardWorthPerDamage: 0.5,
+  },
+  cagey: {
+    name: 'Cagey',
+    bluffRate: 0.15,
+    bluffBelow: 4,
+    closeBias: 0.15,
+    burnRate: 0.7,
+    shieldBias: 0.6,
+    hurtBelow: 0.5,
+    hurtShieldBonus: 0.3,
+    dodgeWorth: 4,
+    scanRate: 0.5,
+    lockRate: 0.6,
+    anchorRate: 0.4,
+    disengageAt: 0.7,
+    threatPerSignature: 1.6,
+    threatNoiseMin: 0.75,
+    threatNoiseSpread: 0.5,
+    payInCards: 0.8,
+    cardWorthPerDamage: 0.5,
+  },
 };
 
 export const UI_TIMING = {
