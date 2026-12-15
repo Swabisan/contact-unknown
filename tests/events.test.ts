@@ -15,23 +15,53 @@ const ofType = <T extends EventType>(e: Encounter, type: T) =>
 
 describe('events', () => {
   it('a hit records damage, what shields blocked, and who was hit', () => {
-    const e = encounter(1, { hand: ['railgun', 'laser'] }, { hand: ['deflector'] });
+    const e = encounter(2, { hand: ['lance', 'laser'] }, { hand: ['deflector'] });
     exchange(e, { cards: [0, 1] }, { cards: [0] });
     expect(ofType(e, 'shieldsUp')).toMatchObject([{ side: 1, shield: 3 }]);
     expect(ofType(e, 'hit')).toMatchObject([
-      { side: 0, target: 1, card: 'railgun', damage: 3, blocked: 3 },
+      { side: 0, target: 1, card: 'lance', damage: 5, blocked: 3 },
       { side: 0, target: 1, card: 'laser', damage: 2, blocked: 0 },
     ]);
   });
 
-  it('misses: out of range, shot down, dodged', () => {
-    const e = encounter(0, { hand: ['autocannon'] }, {});
+  it('a slow shot is launched on one turn and lands on a later one', () => {
+    const e = encounter(1, { hand: ['railgun'] }, {});
     exchange(e, { cards: [0] }, {});
-    expect(ofType(e, 'outOfRange')).toMatchObject([{ side: 0, card: 'autocannon', range: 0 }]);
-    const f = encounter(1, { hand: ['torpedo', 'railgun'] }, { hand: ['pointDefense', 'evasive'] });
-    exchange(f, { cards: [0, 1] }, { cards: [0, 1] });
-    expect(ofType(f, 'shotDown')).toMatchObject([{ side: 0, target: 1, card: 'torpedo' }]);
-    expect(ofType(f, 'dodged')).toMatchObject([{ side: 0, target: 1, card: 'railgun' }]);
+    expect(ofType(e, 'launched')).toEqual([{ type: 'launched', turn: 1, side: 0, target: 1, card: 'railgun', damage: 3, lands: 2 }]);
+    expect(ofType(e, 'hit')).toHaveLength(0);
+    nextTurn(e);
+    exchange(e, {}, {});
+    expect(ofType(e, 'hit')).toMatchObject([{ turn: 2, side: 0, target: 1, card: 'railgun', damage: 3 }]);
+  });
+
+  it('misses: out of range, shot down, dodged', () => {
+    const e = encounter(0, { hand: ['laser'] }, {});
+    exchange(e, { cards: [0] }, {});
+    expect(ofType(e, 'outOfRange')).toMatchObject([{ side: 0, card: 'laser', range: 0 }]);
+    const f = encounter(0, { hand: ['torpedo'] }, { hand: ['pointDefense'] });
+    exchange(f, { cards: [0] }, {});
+    nextTurn(f);
+    exchange(f, {}, {});
+    nextTurn(f);
+    exchange(f, {}, { cards: [0] });
+    expect(ofType(f, 'shotDown')).toMatchObject([{ turn: 3, side: 0, target: 1, card: 'torpedo' }]);
+    const g = encounter(1, { hand: ['railgun'] }, { hand: ['evasive'] });
+    exchange(g, { cards: [0] }, {});
+    nextTurn(g);
+    exchange(g, {}, { cards: [0] });
+    expect(ofType(g, 'dodged')).toMatchObject([{ turn: 2, side: 0, target: 1, card: 'railgun' }]);
+  });
+
+  it('tackle: it lands, it pulls, and a Jammer breaks it', () => {
+    const e = encounter(1, { hand: ['tractor', 'web'] }, { hand: ['jammer'] });
+    exchange(e, { cards: [0] }, {});
+    expect(ofType(e, 'tackled')).toMatchObject([{ side: 0, target: 1, card: 'tractor' }]);
+    nextTurn(e);
+    exchange(e, { cards: [0] }, {});
+    expect(ofType(e, 'pulled')).toMatchObject([{ turn: 2, side: 1, bands: 1 }]);
+    nextTurn(e);
+    exchange(e, {}, { cards: [0] });
+    expect(ofType(e, 'tackleBroken')).toMatchObject([{ turn: 3, side: 1 }]);
   });
 
   it('maneuvers and sensors: range change, Station Keep, jamming', () => {
@@ -58,7 +88,7 @@ describe('events', () => {
   });
 
   it('death by hull ends the encounter', () => {
-    const e = encounter(0, { hand: ['lance'] }, { hp: 4 });
+    const e = encounter(2, { hand: ['lance'] }, { hp: 4 });
     exchange(e, { cards: [0] }, {});
     expect(ofType(e, 'destroyed')).toMatchObject([{ side: 1 }]);
     expect(e.events.at(-1)).toMatchObject({ type: 'encounterOver', result: { how: 'hull', winner: 0 } });
@@ -71,7 +101,7 @@ describe('events', () => {
       { side: 0, played: { disengage: true } },
       { side: 1, played: { cards: ['railgun'] } },
     ]);
-    expect(ofType(e, 'disengaged')).toMatchObject([{ side: 0, toll: TUNING.disengage.toll[1] }]);
+    expect(ofType(e, 'disengaged')).toMatchObject([{ side: 0, toll: TUNING.disengage.toll[1], escaped: 0 }]);
     expect(ofType(e, 'hit')).toHaveLength(0);
     expect(e.events.at(-1)).toMatchObject({ type: 'encounterOver', result: { how: 'disengage', winner: 1 } });
   });
@@ -87,15 +117,21 @@ describe('events', () => {
   });
 
   it('the log is written from the events', () => {
-    const e = encounter(1, { hand: ['railgun', 'laser'] }, { hand: ['deflector'] });
-    exchange(e, { cards: [0, 1] }, { cards: [0], brace: true });
+    const e = encounter(2, { hand: ['lance', 'laser', 'web'], energy: 9 }, { hand: ['deflector'] });
+    exchange(e, { cards: [0, 1, 2] }, { cards: [0], brace: true });
+    nextTurn(e);
+    exchange(e, {}, { thrust: -1 });
     expect(viewFor(e, 0).log).toEqual(logLines(e.events));
     expect(viewFor(e, 0).log.map((l) => l.text)).toEqual([
-      'reveals Railgun, Pulse Laser',
+      'reveals Siege Lance, Pulse Laser, Web',
       'reveals Deflector, Brace',
       'shields up: 5',
-      'Railgun hits for 3 (3 blocked)',
-      'Pulse Laser hits for 2 (2 blocked)',
+      'Web lands: Thrust costs +1 next turn',
+      'Siege Lance hits for 5 (5 blocked)',
+      'Pulse Laser hits for 2',
+      'reveals nothing',
+      'reveals Thrust out',
+      'range Close → Medium',
     ]);
   });
 

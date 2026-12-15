@@ -18,6 +18,13 @@ export interface Commit {
 /** Who flies a ship. Hidden from the enemy until their sensors identify it (SPEC: hidden pilot). */
 export type PilotKind = 'human' | 'ghost';
 
+/** Tackle holding a ship: what landed on it last resolution, in effect for the turn after. */
+export interface TackleEffect {
+  web: number; // its Thrust costs this much more energy
+  tractor: number; // it is pulled this many range bands closer
+  scramble: boolean; // it cannot Thrust, play maneuvers or disengage
+}
+
 export interface Ship {
   hullClass: HullClassId;
   hp: number;
@@ -28,6 +35,17 @@ export interface Ship {
   discard: CardId[];
   /** Change to this ship's reveal level next turn (its scans minus enemy jams). */
   revealMod: number;
+  /** Tackle on this ship for the next turn. Each resolution replaces it with what landed then. */
+  tackle: TackleEffect;
+}
+
+/** A weapon's shot in flight. Its damage is fixed at launch, Target Lock included. */
+export interface Shot {
+  from: Side;
+  card: CardId;
+  damage: number;
+  launched: number; // turn
+  lands: number; // the turn it lands
 }
 
 /**
@@ -48,7 +66,8 @@ export interface Played {
 /** Why a ship may not disengage right now. */
 export type DisengageBlock =
   | 'range' // too close: TUNING.disengage.closest
-  | 'hull'; // the toll would take its last hull
+  | 'hull' // the toll would take its last hull
+  | 'scrambled'; // a Scrambler landed on it last turn
 
 export interface Result {
   /** null when nobody won: mutual destruction, or both disengaged. */
@@ -82,17 +101,27 @@ export type EventBody =
   /** The ship has locked in its commit. What it holds stays hidden until 'revealed'. */
   | { type: 'committed'; side: Side }
   | { type: 'revealed'; side: Side; played: Played }
-  /** The ship left the encounter, paying `toll` hull. */
-  | { type: 'disengaged'; side: Side; toll: number }
+  /** The ship left the encounter, paying `toll` hull. `escaped`: shots in flight toward it, now lost. */
+  | { type: 'disengaged'; side: Side; toll: number; escaped: number }
+  /** A Jammer broke the Tackle on `side` before it took effect. */
+  | { type: 'tackleBroken'; side: Side }
+  /** A Tractor pulled `side` closer during the maneuvers. */
+  | { type: 'pulled'; side: Side; bands: number }
   /** Station Keep stopped a range change. */
   | { type: 'rangeHeld' }
   | { type: 'rangeChanged'; from: RangeIndex; to: RangeIndex }
   | { type: 'sensorsJammed'; side: Side }
   | { type: 'shieldsUp'; side: Side; shield: number }
   | { type: 'outOfRange'; side: Side; card: CardId; range: RangeIndex }
+  /** A weapon fired. Its shot lands on turn `lands` (this turn for energy weapons). */
+  | { type: 'launched'; side: Side; target: Side; card: CardId; damage: number; lands: number }
+  /** A Tackle card landed on `target`; its effect holds next turn. */
+  | { type: 'tackled'; side: Side; target: Side; card: CardId }
+  /** Point Defense destroyed a missile as it landed. */
   | { type: 'shotDown'; side: Side; target: Side; card: CardId }
+  /** Evasive Roll dodged a kinetic shot as it landed. */
   | { type: 'dodged'; side: Side; target: Side; card: CardId }
-  /** `damage` before shields; the hull takes damage − blocked. */
+  /** A shot landed. `damage` before shields; the hull takes damage − blocked. */
   | { type: 'hit'; side: Side; target: Side; card: CardId; damage: number; blocked: number }
   /** A ship's sensors now see deeper or shallower (TUNING.reveal) for next turn. */
   | { type: 'revealLevelChanged'; side: Side; from: number; to: number }
@@ -119,12 +148,22 @@ export interface Encounter {
   /** identified[s]: side s has seen the enemy pilot. Once true, it stays true for the encounter. */
   identified: [boolean, boolean];
   commits: [Commit | null, Commit | null];
+  /** Every shot in flight, oldest first. A shot leaves the list when it lands. */
+  shots: Shot[];
   lastReveal: [Played, Played] | null;
   /** Everything that has happened, in order. The log is written from this. */
   events: GameEvent[];
   result: Result | null;
   /** The random stream this encounter draws from, shared with the AI captains in it. */
   rng: RngState;
+}
+
+/** A shot in flight as a ship sees it. Shots in flight are always fully visible. */
+export interface ShotView {
+  card: CardId;
+  damage: number;
+  /** Turns from the current turn until it lands: 0 lands when this turn resolves. */
+  landsIn: number;
 }
 
 /** Everything one ship is allowed to know. Controllers and screens only ever get this. */
@@ -146,6 +185,8 @@ export interface PlayerView {
     deckCount: number;
     discardCount: number;
     commit: Commit | null;
+    /** Tackle holding this ship this turn (between turns: next turn). */
+    tackle: TackleEffect;
   };
   enemy: {
     hullClass: HullClassId | null;
@@ -157,7 +198,16 @@ export interface PlayerView {
     hand: CardId[] | null;
     /** Their stored energy: what they can spend this turn (reveal level TUNING.reveal.energy). */
     energy: number | null;
+    /**
+     * The most damage their hand could launch this turn at the current range: needs their
+     * hand (TUNING.reveal.hand), and is capped by their energy once that shows.
+     */
+    threat: number | null;
+    tackle: TackleEffect;
   };
+  /** Shots in flight toward this ship, and from it, soonest first. */
+  incoming: ShotView[];
+  outgoing: ShotView[];
   lastReveal: { mine: Played; theirs: Played } | null;
   log: LogLine[];
   result: Result | null;

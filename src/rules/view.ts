@@ -6,7 +6,8 @@
 import { TUNING } from '../data/tuning';
 import { logLines } from './describe';
 import { buildList, disengageBlock, disengageToll, revealLevel } from './encounter';
-import { other, type Encounter, type GameEvent, type PlayerView, type Side } from './types';
+import { maxVolley } from './threat';
+import { other, type Encounter, type GameEvent, type PlayerView, type Shot, type ShotView, type Side } from './types';
 
 export function viewFor(e: Encounter, side: Side): PlayerView {
   const me = e.ships[side];
@@ -15,6 +16,12 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
   const level = revealLevel(e, side);
   const R = TUNING.reveal;
   const myCommit = e.commits[side];
+  const shots = (from: Side): ShotView[] =>
+    e.shots
+      .filter((s) => s.from === from)
+      .sort((a, b) => a.lands - b.lands)
+      .map((s: Shot) => ({ card: s.card, damage: s.damage, landsIn: s.lands - e.turn }));
+  const theirEnergy = level >= R.energy ? them.energy : null;
   return {
     side,
     turn: e.turn,
@@ -32,6 +39,7 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
       deckCount: me.deck.length,
       discardCount: me.discard.length,
       commit: myCommit ? { ...myCommit, cards: [...myCommit.cards] } : null,
+      tackle: { ...me.tackle },
     },
     enemy: {
       hullClass: level >= R.hullClass ? them.hullClass : null,
@@ -41,8 +49,12 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
       handCount: them.hand.length,
       deckList: level >= R.deckList ? buildList(them) : null,
       hand: level >= R.hand ? [...them.hand] : null,
-      energy: level >= R.energy ? them.energy : null,
+      energy: theirEnergy,
+      threat: level >= R.hand ? maxVolley(them.hand, e.range, theirEnergy ?? TUNING.energyMax) : null,
+      tackle: { ...them.tackle },
     },
+    incoming: shots(foe),
+    outgoing: shots(side),
     lastReveal: e.lastReveal ? { mine: e.lastReveal[side], theirs: e.lastReveal[foe] } : null,
     log: logLines(e.events).slice(-40),
     result: e.result,

@@ -8,9 +8,10 @@ import { Captain } from '../ai/captain';
 import { CAPTAINS, CARDS, CARD_ORDER, HULLS, RANGE_NAMES, TUNING, UI_TIMING, type CardId } from '../data/tuning';
 import { cardText, describePlayed } from '../rules/describe';
 import { runEncounter } from '../rules/driver';
-import { commitCost, newEncounter, rollBuild } from '../rules/encounter';
+import { rangesOf } from '../rules/cards';
+import { commitCost, newEncounter, rollBuild, validateCommit } from '../rules/encounter';
 import { mulberry32, pick } from '../rules/rng';
-import { other, type Commit, type DisengageBlock, type PlayerView } from '../rules/types';
+import { other, type Commit, type DisengageBlock, type PlayerView, type ShotView, type TackleEffect } from '../rules/types';
 import { LocalController, type Pending } from './LocalController';
 
 const FONT = 'ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace';
@@ -42,6 +43,7 @@ const REVEALS = ['hull class', 'deck list', 'hand and pilot', 'stored energy'];
 const BLOCKED: Record<DisengageBlock, string> = {
   range: 'You cannot disengage this close.',
   hull: 'Not enough hull to pay the disengage toll.',
+  scrambled: 'Scrambled: you cannot disengage this turn.',
 };
 const PILOT_NAMES = { human: 'HUMAN', ghost: 'GHOST' } as const;
 
@@ -134,8 +136,9 @@ export class EncounterScene extends Phaser.Scene {
   /** Accept a change to the face-down commit only if the energy covers it. */
   private tryDraft(next: Commit) {
     const v = this.view!;
-    if (commitCost(v.me.hand, next) > v.me.energy) {
-      this.flash = 'Not enough energy.';
+    const error = validateCommit(v.me, next, v.disengage.blocked);
+    if (error) {
+      this.flash = `Can't: ${error}.`;
       return;
     }
     this.picked = new Set(next.cards);
@@ -286,6 +289,10 @@ export class EncounterScene extends Phaser.Scene {
 
     const seen = REVEALS.slice(0, v.revealLevel).join(', ');
     this.label(24, 46, `Sensors level ${v.revealLevel} of ${TUNING.reveal.max} at ${RANGE_NAMES[v.range]}: you see ${seen}.`, 13, TXT.dim);
+    this.label(760, 44, 'THREAT', 14, TXT.dim);
+    this.label(830, 42, e.threat === null ? '?' : String(e.threat), 18, e.threat === null ? TXT.dim : TXT.bright);
+    const held = tackleText(e.tackle);
+    if (held) this.label(24, 214, `Tackle on them: ${held}`, 13, TXT.normal);
 
     this.label(24, 80, 'DECK', 14, TXT.dim);
     if (e.deckList) {
@@ -328,11 +335,7 @@ export class EncounterScene extends Phaser.Scene {
     g.fillTriangle(foe + 14, 290, foe + 14, 310, foe - 14, 300);
     this.label(you - 16, 312, 'YOU', 12, TXT.normal);
     this.label(foe - 16, 312, 'ENEMY', 12, TXT.dim);
-    const run =
-      v.disengage.blocked === 'range'
-        ? `No disengaging at ${RANGE_NAMES[v.range]}.`
-        : `Disengage toll at ${RANGE_NAMES[v.range]}: ${v.disengage.toll} hull.`;
-    this.label(24, 328, `${run} Weapons: L M C = ranges they fire at.`, 13, TXT.dim);
+    this.label(24, 328, `INCOMING ${shotList(v.incoming)}   ·   OUTGOING ${shotList(v.outgoing)}`, 13, v.incoming.length ? TXT.bright : TXT.dim, 910);
   }
 
   private drawPlayer(v: PlayerView) {
@@ -345,7 +348,7 @@ export class EncounterScene extends Phaser.Scene {
     this.bar(248, 368, 200, 16, me.hp, me.maxHp, me.maxHp);
     this.label(456, 368, `${me.hp}/${me.maxHp}`, 14);
 
-    const spend = p ? commitCost(me.hand, this.draft()) : 0;
+    const spend = p ? commitCost(me.hand, this.draft(), me.tackle) : 0;
     this.label(590, 368, 'ENERGY', 14, TXT.dim);
     const states = Array.from({ length: TUNING.energyMax }, (_, i) =>
       i < me.energy - spend ? 'full' : i < me.energy ? 'spend' : 'empty',
@@ -368,14 +371,17 @@ export class EncounterScene extends Phaser.Scene {
     });
     if (me.hand.length === 0) this.label(24, 500, 'No cards in hand.', 15, TXT.dim);
 
+    const held = tackleText(me.tackle);
     if (this.flash) this.label(24, 627, this.flash, 14, TXT.bright);
+    else if (held) this.label(24, 627, `Tackle on you this turn: ${held} (a Jammer breaks it)`, 14, TXT.bright);
 
     const by = 652;
     if (v.result) {
       if (!this.watch) this.button('btn:primary', 700, by, 236, 'NEW ENCOUNTER  Space', 'idle', () => this.primary());
     } else if (p) {
-      this.button('btn:out', 24, by, 160, '◀ THRUST OUT  Q', this.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
-      this.button('btn:in', 192, by, 160, 'THRUST IN ▶  E', this.thrust === 1 ? 'on' : 'idle', () => this.setThrust(1));
+      const web = me.tackle.web ? ` +${me.tackle.web}` : '';
+      this.button('btn:out', 24, by, 160, `◀ OUT${web}  Q`, this.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
+      this.button('btn:in', 192, by, 160, `IN${web} ▶  E`, this.thrust === 1 ? 'on' : 'idle', () => this.setThrust(1));
       this.button('btn:brace', 360, by, 140, `BRACE +${TUNING.brace.shield}  B`, this.brace ? 'on' : 'idle', () =>
         this.toggleBrace(),
       );
@@ -566,11 +572,14 @@ export class EncounterScene extends Phaser.Scene {
     if (c.cost > 0) this.pips(x + w - 8 - (c.cost * 15 - 5), y + 8, Array(c.cost).fill('full'), 5);
     else this.label(x + w - 20, y + 5, '0', 13, TXT.dim);
     this.label(x + 8, y + 26, c.name, 16, o.dim ? TXT.off : TXT.bright, w - 16);
-    this.label(x + 8, y + 48, c.type.toUpperCase(), 11, TXT.dim);
+    const flight = c.type === 'weapon' ? TUNING.weapons[c.kind!].flight : 0;
+    const kind = c.type === 'weapon' ? `${c.kind!.toUpperCase()} · ${flight ? `lands in ${flight}` : 'hits at once'}` : c.type.toUpperCase();
+    this.label(x + 8, y + 48, kind, 11, TXT.dim);
     this.label(x + 8, y + 70, cardText(c), 13, o.dim ? TXT.off : TXT.normal, w - 16);
-    if (c.ranges) {
+    const ranges = rangesOf(c);
+    if (ranges.length) {
       ['L', 'M', 'C'].forEach((letter, ri) => {
-        const on = c.ranges!.includes(ri as 0 | 1 | 2);
+        const on = ranges.includes(ri as 0 | 1 | 2);
         this.label(x + 8 + ri * 20, y + h - 24, letter, 14, on ? TXT.bright : TXT.off);
       });
     }
@@ -590,6 +599,21 @@ export class EncounterScene extends Phaser.Scene {
 }
 
 type PipState = 'full' | 'spend' | 'empty';
+
+/** "Torpedo 5 (in 1), Railgun 3 (this turn)" */
+function shotList(shots: ShotView[]): string {
+  if (!shots.length) return 'none';
+  return shots.map((s) => `${CARDS[s.card].name} ${s.damage} (${s.landsIn ? `in ${s.landsIn}` : 'this turn'})`).join(', ');
+}
+
+/** What Tackle is doing to a ship, or '' if none. */
+function tackleText(t: TackleEffect): string {
+  const parts: string[] = [];
+  if (t.web) parts.push(`Web, Thrust costs +${t.web}`);
+  if (t.tractor) parts.push(`Tractor, pulled ${t.tractor} closer`);
+  if (t.scramble) parts.push('Scrambler, no Thrust, maneuvers or disengage');
+  return parts.join(' · ');
+}
 
 /** "Railgun ×2 · Pulse Laser ×1 …" in card order. */
 function countList(cards: CardId[]): string {

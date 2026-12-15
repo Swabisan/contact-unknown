@@ -1,5 +1,6 @@
 /** How much damage a set of cards could deal: shared by the threat number and the AI. */
 import { CARDS, type CardId, type RangeIndex } from '../data/tuning';
+import { firesAt } from './cards';
 
 /**
  * The most weapon damage these cards could fire at `range` for at most `energy`,
@@ -17,7 +18,7 @@ export function maxVolley(cards: readonly CardId[], range: RangeIndex, energy: n
       if (!(mask & (1 << i))) continue;
       const c = defs[i];
       cost += c.cost;
-      if (c.type === 'weapon' && c.ranges!.includes(range)) {
+      if (c.type === 'weapon' && firesAt(c, range)) {
         damage += c.damage!;
         guns++;
       }

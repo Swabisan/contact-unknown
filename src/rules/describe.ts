@@ -1,5 +1,5 @@
 /** Short text for log lines and result screens. Shared by the rules and the client. */
-import { CARDS, RANGE_NAMES, type CardDef } from '../data/tuning';
+import { CARDS, RANGE_NAMES, type CardDef, type CardId } from '../data/tuning';
 import type { GameEvent, LogLine, Played, Side } from './types';
 
 /** A card's rules text with its current stats filled in, so the text follows any change to the numbers. */
@@ -19,13 +19,37 @@ export function describePlayed(p: Played): string {
   return parts.length ? parts.join(', ') : 'nothing';
 }
 
+/** What a Tackle card does to the ship it lands on, for the log. */
+function tackleText(id: CardId): string {
+  const c = CARDS[id];
+  if (c.scramble) return 'no Thrust, maneuvers or disengage next turn';
+  if (c.tractor) return `pulled ${c.tractor} band${c.tractor === 1 ? '' : 's'} closer next turn`;
+  return `Thrust costs +${c.web ?? 0} next turn`;
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 /** The log line for an event, or null for the events the log leaves out. All log wording lives here. */
 export function describeEvent(ev: GameEvent): { actor: Side | null; text: string } | null {
   switch (ev.type) {
     case 'commitRejected':
       return { actor: ev.side, text: `commit rejected (${ev.reason}): commits nothing` };
-    case 'disengaged':
-      return { actor: ev.side, text: ev.toll ? `disengages, paying ${ev.toll} hull` : 'disengages' };
+    case 'disengaged': {
+      const paid = ev.toll ? `, paying ${ev.toll} hull` : '';
+      const left = ev.escaped ? ` and leaving ${plural(ev.escaped, 'shot')} behind` : '';
+      return { actor: ev.side, text: `disengages${paid}${left}` };
+    }
+    case 'tackleBroken':
+      return { actor: ev.side, text: 'Jammer breaks the Tackle' };
+    case 'pulled':
+      return { actor: ev.side, text: `pulled ${plural(ev.bands, 'band')} closer by Tractor` };
+    case 'launched':
+      // An energy weapon lands at once: its hit line says it all.
+      return ev.lands > ev.turn
+        ? { actor: ev.side, text: `${CARDS[ev.card].name} launched: ${ev.damage} damage, lands T${ev.lands}` }
+        : null;
+    case 'tackled':
+      return { actor: ev.side, text: `${CARDS[ev.card].name} lands: ${tackleText(ev.card)}` };
     case 'revealed':
       return { actor: ev.side, text: `reveals ${describePlayed(ev.played)}` };
     case 'rangeHeld':

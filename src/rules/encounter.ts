@@ -2,7 +2,8 @@
  * The rules of one encounter: plain TypeScript, no Phaser (SPEC, architecture rule 1).
  * Each function moves the encounter one step. The driver calls them in order.
  */
-import { CARDS, CARD_ORDER, HULLS, TUNING, type CardId, type HullClassId, type RangeIndex } from '../data/tuning';
+import { CARDS, CARD_ORDER, HULLS, TUNING, type CardDef, type CardId, type HullClassId, type RangeIndex } from '../data/tuning';
+import { firesAt, flightOf } from './cards';
 import { pick, shuffle, type Rng, type SeededRng } from './rng';
 import {
   SIDES,
@@ -16,6 +17,7 @@ import {
   type Result,
   type Ship,
   type Side,
+  type TackleEffect,
 } from './types';
 
 export interface Build {
@@ -24,6 +26,7 @@ export interface Build {
 }
 
 export const EMPTY_COMMIT: Commit = { cards: [], thrust: 0, brace: false, disengage: false };
+export const NO_TACKLE: TackleEffect = { web: 0, tractor: 0, scramble: false };
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const clampRange = (r: number): RangeIndex => Math.max(0, Math.min(2, r)) as RangeIndex;
@@ -56,6 +59,7 @@ export function newShip(build: Build, rng: Rng): Ship {
     hand: [],
     discard: [],
     revealMod: 0,
+    tackle: { ...NO_TACKLE },
   };
 }
 
@@ -72,6 +76,7 @@ export function newEncounter(builds: [Build, Build], rng: SeededRng, pilots: [Pi
     pilots,
     identified: [false, false],
     commits: [null, null],
+    shots: [],
     lastReveal: null,
     events: [],
     result: null,
@@ -110,12 +115,21 @@ export function startTurn(e: Encounter, rng: Rng) {
   emit(e, { type: 'turnStarted' });
 }
 
-/** Energy a commit spends. Disengaging is free (its toll is hull), and drops the rest of the commit. */
-export function commitCost(hand: CardId[], c: Commit): number {
+/** The commit plays a Jammer, which breaks the Tackle on its ship for the turn. */
+export function breaksTackle(hand: readonly CardId[], c: Commit): boolean {
+  return c.cards.some((i) => (CARDS[hand[i]]?.jam ?? 0) > 0);
+}
+
+/**
+ * Energy a commit spends. A Web on the ship makes Thrust dearer, unless the commit
+ * breaks it. Disengaging is free (its toll is hull), and drops the rest of the commit.
+ */
+export function commitCost(hand: readonly CardId[], c: Commit, tackle: TackleEffect = NO_TACKLE): number {
   if (c.disengage) return 0;
+  const web = breaksTackle(hand, c) ? 0 : tackle.web;
   return (
     sum(c.cards.map((i) => CARDS[hand[i]].cost)) +
-    (c.thrust !== 0 ? TUNING.thrust.cost : 0) +
+    (c.thrust !== 0 ? TUNING.thrust.cost + web : 0) +
     (c.brace ? TUNING.brace.cost : 0)
   );
 }
@@ -125,29 +139,37 @@ export function disengageToll(e: Encounter): number {
   return TUNING.disengage.toll[e.range];
 }
 
-/** What stops ship `s` from disengaging now, or null if it may. */
+/** What stops ship `s` from disengaging now, or null if it may. A Jammer cannot break a Scrambler and disengage at once. */
 export function disengageBlock(e: Encounter, s: Side): DisengageBlock | null {
   if (e.range > TUNING.disengage.closest) return 'range';
+  if (e.ships[s].tackle.scramble) return 'scrambled';
   if (e.ships[s].hp <= disengageToll(e)) return 'hull';
   return null;
 }
 
 const BLOCK_REASONS: Record<DisengageBlock, string> = {
   range: 'too close to disengage',
+  scrambled: 'scrambled: cannot disengage',
   hull: 'not enough hull to pay the disengage toll',
 };
 
-export function validateCommit(e: Encounter, s: Side, c: Commit): string | null {
-  const ship = e.ships[s];
+/** What a commit is checked against: the ship as its own view shows it. */
+export interface CommitShip {
+  hand: readonly CardId[];
+  energy: number;
+  tackle: TackleEffect;
+}
+
+/** Why this commit is not allowed, or null. `block` is what stops the ship disengaging (disengageBlock). */
+export function validateCommit(ship: CommitShip, c: Commit, block: DisengageBlock | null): string | null {
   if (!Array.isArray(c.cards)) return 'cards must be a list';
   if (new Set(c.cards).size !== c.cards.length) return 'a card was picked twice';
   if (c.cards.some((i) => !Number.isInteger(i) || i < 0 || i >= ship.hand.length)) return 'no such card in hand';
   if (![-1, 0, 1].includes(c.thrust)) return 'bad thrust';
-  if (c.disengage) {
-    const block = disengageBlock(e, s);
-    if (block) return BLOCK_REASONS[block];
-  }
-  if (commitCost(ship.hand, c) > ship.energy) return 'not enough energy';
+  if (c.disengage) return block ? BLOCK_REASONS[block] : null;
+  const moving = c.thrust !== 0 || c.cards.some((i) => CARDS[ship.hand[i]].type === 'maneuver');
+  if (ship.tackle.scramble && moving && !breaksTackle(ship.hand, c)) return 'scrambled: no Thrust or maneuvers';
+  if (commitCost(ship.hand, c, ship.tackle) > ship.energy) return 'not enough energy';
   return null;
 }
 
@@ -169,110 +191,60 @@ export function applyCommits(e: Encounter, commits: [Commit, Commit]) {
   for (const s of SIDES) {
     const ship = e.ships[s];
     const raw = commits[s];
-    const error = validateCommit(e, s, raw);
+    const error = validateCommit(ship, raw, disengageBlock(e, s));
     if (error) emit(e, { type: 'commitRejected', side: s, reason: error });
     const c: Commit = error
       ? { ...EMPTY_COMMIT }
       : raw.disengage
         ? { ...EMPTY_COMMIT, disengage: true }
         : { cards: [...raw.cards], thrust: raw.thrust, brace: raw.brace, disengage: false };
-    ship.energy -= commitCost(ship.hand, c);
+    ship.energy -= commitCost(ship.hand, c, ship.tackle);
     e.commits[s] = c;
     emit(e, { type: 'committed', side: s });
   }
   e.phase = 'resolve';
 }
 
+/** Both ships' revealed commits, with the cards looked up. */
+interface Plays {
+  played: [Played, Played];
+  defs: [CardDef[], CardDef[]];
+}
+
+/** What each ship's shields do to the shots landing on it this turn. */
+interface Guard {
+  shield: number;
+  pointDefense: boolean;
+  dodge: number;
+}
+
 /**
  * Step 3: reveal both commits, then resolve in the fixed order
- * disengage → maneuvers → sensors → shields → weapons. Weapons on both sides fire at once.
+ * disengage → maneuvers → sensors → shields → weapons. Weapons on both sides fire at once,
+ * and every shot due this turn lands, the ones fired now at Close included.
  */
 export function resolveTurn(e: Encounter) {
   if (e.phase !== 'resolve') throw new Error(`cannot resolve during ${e.phase}`);
   const commits = SIDES.map((s) => e.commits[s] ?? EMPTY_COMMIT);
-  const plays = SIDES.map((s) => played(e.ships[s], commits[s])) as [Played, Played];
-  e.lastReveal = plays;
-  const defs = plays.map((p) => p.cards.map((id) => CARDS[id]));
+  const p: Plays = {
+    played: [played(e.ships[0], commits[0]), played(e.ships[1], commits[1])],
+    defs: [commits[0].cards.map((i) => CARDS[e.ships[0].hand[i]]), commits[1].cards.map((i) => CARDS[e.ships[1].hand[i]])],
+  };
+  e.lastReveal = p.played;
   const levelsBefore = SIDES.map((s) => revealLevel(e, s));
-  for (const s of SIDES) emit(e, { type: 'revealed', side: s, played: { ...plays[s], cards: [...plays[s].cards] } });
+  for (const s of SIDES) emit(e, { type: 'revealed', side: s, played: { ...p.played[s], cards: [...p.played[s].cards] } });
 
-  // 0. Disengage, before anything else: the ship leaves, and nothing else this turn resolves.
-  const leaving = SIDES.filter((s) => plays[s].disengage);
-  if (leaving.length) {
-    const toll: [number, number] = [0, 0];
-    for (const s of leaving) {
-      toll[s] = disengageToll(e);
-      e.ships[s].hp -= toll[s];
-      emit(e, { type: 'disengaged', side: s, toll: toll[s] });
-    }
+  if (disengagePhase(e, p)) {
     discardPlayed(e, commits);
-    const winner = leaving.length === 1 ? other(leaving[0]) : null;
-    endEncounter(e, { winner, how: winner === null ? 'bothDisengage' : 'disengage', destroyed: [false, false], toll });
     return;
   }
-
-  // 1. Maneuvers
-  const before = e.range;
-  const moves = SIDES.map((s) => plays[s].thrust * TUNING.thrust.move + sum(defs[s].map((c) => c.move ?? 0)));
-  const anchored = defs.some((d) => d.some((c) => c.anchor));
-  if (anchored) {
-    if (moves.some((m) => m !== 0)) emit(e, { type: 'rangeHeld' });
-  } else {
-    e.range = clampRange(before + moves[0] + moves[1]);
-  }
-  if (e.range !== before) emit(e, { type: 'rangeChanged', from: before, to: e.range });
-  const dodges = defs.map((d) => sum(d.map((c) => c.dodge ?? 0)));
-
-  // 2. Sensors. Jammers act first and cancel the other side's sensors.
-  const jams = defs.map((d) => sum(d.map((c) => c.jam ?? 0)));
-  const locks = [0, 0];
-  for (const s of SIDES) {
-    const jammed = jams[other(s)] > 0;
-    const scan = sum(defs[s].map((c) => c.scan ?? 0));
-    const lock = sum(defs[s].map((c) => c.lock ?? 0));
-    if (jammed && scan + lock > 0) emit(e, { type: 'sensorsJammed', side: s });
-    locks[s] = jammed ? 0 : lock;
-    e.ships[s].revealMod = (jammed ? 0 : scan) - jams[other(s)];
-  }
-
-  // 3. Shields
-  const shields = SIDES.map(
-    (s) => (plays[s].brace ? TUNING.brace.shield : 0) + sum(defs[s].map((c) => c.shield ?? 0)),
-  );
-  const pointDefense = defs.map((d) => d.some((c) => c.pointDefense));
-  for (const s of SIDES) if (shields[s] > 0) emit(e, { type: 'shieldsUp', side: s, shield: shields[s] });
-
-  // 4. Weapons, fired at the range the maneuvers left.
-  const hullDamage = [0, 0];
-  for (const s of SIDES) {
-    const t = other(s);
-    for (const card of plays[s].cards) {
-      const c = CARDS[card];
-      if (c.type !== 'weapon') continue;
-      if (!c.ranges!.includes(e.range)) {
-        emit(e, { type: 'outOfRange', side: s, card, range: e.range });
-        continue;
-      }
-      if (c.missile && pointDefense[t]) {
-        emit(e, { type: 'shotDown', side: s, target: t, card });
-        continue;
-      }
-      if (dodges[t] > 0) {
-        dodges[t]--;
-        emit(e, { type: 'dodged', side: s, target: t, card });
-        continue;
-      }
-      const dmg = c.damage! + locks[s];
-      const absorbed = Math.min(shields[t], dmg);
-      shields[t] -= absorbed;
-      hullDamage[t] += dmg - absorbed;
-      emit(e, { type: 'hit', side: s, target: t, card, damage: dmg, blocked: absorbed });
-    }
-  }
+  maneuverPhase(e, p);
+  const locks = sensorPhase(e, p);
+  const guards = shieldPhase(e, p);
+  const hullDamage = weaponPhase(e, p, locks, guards);
   for (const s of SIDES) e.ships[s].hp = Math.max(0, e.ships[s].hp - hullDamage[s]);
 
   discardPlayed(e, commits);
-
   for (const s of SIDES) {
     const to = revealLevel(e, s);
     if (to !== levelsBefore[s]) emit(e, { type: 'revealLevelChanged', side: s, from: levelsBefore[s], to });
@@ -285,6 +257,138 @@ export function resolveTurn(e: Encounter) {
     for (const s of SIDES) if (destroyed[s]) emit(e, { type: 'destroyed', side: s });
     endEncounter(e, { winner, how: 'hull', destroyed, toll: [0, 0] });
   }
+}
+
+/**
+ * 0. Disengage, before anything else: the ship pays its toll and leaves, and nothing
+ * else this turn resolves. Every shot in flight is lost. Returns whether anyone left.
+ */
+function disengagePhase(e: Encounter, p: Plays): boolean {
+  const leaving = SIDES.filter((s) => p.played[s].disengage);
+  if (!leaving.length) return false;
+  const toll: [number, number] = [0, 0];
+  for (const s of leaving) {
+    toll[s] = disengageToll(e);
+    e.ships[s].hp -= toll[s];
+    const escaped = e.shots.filter((shot) => shot.from !== s).length;
+    emit(e, { type: 'disengaged', side: s, toll: toll[s], escaped });
+  }
+  e.shots = [];
+  const winner = leaving.length === 1 ? other(leaving[0]) : null;
+  endEncounter(e, { winner, how: winner === null ? 'bothDisengage' : 'disengage', destroyed: [false, false], toll });
+  return true;
+}
+
+/**
+ * 1. Maneuvers. A Jammer breaks the Tackle on its ship first. Then both ships' moves
+ * and any Tractor pull add up, unless Station Keep holds the range.
+ */
+function maneuverPhase(e: Encounter, p: Plays) {
+  for (const s of SIDES) {
+    const t = e.ships[s].tackle;
+    const held = t.web > 0 || t.tractor > 0 || t.scramble;
+    if (held && p.defs[s].some((c) => (c.jam ?? 0) > 0)) {
+      e.ships[s].tackle = { ...NO_TACKLE };
+      emit(e, { type: 'tackleBroken', side: s });
+    }
+  }
+  const before = e.range;
+  const moves = SIDES.map((s) => p.played[s].thrust * TUNING.thrust.move + sum(p.defs[s].map((c) => c.move ?? 0)));
+  const pulls = SIDES.map((s) => e.ships[s].tackle.tractor);
+  if (p.defs.some((d) => d.some((c) => c.anchor))) {
+    if ([...moves, ...pulls].some((m) => m !== 0)) emit(e, { type: 'rangeHeld' });
+    return;
+  }
+  for (const s of SIDES) if (pulls[s] > 0) emit(e, { type: 'pulled', side: s, bands: pulls[s] });
+  e.range = clampRange(before + sum(moves) + sum(pulls));
+  if (e.range !== before) emit(e, { type: 'rangeChanged', from: before, to: e.range });
+}
+
+/** 2. Sensors. Jammers act first and cancel the other side's sensors. Returns each side's Target Lock bonus. */
+function sensorPhase(e: Encounter, p: Plays): number[] {
+  const jams = p.defs.map((d) => sum(d.map((c) => c.jam ?? 0)));
+  const locks = [0, 0];
+  for (const s of SIDES) {
+    const jammed = jams[other(s)] > 0;
+    const scan = sum(p.defs[s].map((c) => c.scan ?? 0));
+    const lock = sum(p.defs[s].map((c) => c.lock ?? 0));
+    if (jammed && scan + lock > 0) emit(e, { type: 'sensorsJammed', side: s });
+    locks[s] = jammed ? 0 : lock;
+    e.ships[s].revealMod = (jammed ? 0 : scan) - jams[other(s)];
+  }
+  return locks;
+}
+
+/** 3. Shields, Point Defense and dodges, against the shots that land this turn. */
+function shieldPhase(e: Encounter, p: Plays): Guard[] {
+  return SIDES.map((s) => {
+    const d = p.defs[s];
+    const g: Guard = {
+      shield: (p.played[s].brace ? TUNING.brace.shield : 0) + sum(d.map((c) => c.shield ?? 0)),
+      pointDefense: d.some((c) => c.pointDefense),
+      dodge: sum(d.map((c) => c.dodge ?? 0)),
+    };
+    if (g.shield > 0) emit(e, { type: 'shieldsUp', side: s, shield: g.shield });
+    return g;
+  });
+}
+
+/**
+ * 4. Weapons, fired at the range the maneuvers left: each launches a shot that lands
+ * after its kind's flight time, and Tackle lands at once. Then every shot due this
+ * turn lands, oldest first. Returns the hull damage each ship takes.
+ */
+function weaponPhase(e: Encounter, p: Plays, locks: number[], guards: Guard[]): number[] {
+  const tackle: TackleEffect[] = [{ ...NO_TACKLE }, { ...NO_TACKLE }];
+  for (const s of SIDES) {
+    const t = other(s);
+    for (const card of p.played[s].cards) {
+      const c = CARDS[card];
+      if (c.type !== 'weapon' && c.type !== 'tackle') continue;
+      if (!firesAt(c, e.range)) {
+        emit(e, { type: 'outOfRange', side: s, card, range: e.range });
+      } else if (c.type === 'tackle') {
+        tackle[t].web += c.web ?? 0;
+        tackle[t].tractor += c.tractor ?? 0;
+        tackle[t].scramble ||= !!c.scramble;
+        emit(e, { type: 'tackled', side: s, target: t, card });
+      } else {
+        const shot = { from: s, card, damage: c.damage! + locks[s], launched: e.turn, lands: e.turn + flightOf(c) };
+        e.shots.push(shot);
+        emit(e, { type: 'launched', side: s, target: t, card, damage: shot.damage, lands: shot.lands });
+      }
+    }
+  }
+  for (const s of SIDES) e.ships[s].tackle = tackle[s];
+
+  const landing = e.shots.filter((shot) => shot.lands <= e.turn);
+  e.shots = e.shots.filter((shot) => shot.lands > e.turn);
+  // Evasive Roll dodges the hardest kinetic shots landing on its ship.
+  const dodged = new Set(
+    SIDES.flatMap((t) =>
+      landing
+        .filter((shot) => shot.from !== t && CARDS[shot.card].kind === 'kinetic')
+        .sort((a, b) => b.damage - a.damage)
+        .slice(0, guards[t].dodge),
+    ),
+  );
+  const hullDamage = [0, 0];
+  for (const shot of landing) {
+    const s = shot.from;
+    const t = other(s);
+    const g = guards[t];
+    if (CARDS[shot.card].kind === 'missile' && g.pointDefense) {
+      emit(e, { type: 'shotDown', side: s, target: t, card: shot.card });
+    } else if (dodged.has(shot)) {
+      emit(e, { type: 'dodged', side: s, target: t, card: shot.card });
+    } else {
+      const blocked = Math.min(g.shield, shot.damage);
+      g.shield -= blocked;
+      hullDamage[t] += shot.damage - blocked;
+      emit(e, { type: 'hit', side: s, target: t, card: shot.card, damage: shot.damage, blocked });
+    }
+  }
+  return hullDamage;
 }
 
 /** Played cards go to the discard pile. The hand indices in the commits are stale after this; lastReveal keeps what was played. */

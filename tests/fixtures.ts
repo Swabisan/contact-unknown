@@ -1,10 +1,21 @@
 /** Hand-built encounters for the rules tests. */
 import type { RangeIndex } from '../src/data/tuning';
-import { applyCommits, resolveTurn } from '../src/rules/encounter';
+import { NO_TACKLE, applyCommits, resolveTurn } from '../src/rules/encounter';
 import type { Commit, Encounter, Ship } from '../src/rules/types';
 
 export function ship(over: Partial<Ship> = {}): Ship {
-  return { hullClass: 'frigate', hp: 18, maxHp: 18, energy: 6, deck: [], hand: [], discard: [], revealMod: 0, ...over };
+  return {
+    hullClass: 'frigate',
+    hp: 18,
+    maxHp: 18,
+    energy: 6,
+    deck: [],
+    hand: [],
+    discard: [],
+    revealMod: 0,
+    tackle: { ...NO_TACKLE },
+    ...over,
+  };
 }
 
 /** Turn 1 at `range`, waiting for commits. Neither ship draws unless the test starts a turn. */
@@ -17,6 +28,7 @@ export function encounter(range: RangeIndex, a: Partial<Ship> = {}, b: Partial<S
     pilots: ['human', 'ghost'],
     identified: [false, false],
     commits: [null, null],
+    shots: [],
     lastReveal: null,
     events: [],
     result: null,

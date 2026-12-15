@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { CARDS, HULLS, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
-import { applyCommits, newEncounter, rollBuild, startTurn } from '../src/rules/encounter';
+import {
+  NO_TACKLE,
+  applyCommits,
+  disengageBlock,
+  newEncounter,
+  rollBuild,
+  startTurn,
+  validateCommit,
+} from '../src/rules/encounter';
 import { cardText } from '../src/rules/describe';
 import { mulberry32 } from '../src/rules/rng';
 import { viewFor } from '../src/rules/view';
@@ -64,7 +72,7 @@ describe('commit', () => {
 
 describe('resolution order: maneuvers, sensors, shields, weapons', () => {
   it('moves before weapons fire, so pulling back dodges a close-range gun', () => {
-    const e = encounter(2, { hand: ['autocannon'] }, { hand: ['reverse'] });
+    const e = encounter(2, { hand: ['laser'] }, { hand: ['reverse'] });
     exchange(e, { cards: [0] }, { cards: [0] });
     expect(e.range).toBe(0);
     expect(e.ships[1].hp).toBe(18);
@@ -86,37 +94,28 @@ describe('resolution order: maneuvers, sensors, shields, weapons', () => {
   });
 
   it('shields absorb before hull, and brace adds a small shield', () => {
-    const e = encounter(1, { hand: ['railgun', 'laser'] }, { hand: ['deflector'] });
+    const e = encounter(2, { hand: ['lance', 'laser'] }, { hand: ['deflector'] });
     exchange(e, { cards: [0, 1] }, { cards: [0], brace: true });
-    expect(e.ships[1].hp).toBe(18 - (3 + 2 - 3 - 2));
-  });
-
-  it('point defense shoots down torpedoes; evasive dodges the first hit', () => {
-    const e = encounter(1, { hand: ['torpedo'] }, { hand: ['pointDefense'] });
-    exchange(e, { cards: [0] }, { cards: [0] });
-    expect(e.ships[1].hp).toBe(18);
-    const f = encounter(1, { hand: ['railgun', 'laser'] }, { hand: ['evasive'] });
-    exchange(f, { cards: [0, 1] }, { cards: [0] });
-    expect(f.ships[1].hp).toBe(16); // railgun dodged, laser hits
+    expect(e.ships[1].hp).toBe(18 - (5 + 2 - 3 - 2));
   });
 
   it('target lock adds damage, and a jammer cancels it', () => {
-    const e = encounter(1, { hand: ['laser', 'lock'] }, {});
+    const e = encounter(2, { hand: ['laser', 'lock'] }, {});
     exchange(e, { cards: [0, 1] }, {});
     expect(e.ships[1].hp).toBe(15);
-    const f = encounter(1, { hand: ['laser', 'lock'] }, { hand: ['jammer'] });
+    const f = encounter(2, { hand: ['laser', 'lock'] }, { hand: ['jammer'] });
     exchange(f, { cards: [0, 1] }, { cards: [0] });
     expect(f.ships[1].hp).toBe(16);
   });
 
   it('weapons on both sides fire at once, so both can die', () => {
-    const e = encounter(0, { hand: ['lance'], hp: 3 }, { hand: ['lance'], hp: 3 });
+    const e = encounter(2, { hand: ['lance'], hp: 3 }, { hand: ['lance'], hp: 3 });
     exchange(e, { cards: [0] }, { cards: [0] });
     expect(e.result).toMatchObject({ how: 'hull', winner: null, destroyed: [true, true] });
   });
 
   it('a hull at 0 ends the encounter with the other ship as the winner', () => {
-    const e = encounter(0, { hand: ['lance'] }, { hp: 4 });
+    const e = encounter(2, { hand: ['lance'] }, { hp: 4 });
     exchange(e, { cards: [0] }, {});
     expect(e.result).toMatchObject({ how: 'hull', winner: 0, destroyed: [false, true] });
     expect(e.phase).toBe('over');
@@ -127,6 +126,197 @@ describe('resolution order: maneuvers, sensors, shields, weapons', () => {
     exchange(e, { cards: [0, 2] }, {});
     expect(e.ships[0].hand).toEqual(['railgun']);
     expect(e.ships[0].discard.sort()).toEqual(['laser', 'scan']);
+  });
+});
+
+describe('weapon timing', () => {
+  const W = TUNING.weapons;
+
+  it('each kind fires only at its own range', () => {
+    for (const r of [0, 1, 2] as RangeIndex[]) {
+      const e = encounter(r, { hand: ['torpedo', 'railgun', 'laser'] }, {});
+      exchange(e, { cards: [0, 1, 2] }, {});
+      const fired = e.events.filter((ev) => ev.type === 'launched').map((ev) => ev.type === 'launched' && ev.card);
+      expect(fired).toEqual([['torpedo'], ['railgun'], ['laser']][r]);
+      expect(W.missile.ranges).toEqual([0]);
+      expect(W.kinetic.ranges).toEqual([1]);
+      expect(W.energy.ranges).toEqual([2]);
+    }
+  });
+
+  it('a missile lands two turns after launch, wherever the ships are by then', () => {
+    const e = encounter(0, { hand: ['torpedo'] }, {});
+    exchange(e, { cards: [0] }, {});
+    expect(e.shots).toEqual([{ from: 0, card: 'torpedo', damage: 5, launched: 1, lands: 1 + W.missile.flight }]);
+    expect(e.ships[1].hp).toBe(18);
+    nextTurn(e);
+    exchange(e, { thrust: 1 }, { thrust: 1 }); // range Long → Close
+    expect(e.ships[1].hp).toBe(18);
+    nextTurn(e);
+    exchange(e, {}, {});
+    expect(e.ships[1].hp).toBe(13);
+    expect(e.shots).toEqual([]);
+  });
+
+  it('a kinetic shot lands the next turn; an energy shot lands at once', () => {
+    const e = encounter(1, { hand: ['railgun'] }, {});
+    exchange(e, { cards: [0] }, {});
+    expect(e.ships[1].hp).toBe(18);
+    nextTurn(e);
+    exchange(e, {}, {});
+    expect(e.ships[1].hp).toBe(15);
+    const f = encounter(2, { hand: ['laser'] }, {});
+    exchange(f, { cards: [0] }, {});
+    expect(f.ships[1].hp).toBe(16);
+    expect(f.shots).toEqual([]);
+  });
+
+  it('shots fired on the way in land together', () => {
+    // Maneuvers resolve before weapons, so each shot fires at the band the ships close to that turn.
+    const e = encounter(0, { hand: ['torpedo', 'railgun', 'laser'], energy: 9 }, {});
+    exchange(e, { cards: [0] }, {}); // torpedo at Long: lands turn 3
+    nextTurn(e);
+    exchange(e, { cards: [0] }, { thrust: 1 }); // to Medium, railgun: lands turn 3
+    nextTurn(e);
+    exchange(e, { cards: [0] }, { thrust: 1 }); // to Close, laser: lands at once
+    const hits = e.events.filter((ev) => ev.type === 'hit');
+    expect(hits.map((h) => [h.turn, h.type === 'hit' && h.card])).toEqual([
+      [3, 'torpedo'],
+      [3, 'railgun'],
+      [3, 'laser'],
+    ]);
+    expect(e.ships[1].hp).toBe(18 - 5 - 3 - 2);
+  });
+
+  it('Target Lock is counted at launch', () => {
+    const e = encounter(1, { hand: ['railgun', 'lock'] }, {});
+    exchange(e, { cards: [0, 1] }, {});
+    expect(e.shots[0].damage).toBe(4);
+  });
+
+  it('Point Defense destroys missiles landing that turn, and nothing else', () => {
+    const e = encounter(0, { hand: ['torpedo'] }, { hand: ['pointDefense', 'pointDefense'] });
+    exchange(e, { cards: [0] }, { cards: [0] }); // too early: the torpedo lands on turn 3
+    nextTurn(e);
+    exchange(e, {}, {});
+    nextTurn(e);
+    exchange(e, {}, { cards: [0] });
+    expect(e.ships[1].hp).toBe(18);
+    expect(e.events.filter((ev) => ev.type === 'shotDown')).toHaveLength(1);
+    const f = encounter(1, { hand: ['railgun'] }, { hand: ['pointDefense'] });
+    exchange(f, { cards: [0] }, {});
+    nextTurn(f);
+    exchange(f, {}, { cards: [0] });
+    expect(f.ships[1].hp).toBe(18 - (3 - 1)); // a kinetic shot gets through; Point Defense blocks 1
+  });
+
+  it('Evasive Roll dodges the hardest kinetic shot landing that turn, not energy', () => {
+    const e = encounter(1, { hand: ['railgun', 'autocannon'], energy: 9 }, { hand: ['evasive'] });
+    exchange(e, { cards: [0, 1] }, {});
+    nextTurn(e);
+    exchange(e, {}, { cards: [0] });
+    expect(e.ships[1].hp).toBe(15); // the Autocannon's 4 was dodged, the Railgun's 3 hit
+    const f = encounter(2, { hand: ['laser'] }, { hand: ['evasive'] });
+    exchange(f, { cards: [0] }, { cards: [0] });
+    expect(f.ships[1].hp).toBe(16);
+  });
+
+  it('shows the shots in flight to both ships: damage and turns to impact', () => {
+    const e = encounter(0, { hand: ['torpedo'] }, {});
+    exchange(e, { cards: [0] }, {});
+    expect(viewFor(e, 1).incoming).toEqual([{ card: 'torpedo', damage: 5, landsIn: 2 }]);
+    expect(viewFor(e, 0).outgoing).toEqual([{ card: 'torpedo', damage: 5, landsIn: 2 }]);
+    expect(viewFor(e, 0).incoming).toEqual([]);
+    nextTurn(e);
+    expect(viewFor(e, 1).incoming[0].landsIn).toBe(1);
+  });
+
+  it('disengaging leaves the shots in flight behind', () => {
+    const e = encounter(0, { hand: ['torpedo'] }, {});
+    exchange(e, { cards: [0] }, {});
+    nextTurn(e);
+    exchange(e, {}, { disengage: true });
+    expect(e.result).toMatchObject({ how: 'disengage', winner: 0 });
+    expect(e.shots).toEqual([]);
+    expect(e.events.find((ev) => ev.type === 'disengaged')).toMatchObject({ side: 1, escaped: 1 });
+  });
+});
+
+describe('tackle', () => {
+  it('fires only at TUNING.tackle.ranges, and its effect holds the next turn only', () => {
+    expect(TUNING.tackle.ranges).toEqual([1, 2]);
+    const e = encounter(0, { hand: ['web'] }, {});
+    exchange(e, { cards: [0] }, {});
+    expect(e.ships[1].tackle).toEqual(NO_TACKLE);
+    const f = encounter(1, { hand: ['web'] }, {});
+    exchange(f, { cards: [0] }, {});
+    expect(f.ships[1].tackle).toEqual({ ...NO_TACKLE, web: CARDS.web.web });
+    nextTurn(f);
+    exchange(f, {}, {});
+    expect(f.ships[1].tackle).toEqual(NO_TACKLE);
+  });
+
+  it('Web makes the enemy’s Thrust cost more', () => {
+    const e = encounter(1, { hand: ['web'] }, { energy: 1 });
+    exchange(e, { cards: [0] }, {});
+    nextTurn(e);
+    applyCommits(e, [commit(), commit({ thrust: -1 })]);
+    expect(e.events.at(-2)).toMatchObject({ type: 'commitRejected', side: 1, reason: 'not enough energy' });
+  });
+
+  it('Tractor pulls the enemy closer, unless Station Keep holds the range', () => {
+    const e = encounter(1, { hand: ['tractor'] }, {});
+    exchange(e, { cards: [0] }, {});
+    expect(e.range).toBe(1);
+    nextTurn(e);
+    exchange(e, {}, {});
+    expect(e.range).toBe(2);
+    const f = encounter(0, { hand: ['tractor'] }, { hand: ['stationKeep'] });
+    f.range = 1;
+    exchange(f, { cards: [0] }, {});
+    nextTurn(f);
+    exchange(f, {}, { cards: [0] });
+    expect(f.range).toBe(1);
+  });
+
+  it('Scrambler stops the enemy’s Thrust, maneuvers and disengage', () => {
+    const e = encounter(1, { hand: ['scrambler'] }, { hand: ['afterburner'] });
+    exchange(e, { cards: [0] }, {});
+    expect(viewFor(e, 1).disengage.blocked).toBe('scrambled');
+    for (const c of [{ thrust: 1 as const }, { cards: [0] }, { disengage: true }]) {
+      expect(validateCommit(e.ships[1], commit(c), disengageBlock(e, 1))).toMatch(/^scrambled/);
+    }
+  });
+
+  it('cannot stop a disengage the turn it lands', () => {
+    const e = encounter(1, { hand: ['scrambler'] }, {});
+    exchange(e, { cards: [0] }, { disengage: true });
+    expect(e.result).toMatchObject({ how: 'disengage', winner: 0 });
+  });
+
+  it('a Jammer breaks the Tackle on its own ship for that turn', () => {
+    const e = encounter(1, { hand: ['scrambler'] }, { hand: ['jammer'], energy: 2 });
+    exchange(e, { cards: [0] }, {});
+    nextTurn(e);
+    exchange(e, {}, { cards: [0], thrust: 1 });
+    expect(e.range).toBe(2);
+    expect(e.events.some((ev) => ev.type === 'tackleBroken' && ev.side === 1)).toBe(true);
+    const f = encounter(1, { hand: ['web'] }, { hand: ['jammer'], energy: 2 });
+    exchange(f, { cards: [0] }, {});
+    nextTurn(f);
+    applyCommits(f, [commit(), commit({ cards: [0], thrust: 1 })]); // Jammer 1 + Thrust 1: the Web is broken
+    expect(f.ships[1].energy).toBe(0);
+  });
+});
+
+describe('threat', () => {
+  it('needs the enemy hand, then shows the most it could launch at this range, capped by energy once seen', () => {
+    const them = { hand: ['laser', 'lance', 'lock', 'torpedo'] as CardId[], energy: 3 };
+    expect(viewFor(encounter(1, {}, them), 0).enemy.threat).toBeNull();
+    expect(viewFor(encounter(2, {}, them), 0).enemy.threat).toBe(2 + 5 + 2); // energy hidden: up to TUNING.energyMax
+    const scanned = encounter(2, { revealMod: 1 }, them);
+    expect(viewFor(scanned, 0).enemy.energy).toBe(3);
+    expect(viewFor(scanned, 0).enemy.threat).toBe(5); // 3 energy: the Lance alone
   });
 });
 
