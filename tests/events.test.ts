@@ -1,6 +1,6 @@
 /** Every gameplay moment is recorded as an event, and the log is written from them. */
 import { describe, expect, it } from 'vitest';
-import { CAPTAINS, TUNING } from '../src/data/tuning';
+import { CAPTAINS, CARDS, TUNING } from '../src/data/tuning';
 import { Captain } from '../src/ai/captain';
 import { logLines } from '../src/rules/describe';
 import { runEncounter } from '../src/rules/driver';
@@ -17,21 +17,23 @@ describe('events', () => {
   it('a hit records damage, what shields blocked, and who was hit', () => {
     const e = encounter(2, { hand: ['lance', 'laser'] }, { hand: ['deflector'] });
     exchange(e, { cards: [0, 1] }, { cards: [0] });
-    expect(ofType(e, 'shieldsUp')).toMatchObject([{ side: 1, shield: 3 }]);
+    const shield = CARDS.deflector.shield!;
+    expect(ofType(e, 'shieldsUp')).toMatchObject([{ side: 1, shield }]);
     expect(ofType(e, 'hit')).toMatchObject([
-      { side: 0, target: 1, card: 'lance', damage: 5, blocked: 3 },
-      { side: 0, target: 1, card: 'laser', damage: 2, blocked: 0 },
+      { side: 0, target: 1, card: 'lance', damage: CARDS.lance.damage, blocked: shield },
+      { side: 0, target: 1, card: 'laser', damage: CARDS.laser.damage, blocked: 0 },
     ]);
   });
 
   it('a slow shot is launched on one turn and lands on a later one', () => {
     const e = encounter(1, { hand: ['railgun'] }, {});
     exchange(e, { cards: [0] }, {});
-    expect(ofType(e, 'launched')).toEqual([{ type: 'launched', turn: 1, side: 0, target: 1, card: 'railgun', damage: 3, lands: 2 }]);
+    const damage = CARDS.railgun.damage;
+    expect(ofType(e, 'launched')).toEqual([{ type: 'launched', turn: 1, side: 0, target: 1, card: 'railgun', damage, lands: 2 }]);
     expect(ofType(e, 'hit')).toHaveLength(0);
     nextTurn(e);
     exchange(e, {}, {});
-    expect(ofType(e, 'hit')).toMatchObject([{ turn: 2, side: 0, target: 1, card: 'railgun', damage: 3 }]);
+    expect(ofType(e, 'hit')).toMatchObject([{ turn: 2, side: 0, target: 1, card: 'railgun', damage }]);
   });
 
   it('misses: out of range, shot down, dodged', () => {
@@ -88,7 +90,7 @@ describe('events', () => {
   });
 
   it('death by hull ends the encounter', () => {
-    const e = encounter(2, { hand: ['lance'] }, { hp: 4 });
+    const e = encounter(2, { hand: ['lance'] }, { hp: CARDS.lance.damage });
     exchange(e, { cards: [0] }, {});
     expect(ofType(e, 'destroyed')).toMatchObject([{ side: 1 }]);
     expect(e.events.at(-1)).toMatchObject({ type: 'encounterOver', result: { how: 'hull', winner: 0 } });
@@ -107,7 +109,7 @@ describe('events', () => {
   });
 
   it('a rejected commit and each lock-in are recorded, and the lock-in tells nothing', () => {
-    const e = encounter(0, { hand: ['lance'], energy: 2 }, { hand: ['laser'] });
+    const e = encounter(0, { hand: ['lance'], energy: CARDS.lance.cost - 1 }, { hand: ['laser'] });
     applyCommits(e, [commit({ cards: [0] }), commit({ cards: [0] })]);
     expect(ofType(e, 'commitRejected')).toMatchObject([{ side: 0, reason: 'not enough energy' }]);
     expect(ofType(e, 'committed')).toEqual([
@@ -117,22 +119,36 @@ describe('events', () => {
   });
 
   it('the log is written from the events', () => {
-    const e = encounter(2, { hand: ['lance', 'laser', 'web'], energy: 9 }, { hand: ['deflector'] });
-    exchange(e, { cards: [0, 1, 2] }, { cards: [0], brace: true });
-    nextTurn(e);
-    exchange(e, {}, { thrust: -1 });
-    expect(viewFor(e, 0).log).toEqual(logLines(e.events));
-    expect(viewFor(e, 0).log.map((l) => l.text)).toEqual([
-      'reveals Siege Lance, Pulse Laser, Web',
-      'reveals Deflector, Brace',
-      'shields up: 5',
-      'Web lands: Thrust costs +1 next turn',
-      'Siege Lance hits for 5 (5 blocked)',
-      'Pulse Laser hits for 2',
-      'reveals nothing',
-      'reveals Thrust out',
-      'range Close → Medium',
-    ]);
+    // The numbers are pinned here, so this checks the wording whatever tuning.ts says.
+    const pinned: [object, Record<string, number>][] = [
+      [CARDS.lance, { damage: 5 }],
+      [CARDS.laser, { damage: 2 }],
+      [CARDS.deflector, { shield: 3 }],
+      [CARDS.web, { web: 1 }],
+      [TUNING.brace, { shield: 2 }],
+    ];
+    const saved = pinned.map(([o, v]) => [o, Object.fromEntries(Object.keys(v).map((k) => [k, (o as Record<string, number>)[k]]))] as const);
+    for (const [o, v] of pinned) Object.assign(o, v);
+    try {
+      const e = encounter(2, { hand: ['lance', 'laser', 'web'], energy: 9 }, { hand: ['deflector'] });
+      exchange(e, { cards: [0, 1, 2] }, { cards: [0], brace: true });
+      nextTurn(e);
+      exchange(e, {}, { thrust: -1 });
+      expect(viewFor(e, 0).log).toEqual(logLines(e.events));
+      expect(viewFor(e, 0).log.map((l) => l.text)).toEqual([
+        'reveals Siege Lance, Pulse Laser, Web',
+        'reveals Deflector, Brace',
+        'shields up: 5',
+        'Web lands: Thrust costs +1 next turn',
+        'Siege Lance hits for 5 (5 blocked)',
+        'Pulse Laser hits for 2',
+        'reveals nothing',
+        'reveals Thrust out',
+        'range Close → Medium',
+      ]);
+    } finally {
+      for (const [o, v] of saved) Object.assign(o, v);
+    }
   });
 
   it('the driver hands every event to the screen exactly once, in order', async () => {

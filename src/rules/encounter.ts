@@ -2,7 +2,17 @@
  * The rules of one encounter: plain TypeScript, no Phaser (SPEC, architecture rule 1).
  * Each function moves the encounter one step. The driver calls them in order.
  */
-import { CARDS, CARD_ORDER, HULLS, TUNING, type CardDef, type CardId, type HullClassId, type RangeIndex } from '../data/tuning';
+import {
+  CARDS,
+  CARD_ORDER,
+  HULLS,
+  TUNING,
+  type CardDef,
+  type CardId,
+  type HullClassId,
+  type RangeIndex,
+  type WeaponKind,
+} from '../data/tuning';
 import { firesAt, flightOf } from './cards';
 import { pick, shuffle, type Rng, type SeededRng } from './rng';
 import {
@@ -214,8 +224,8 @@ interface Plays {
 /** What each ship's shields do to the shots landing on it this turn. */
 interface Guard {
   shield: number;
-  pointDefense: boolean;
-  dodge: number;
+  intercept: number; // missiles Point Defense destroys
+  dodge: number; // kinetic shots Evasive Roll dodges
 }
 
 /**
@@ -325,7 +335,7 @@ function shieldPhase(e: Encounter, p: Plays): Guard[] {
     const d = p.defs[s];
     const g: Guard = {
       shield: (p.played[s].brace ? TUNING.brace.shield : 0) + sum(d.map((c) => c.shield ?? 0)),
-      pointDefense: d.some((c) => c.pointDefense),
+      intercept: sum(d.map((c) => c.intercept ?? 0)),
       dodge: sum(d.map((c) => c.dodge ?? 0)),
     };
     if (g.shield > 0) emit(e, { type: 'shieldsUp', side: s, shield: g.shield });
@@ -363,21 +373,24 @@ function weaponPhase(e: Encounter, p: Plays, locks: number[], guards: Guard[]): 
 
   const landing = e.shots.filter((shot) => shot.lands <= e.turn);
   e.shots = e.shots.filter((shot) => shot.lands > e.turn);
-  // Evasive Roll dodges the hardest kinetic shots landing on its ship.
-  const dodged = new Set(
-    SIDES.flatMap((t) =>
-      landing
-        .filter((shot) => shot.from !== t && CARDS[shot.card].kind === 'kinetic')
-        .sort((a, b) => b.damage - a.damage)
-        .slice(0, guards[t].dodge),
-    ),
-  );
+  // Point Defense and Evasive Roll each take out the hardest shots of their kind landing on their ship.
+  const hardest = (kind: WeaponKind, count: (g: Guard) => number) =>
+    new Set(
+      SIDES.flatMap((t) =>
+        landing
+          .filter((shot) => shot.from !== t && CARDS[shot.card].kind === kind)
+          .sort((a, b) => b.damage - a.damage)
+          .slice(0, count(guards[t])),
+      ),
+    );
+  const shotDown = hardest('missile', (g) => g.intercept);
+  const dodged = hardest('kinetic', (g) => g.dodge);
   const hullDamage = [0, 0];
   for (const shot of landing) {
     const s = shot.from;
     const t = other(s);
     const g = guards[t];
-    if (CARDS[shot.card].kind === 'missile' && g.pointDefense) {
+    if (shotDown.has(shot)) {
       emit(e, { type: 'shotDown', side: s, target: t, card: shot.card });
     } else if (dodged.has(shot)) {
       emit(e, { type: 'dodged', side: s, target: t, card: shot.card });

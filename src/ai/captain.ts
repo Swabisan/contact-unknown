@@ -1,22 +1,29 @@
 /**
  * The AI controller. One AI with adjustable values; CAPTAINS in the data file sets every one of them.
- * It sees only its PlayerView, the same as a human would. Its habits (where it heads,
- * when it shields, when it runs) are the tells a player can learn.
+ * It sees only its PlayerView, the same as a human would.
+ *
+ * Each turn it first asks whether to run: it does when the enemy would destroy it faster than it
+ * destroys them, by more than its courage allows. Otherwise it scores every commit it can afford
+ * and plays the best. The captain's numbers are what it values, in points of damage dealt, so its
+ * habits (where it heads, when it shields, when it banks, when it runs) are tells a player can learn.
  */
-import { CARDS, HULLS, TUNING, type CaptainDef, type CardDef, type CardId, type RangeIndex } from '../data/tuning';
-import type { Controller } from '../rules/driver';
-import type { Rng } from '../rules/rng';
+import { CARDS, HULLS, TUNING, type CaptainDef, type CardId, type RangeIndex } from '../data/tuning';
 import { firesAt } from '../rules/cards';
+import type { Controller } from '../rules/driver';
+import { EMPTY_COMMIT, commitCost, validateCommit } from '../rules/encounter';
+import type { Rng } from '../rules/rng';
 import { maxVolley } from '../rules/threat';
-import type { Commit, Played, PlayerView } from '../rules/types';
-
-const clampRange = (r: number): RangeIndex => Math.max(0, Math.min(2, r)) as RangeIndex;
+import type { Commit, Played, PlayerView, ShotView } from '../rules/types';
 
 const RANGES: readonly RangeIndex[] = [0, 1, 2];
+const clampRange = (r: number): RangeIndex => Math.max(0, Math.min(2, r)) as RangeIndex;
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+/** What a ship whose energy it cannot see is likely to have: halfway between one turn's charge and the cap. */
+const TYPICAL_ENERGY = (TUNING.energyPerTurn + TUNING.energyMax) / 2;
 
 /** Total weapon damage these cards fire at range r. */
 function damageAt(cards: readonly CardId[], r: RangeIndex): number {
-  return cards.map((id) => CARDS[id]).filter((c) => c.type === 'weapon' && firesAt(c, r)).reduce((a, c) => a + c.damage!, 0);
+  return sum(cards.map((id) => CARDS[id]).filter((c) => c.type === 'weapon' && firesAt(c, r)).map((c) => c.damage!));
 }
 
 /** The range where this build's weapons hit hardest, counting closeBias damage per band closer. */
@@ -28,6 +35,36 @@ export function preferredRange(build: CardId[], closeBias: number): RangeIndex {
     if (score > bestScore) [best, bestScore] = [r, score];
   }
   return best;
+}
+
+/**
+ * A rough guess at what a deck fires in one turn when the hand is hidden: its best
+ * weapons at `range` for `energy`, scaled by the share of the deck a hand holds.
+ */
+function expectedVolley(deck: readonly CardId[], range: RangeIndex, energy: number, deckSize = deck.length): number {
+  const guns = deck
+    .map((id) => CARDS[id])
+    .filter((c) => c.type === 'weapon' && firesAt(c, range))
+    .sort((a, b) => b.damage! / Math.max(1, b.cost) - a.damage! / Math.max(1, a.cost));
+  let left = energy;
+  let damage = 0;
+  for (const g of guns) {
+    if (g.cost > left) continue;
+    left -= g.cost;
+    damage += g.damage!;
+  }
+  return damage * Math.min(1, TUNING.handSize / Math.max(1, deckSize));
+}
+
+/** The enemy's deck as far as its sensors show: the list, or else its hull class's core cards, standing for a full deck. */
+function enemyDeck(v: PlayerView): { cards: readonly CardId[]; size: number } {
+  if (v.enemy.deckList) return { cards: v.enemy.deckList, size: v.enemy.deckList.length };
+  return { cards: v.enemy.hullClass ? HULLS[v.enemy.hullClass].core : [], size: TUNING.deckSize };
+}
+
+/** What a deck deals in a typical turn, averaged over the ranges: ships contest the range, so neither gets its best for long. */
+function damagePerTurn(deck: readonly CardId[], size = deck.length): number {
+  return sum(RANGES.map((r) => expectedVolley(deck, r, TUNING.energyPerTurn, size))) / RANGES.length;
 }
 
 /**
@@ -46,9 +83,25 @@ function targetRange(v: PlayerView, d: CaptainDef): RangeIndex {
   return best;
 }
 
+/**
+ * Where it reads the enemy to be heading: where its hand can fire hardest once that shows,
+ * else where its deck list (or its hull class's core cards) fires hardest.
+ */
+function enemyTarget(v: PlayerView): RangeIndex {
+  const deck = enemyDeck(v);
+  let best = v.range;
+  let bestScore = -Infinity;
+  for (const r of RANGES) {
+    const hand = v.enemy.hand ? maxVolley(v.enemy.hand, r, v.enemy.energy ?? TUNING.energyMax) : 0;
+    const score = hand + damageAt(deck.cards, r) * (TUNING.handSize / deck.size);
+    if (score > bestScore) [best, bestScore] = [r, score];
+  }
+  return best;
+}
+
 /** Bands a commit moves the ships toward each other (+) or apart (−). */
 function moveOf(p: Played): number {
-  return p.thrust * TUNING.thrust.move + p.cards.reduce((a, id) => a + (CARDS[id].move ?? 0), 0);
+  return p.thrust * TUNING.thrust.move + sum(p.cards.map((id) => CARDS[id].move ?? 0));
 }
 
 /**
@@ -61,32 +114,17 @@ function bothMoved(v: PlayerView): boolean {
   return moveOf(last.mine) !== 0 && moveOf(last.theirs) !== 0;
 }
 
-/**
- * A rough guess at what a deck fires in one turn when the hand is hidden: its best
- * weapons at `range` for `energy`, scaled by the share of the deck a hand holds.
- */
-function expectedVolley(deck: readonly CardId[], range: RangeIndex, energy: number): number {
-  const guns = deck
-    .map((id) => CARDS[id])
-    .filter((c) => c.type === 'weapon' && firesAt(c, range))
-    .sort((a, b) => b.damage! / Math.max(1, b.cost) - a.damage! / Math.max(1, a.cost));
-  let left = energy;
-  let damage = 0;
-  for (const g of guns) {
-    if (g.cost > left) continue;
-    left -= g.cost;
-    damage += g.damage!;
-  }
-  return damage * Math.min(1, TUNING.handSize / Math.max(1, deck.length));
-}
+/** Damage of the `n` hardest shots in `shots`. */
+const hardest = (shots: ShotView[], n: number) => sum(shots.map((s) => s.damage).sort((a, b) => b - a).slice(0, n));
 
-/** The most damage it thinks the enemy can fire this turn, from what its sensors show. */
-function enemyThreat(v: PlayerView): number {
-  const e = v.enemy;
-  const energy = e.energy ?? TUNING.energyMax;
-  if (e.hand) return maxVolley(e.hand, v.range, energy);
-  const deck = e.deckList ?? (e.hullClass ? HULLS[e.hullClass].core : []);
-  return expectedVolley(deck, v.range, energy);
+/** Every commit of cards, Thrust and Brace: up to 2^5 card sets × 3 × 2. */
+function* allCommits(handSize: number): Generator<Commit> {
+  for (let mask = 0; mask < 1 << handSize; mask++) {
+    const cards = [...Array(handSize).keys()].filter((i) => mask & (1 << i));
+    for (const thrust of [0, 1, -1] as const) {
+      for (const brace of [false, true]) yield { cards, thrust, brace, disengage: false };
+    }
+  }
 }
 
 export class Captain implements Controller {
@@ -96,95 +134,125 @@ export class Captain implements Controller {
   ) {}
 
   async commit(v: PlayerView): Promise<Commit> {
+    if (this.shouldRun(v)) return { ...EMPTY_COMMIT, disengage: true };
+    const target = targetRange(v, this.def);
+    const theirTarget = v.enemy.tackle.scramble ? null : enemyTarget(v);
+    const stay = bothMoved(v) && this.rng() < this.def.yieldRate;
+    let best: Commit = { ...EMPTY_COMMIT };
+    let bestScore = -Infinity;
+    for (const c of allCommits(v.me.hand.length)) {
+      if (validateCommit(v.me, c, v.disengage.blocked)) continue;
+      if (stay && (c.thrust !== 0 || c.cards.some((i) => CARDS[v.me.hand[i]].move))) continue;
+      const score = this.score(v, c, target, theirTarget);
+      if (score > bestScore) [best, bestScore] = [c, score];
+    }
+    return best;
+  }
+
+  /**
+   * Run when the shots landing this turn would destroy it, past what its hand can stop, or
+   * when it has fewer than runHorizon turns of hull left and the enemy would destroy it
+   * `courage` times faster than it destroys them. Each side's damage per turn is what it has
+   * dealt so far this encounter, with priorTurns turns of its read of the deck.
+   */
+  private shouldRun(v: PlayerView): boolean {
+    if (v.disengage.blocked) return false;
     const d = this.def;
-    const hand = v.me.hand;
-    let energy = v.me.energy;
-    const chosen: number[] = [];
-    let thrust: -1 | 0 | 1 = 0;
-    let brace = false;
-    const card = (i: number) => CARDS[hand[i]];
-    const open = (pred: (c: CardDef) => boolean) =>
-      hand.map((_, i) => i).filter((i) => !chosen.includes(i) && pred(card(i)) && card(i).cost <= energy);
-    const take = (i: number) => {
-      chosen.push(i);
-      energy -= card(i).cost;
+    const noise = d.threatNoiseMin + d.threatNoiseSpread * this.rng();
+    // Only what lands this turn forces the choice now: it can still outrun later shots next turn.
+    const landing = sum(v.incoming.filter((s) => s.landsIn === 0).map((s) => s.damage));
+    const inFlight = Math.max(0, landing - this.stoppable(v)) * noise;
+    if (inFlight >= v.me.hp) return true;
+    const played = v.turn - 1;
+    const rate = (dealt: number, read: number) => Math.max(0.5, (dealt + d.priorTurns * read) / (played + d.priorTurns));
+    const deck = enemyDeck(v);
+    const theirs = rate(v.me.maxHp - v.me.hp, damagePerTurn(deck.cards, deck.size)) * noise;
+    const mine = rate(v.enemy.maxHp - v.enemy.hp, damagePerTurn(v.me.build));
+    const myLife = (v.me.hp - inFlight) / theirs;
+    const theirLife = Math.max(0, v.enemy.hp - sum(v.outgoing.map((s) => s.damage))) / mine;
+    return myLife < d.runHorizon && theirLife > d.courage * myLife;
+  }
+
+  /** The most its hand could stop of the shots landing this turn: Point Defense, dodges and shields, energy allowing. */
+  private stoppable(v: PlayerView): number {
+    const landing = v.incoming.filter((s) => s.landsIn === 0);
+    let best = 0;
+    for (const c of allCommits(v.me.hand.length)) {
+      if (c.thrust !== 0 || validateCommit(v.me, c, null)) continue;
+      const defs = c.cards.map((i) => CARDS[v.me.hand[i]]);
+      const missiles = landing.filter((s) => CARDS[s.card].kind === 'missile');
+      const kinetic = landing.filter((s) => CARDS[s.card].kind === 'kinetic');
+      const countered =
+        hardest(missiles, sum(defs.map((x) => x.intercept ?? 0))) + hardest(kinetic, sum(defs.map((x) => x.dodge ?? 0)));
+      const shield = (c.brace ? TUNING.brace.shield : 0) + sum(defs.map((x) => x.shield ?? 0));
+      best = Math.max(best, countered + Math.min(shield, sum(landing.map((s) => s.damage)) - countered));
+    }
+    return best;
+  }
+
+  /**
+   * What this commit is worth to the captain, in points of damage dealt. Where the turn
+   * ends depends on the enemy's move too, so the range-dependent part is weighed over two
+   * outcomes: the enemy holds still, or (as much as it trusts its read, readMoves) it
+   * thrusts toward the range its cards favor from where this commit would leave the range,
+   * countering a move that pushes it out of that range.
+   */
+  private score(v: PlayerView, c: Commit, target: RangeIndex, theirTarget: RangeIndex | null): number {
+    const d = this.def;
+    const defs = c.cards.map((i) => CARDS[v.me.hand[i]]);
+    const has = (f: (x: (typeof defs)[number]) => unknown) => defs.some(f);
+    const anchored = has((x) => x.anchor);
+    const breaks = has((x) => x.jam);
+    const pull = breaks ? 0 : v.me.tackle.tractor;
+    const move = c.thrust * TUNING.thrust.move + sum(defs.map((x) => x.move ?? 0));
+    const still = anchored ? v.range : clampRange(v.range + move + pull);
+    const repeat = anchored || theirTarget === null ? still : clampRange(still + Math.sign(theirTarget - still) * TUNING.thrust.move);
+
+    const lock = sum(defs.map((x) => x.lock ?? 0));
+    const landing = v.incoming.filter((s) => s.landsIn === 0);
+    const missiles = landing.filter((s) => CARDS[s.card].kind === 'missile');
+    const kinetic = landing.filter((s) => CARDS[s.card].kind === 'kinetic');
+    const countered =
+      hardest(missiles, sum(defs.map((x) => x.intercept ?? 0))) + hardest(kinetic, sum(defs.map((x) => x.dodge ?? 0)));
+    const shield = (c.brace ? TUNING.brace.shield : 0) + sum(defs.map((x) => x.shield ?? 0));
+    const hurt = v.me.hp < v.me.maxHp * d.hurtBelow;
+    const guardWorth = d.guardWorth + (hurt ? d.hurtGuardBonus : 0);
+    const outgoingNow = sum(v.outgoing.filter((s) => s.landsIn === 0).map((s) => s.damage));
+
+    /** The part of the score that depends on the range the turn ends at. */
+    const atRange = (r: RangeIndex) => {
+      // Attack: what it launches there, and whether what lands this turn finishes them.
+      const guns = defs.filter((x) => x.type === 'weapon' && firesAt(x, r));
+      const attack = sum(guns.map((g) => g.damage! + lock));
+      const landsNow = outgoingNow + sum(guns.filter((g) => TUNING.weapons[g.kind!].flight === 0).map((g) => g.damage! + lock));
+      const finish = landsNow >= v.enemy.hp ? d.finishWorth : 0;
+      // Guard: what counters and shields stop of the shots landing now, and of an energy volley it expects there.
+      const energyFear = !TUNING.weapons.energy.ranges.includes(r)
+        ? 0
+        : v.enemy.hand
+          ? maxVolley(v.enemy.hand, r, v.enemy.energy ?? TUNING.energyMax)
+          : d.closeFear * expectedVolley(enemyDeck(v).cards, r, v.enemy.energy ?? TYPICAL_ENERGY, enemyDeck(v).size);
+      const blocked = countered + Math.min(shield, sum(landing.map((s) => s.damage)) - countered + energyFear);
+      // Range: ending away from where it heads costs; Station Keep there also holds the enemy.
+      const range = -d.rangeWorth * Math.abs(r - target) + (anchored && r === target ? d.rangeWorth / 2 : 0);
+      // Tackle: a Scrambler, half for a Web, and half for a Tractor when it wants them closer.
+      const tackle = sum(
+        defs
+          .filter((x) => x.type === 'tackle' && firesAt(x, r))
+          .map((x) => (x.scramble ? d.tackleWorth : x.web ? d.tackleWorth / 2 : target > r ? d.tackleWorth / 2 : 0)),
+      );
+      return attack + finish + guardWorth * blocked + range + tackle;
     };
+    const p = repeat === still ? 0 : d.readMoves;
+    const ranged = (1 - p) * atRange(still) + p * atRange(repeat);
 
-    // 1. Move toward the range where this build hits hardest. A Scrambler stops it; a Web makes Thrust dearer.
-    const target = targetRange(v, d);
-    const thrustCost = TUNING.thrust.cost + v.me.tackle.web;
-    let range = clampRange(v.range + v.me.tackle.tractor);
-    const dir = Math.sign(target - range) as -1 | 0 | 1;
-    if (dir !== 0 && !v.me.tackle.scramble && !(bothMoved(v) && this.rng() < d.yieldRate)) {
-      const burn = open((c) => (c.move ?? 0) * dir > 0)[0];
-      if (burn !== undefined && this.rng() < d.burnRate) {
-        take(burn);
-        range = clampRange(range + card(burn).move!);
-      } else if (energy >= thrustCost) {
-        thrust = dir;
-        energy -= thrustCost;
-        range = clampRange(range + dir);
-      }
-    }
+    // Energy carried into next turn (what the cap would waste is worth nothing), sensors, and turning the hand over.
+    const left = v.me.energy - commitCost(v.me.hand, c, v.me.tackle);
+    const bank = d.bankWorth * Math.min(left, TUNING.energyMax - TUNING.energyPerTurn);
+    const scan = has((x) => x.scan) && v.revealLevel < TUNING.reveal.max ? d.scanWorth : 0;
+    const jam = breaks ? d.jamWorth : 0;
+    const cycle = d.cycleWorth * c.cards.length;
 
-    // 2. Every weapon that reaches the expected range, biggest first.
-    const weapons = open((c) => c.type === 'weapon' && firesAt(c, range)).sort(
-      (a, b) => card(b).damage! - card(a).damage!,
-    );
-    for (const i of weapons) if (card(i).cost <= energy) take(i);
-    const firepower = chosen.reduce((a, i) => a + (card(i).damage ?? 0), 0);
-
-    // 3. Lock on if there is something to fire.
-    const lock = open((c) => (c.lock ?? 0) > 0)[0];
-    if (firepower > 0 && lock !== undefined && this.rng() < d.lockRate) take(lock);
-
-    // 4. Defense. Counter what lands this turn: Point Defense for missiles, a dodge for kinetic shots
-    // (not while scrambled: Evasive Roll is a maneuver). Then a shield, more likely when hurt.
-    const landing = v.incoming.filter((s) => s.landsIn === 0).map((s) => CARDS[s.card].kind);
-    const canDodge = landing.includes('kinetic') && !v.me.tackle.scramble;
-    const counter = open((c) => (landing.includes('missile') && !!c.pointDefense) || (canDodge && (c.dodge ?? 0) > 0))[0];
-    if (counter !== undefined) take(counter);
-    const hurt = v.me.hp / v.me.maxHp < d.hurtBelow;
-    if (this.rng() < d.shieldBias + (hurt ? d.hurtShieldBonus : 0)) {
-      const guard = open((c) => c.type === 'shield' || (canDodge && (c.dodge ?? 0) > 0)).sort(
-        (a, b) => (card(b).shield ?? d.dodgeWorth) - (card(a).shield ?? d.dodgeWorth),
-      )[0];
-      if (guard !== undefined) take(guard);
-      else if (energy >= TUNING.brace.cost) {
-        brace = true;
-        energy -= TUNING.brace.cost;
-      }
-    }
-
-    // 5. Sensors, and anchoring once it is where it wants to be.
-    const sensor = open((c) => (c.scan ?? 0) > 0 || (c.jam ?? 0) > 0)[0];
-    if (sensor !== undefined && this.rng() < d.scanRate) take(sensor);
-    const anchor = open((c) => !!c.anchor)[0];
-    if (anchor !== undefined && v.range === target && this.rng() < d.anchorRate) take(anchor);
-
-    // 6. Energy past the cap next turn would be lost: spend it on cards that change nothing here
-    // (a weapon out of range, a maneuver that cannot move the ships further) or only help (a shield),
-    // so the hand turns over.
-    let overflow = energy + TUNING.energyPerTurn - TUNING.energyMax;
-    const idle = open((c) => {
-      if (c.type === 'maneuver') return !v.me.tackle.scramble && !c.anchor && clampRange(range + (c.move ?? 0)) === range;
-      if (c.type === 'weapon' || c.type === 'tackle') return !firesAt(c, range);
-      return c.type === 'shield' || (c.type === 'sensor' && !c.jam && !c.scan);
-    }).sort((a, b) => card(a).cost - card(b).cost);
-    for (const i of idle) {
-      if (card(i).cost > overflow || card(i).cost > energy) break;
-      overflow -= card(i).cost;
-      take(i);
-    }
-
-    // 7. Run if the damage it expects, shots in flight included, past its own shields, is too much for its hull.
-    const shield = (brace ? TUNING.brace.shield : 0) + chosen.reduce((a, i) => a + (card(i).shield ?? 0), 0);
-    const inFlight = v.incoming.reduce((a, s) => a + s.damage, 0);
-    const exposure = Math.max(0, inFlight + enemyThreat(v) - shield) * (d.threatNoiseMin + d.threatNoiseSpread * this.rng());
-    if (v.disengage.blocked === null && exposure >= v.me.hp * d.disengageAt) {
-      return { cards: [], thrust: 0, brace: false, disengage: true };
-    }
-
-    return { cards: chosen, thrust, brace, disengage: false };
+    return ranged + bank + scan + jam + cycle;
   }
 }

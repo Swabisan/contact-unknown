@@ -22,14 +22,14 @@ export interface CardDef {
   // maneuver
   move?: number; // bands toward the enemy (+) or away (−)
   anchor?: boolean; // nobody changes range this turn, Tractor included
-  dodge?: number; // kinetic shots landing on you this turn that miss
+  dodge?: number; // dodges this many kinetic shots landing on you this turn, the hardest first
   // sensor
   scan?: number; // your reveal level next turn
   lock?: number; // + damage on each of your weapons fired this turn
   jam?: number; // enemy sensors fail this turn, their reveal level next turn drops by this, and the Tackle on you breaks
   // shield
   shield?: number; // blocks this much damage landing on you this turn
-  pointDefense?: boolean; // destroys every missile landing on you this turn
+  intercept?: number; // destroys this many missiles landing on you this turn, the hardest first
   // weapon: fires at the ranges its kind allows; its shot lands after the kind's flight time
   kind?: WeaponKind;
   damage?: number;
@@ -43,28 +43,30 @@ const CARD_TABLE = {
   // Maneuvers resolve first, so they set the range the weapons fire at.
   afterburner: { name: 'Afterburner', type: 'maneuver', cost: 1, move: 2, text: 'Close {move} range band{s:move}.' },
   reverse: { name: 'Hard Reverse', type: 'maneuver', cost: 1, move: -2, text: 'Open {move} range band{s:move}.' },
-  evasive: { name: 'Evasive Roll', type: 'maneuver', cost: 2, dodge: 1, text: 'Dodge {dodge} kinetic shot{s:dodge} landing on you this turn.' },
+  evasive: { name: 'Evasive Roll', type: 'maneuver', cost: 1, dodge: 1, text: 'Dodge the {dodge} hardest kinetic shot{s:dodge} landing on you this turn.' },
   stationKeep: { name: 'Station Keep', type: 'maneuver', cost: 1, anchor: true, text: 'Nobody changes range this turn, even by Tractor.' },
 
   // Sensors resolve second.
   scan: { name: 'Active Scan', type: 'sensor', cost: 1, scan: 1, text: 'Next turn, see {scan} reveal level{s:scan} deeper.' },
-  lock: { name: 'Target Lock', type: 'sensor', cost: 1, lock: 1, text: 'Your weapons deal +{lock} damage this turn.' },
+  lock: { name: 'Target Lock', type: 'sensor', cost: 1, lock: 1, text: 'Each weapon you fire this turn deals +{lock} damage.' },
   jammer: { name: 'Jammer', type: 'sensor', cost: 1, jam: 1, text: 'Breaks the Tackle on you. Enemy sensors fail this turn, and next turn see {jam} level{s:jam} less.' },
 
-  // Shields resolve third and last for this turn only.
+  // Shields resolve third, against the shots that land this turn.
   deflector: { name: 'Deflector', type: 'shield', cost: 1, shield: 3, text: 'Block {shield} damage this turn.' },
   aegis: { name: 'Aegis Screen', type: 'shield', cost: 2, shield: 6, text: 'Block {shield} damage this turn.' },
-  pointDefense: { name: 'Point Defense', type: 'shield', cost: 1, shield: 1, pointDefense: true, text: 'Destroy every missile landing on you this turn. Block {shield} damage.' },
+  pointDefense: { name: 'Point Defense', type: 'shield', cost: 1, intercept: 1, text: 'Destroy the {intercept} hardest missile{s:intercept} landing on you this turn.' },
 
   // Weapons fire last, at the range left after maneuvers, and land when their kind's flight time is up.
-  laser: { name: 'Pulse Laser', type: 'weapon', kind: 'energy', cost: 1, damage: 2, text: '{damage} damage.' },
-  railgun: { name: 'Railgun', type: 'weapon', kind: 'kinetic', cost: 2, damage: 3, text: '{damage} damage.' },
-  lance: { name: 'Siege Lance', type: 'weapon', kind: 'energy', cost: 3, damage: 5, text: '{damage} damage.' },
-  torpedo: { name: 'Torpedo', type: 'weapon', kind: 'missile', cost: 3, damage: 5, text: '{damage} damage.' },
-  autocannon: { name: 'Autocannon', type: 'weapon', kind: 'kinetic', cost: 2, damage: 4, text: '{damage} damage.' },
+  // The slower the kind, the more damage per energy: the target sees it coming.
+  swarm: { name: 'Swarm Missile', type: 'weapon', kind: 'missile', cost: 1, damage: 4, text: '{damage} damage.' },
+  torpedo: { name: 'Torpedo', type: 'weapon', kind: 'missile', cost: 2, damage: 9, text: '{damage} damage.' },
+  autocannon: { name: 'Autocannon', type: 'weapon', kind: 'kinetic', cost: 1, damage: 4, text: '{damage} damage.' },
+  railgun: { name: 'Railgun', type: 'weapon', kind: 'kinetic', cost: 2, damage: 7, text: '{damage} damage.' },
+  laser: { name: 'Pulse Laser', type: 'weapon', kind: 'energy', cost: 1, damage: 3, text: '{damage} damage.' },
+  lance: { name: 'Siege Lance', type: 'weapon', kind: 'energy', cost: 2, damage: 6, text: '{damage} damage.' },
 
   // Tackle fires with the weapons and lands at once; its effect holds the enemy next turn.
-  web: { name: 'Web', type: 'tackle', cost: 1, web: 1, text: 'Next turn the enemy’s Thrust costs {web} more energy.' },
+  web: { name: 'Web', type: 'tackle', cost: 1, web: 2, text: 'Next turn the enemy’s Thrust costs {web} more energy.' },
   tractor: { name: 'Tractor', type: 'tackle', cost: 1, tractor: 1, text: 'Next turn the enemy is pulled {tractor} range band{s:tractor} closer.' },
   scrambler: { name: 'Scrambler', type: 'tackle', cost: 2, scramble: true, text: 'Next turn the enemy cannot Thrust, play maneuvers or disengage.' },
 } satisfies Record<string, CardDef>;
@@ -85,23 +87,27 @@ export interface HullDef {
 }
 
 export const HULLS: Record<HullClassId, HullDef> = {
+  // A brawler: rushes to Close, pins the enemy there, and burns it.
   corvette: {
     name: 'Corvette',
-    hull: 14,
-    core: ['laser', 'laser', 'autocannon', 'afterburner', 'evasive', 'lock'],
-    pool: { autocannon: 2, laser: 1, torpedo: 1, afterburner: 1, evasive: 1, deflector: 2, scan: 1, lock: 2, jammer: 1 },
+    hull: 12,
+    core: ['laser', 'laser', 'lance', 'afterburner', 'tractor', 'deflector'],
+    pool: { laser: 2, lance: 2, scrambler: 1, web: 1, evasive: 1, afterburner: 1, lock: 2, deflector: 1, autocannon: 1, jammer: 1, pointDefense: 1 },
   },
+  // Mixed: kinetic at Medium, with Tackle, a missile, and lasers for a brawler that gets past.
   frigate: {
     name: 'Frigate',
-    hull: 18,
-    core: ['laser', 'railgun', 'torpedo', 'deflector', 'scan', 'jammer'],
-    pool: { laser: 2, railgun: 2, torpedo: 1, deflector: 2, pointDefense: 1, aegis: 1, afterburner: 1, reverse: 1, scan: 1, lock: 1, jammer: 1 },
+    hull: 16,
+    core: ['railgun', 'railgun', 'autocannon', 'swarm', 'web', 'laser'],
+    pool: { railgun: 1, autocannon: 2, swarm: 1, torpedo: 1, laser: 2, scrambler: 1, evasive: 1, deflector: 2, pointDefense: 1, jammer: 1, lock: 1, scan: 1 },
   },
+  // A missile boat: stays at Long and lands its volleys two turns out. It holds Long with Thrust,
+  // so a brawler with an Afterburner can still reach it.
   monitor: {
     name: 'Monitor',
-    hull: 22,
-    core: ['railgun', 'railgun', 'lance', 'aegis', 'deflector', 'pointDefense'],
-    pool: { lance: 1, railgun: 1, laser: 1, aegis: 1, deflector: 2, pointDefense: 2, reverse: 2, stationKeep: 2, lock: 1, jammer: 1 },
+    hull: 12,
+    core: ['torpedo', 'torpedo', 'swarm', 'swarm', 'pointDefense', 'deflector'],
+    pool: { torpedo: 1, swarm: 1, aegis: 2, deflector: 1, pointDefense: 1, reverse: 1, stationKeep: 1, scan: 1, jammer: 1, railgun: 1 },
   },
 };
 
@@ -138,57 +144,79 @@ export const TUNING = {
   },
 };
 
-/** Every number the AI decides by (src/ai/captain.ts). The dev panel shows them side by side. */
+/**
+ * Every number the AI decides by (src/ai/captain.ts). The dev panel shows them side by side.
+ * It scores every commit it can afford; the ...Worth numbers are what each thing is worth to it,
+ * in points of damage dealt.
+ */
 export interface CaptainDef {
   name: string;
   closeBias: number; // damage it would give up to fight one range band closer; picks the range it heads for
   planAhead: number; // weight on what its whole deck fires at a range, against what its hand can fire there now
-  burnRate: number; // chance to use a maneuver card, not Thrust, to head there
+  rangeWorth: number; // per band it ends the turn away from the range it heads for
+  readMoves: number; // how sure it is the enemy will thrust toward the range its cards favor, when it plans where the turn ends
   yieldRate: number; // chance to hold still and fight where it is, after a turn when both ships moved (pulling apart or overshooting together)
-  shieldBias: number; // chance to spend on defense
+  guardWorth: number; // per point of damage its shields, Point Defense and dodges stop
   hurtBelow: number; // counts as hurt below this share of max HP
-  hurtShieldBonus: number; // added to shieldBias while hurt
-  dodgeWorth: number; // shield points a dodge card counts as, when it picks its defense card
-  scanRate: number; // chance to play sensors
-  lockRate: number; // chance to add Target Lock when it has weapons to fire
-  anchorRate: number; // chance to play Station Keep once it is at the range it wants
-  disengageAt: number; // disengages when expected damage ≥ this × current hull
-  threatNoiseMin: number; // it misjudges incoming damage by a factor from threatNoiseMin
+  hurtGuardBonus: number; // added to guardWorth while hurt
+  closeFear: number; // share of the enemy's Close-range volley it expects this turn, when it ends at Close and cannot see their hand
+  bankWorth: number; // per point of energy it carries into next turn (energy the cap would waste is worth nothing)
+  finishWorth: number; // for a commit whose shots landing this turn would destroy the enemy
+  tackleWorth: number; // for landing a Scrambler; a Web counts half, a Tractor counts it when it wants them closer
+  scanWorth: number; // for seeing one reveal level deeper next turn
+  jamWorth: number; // for jamming the enemy's sensors
+  cycleWorth: number; // per card played, so a hand it cannot use turns over
+  runHorizon: number; // thinks of running only with fewer turns than this of hull left, at the damage it is taking
+  courage: number; // runs when the enemy would destroy it this many times faster than it destroys them
+  priorTurns: number; // turns' worth of weight its read of a deck gets, against the damage it has seen dealt
+  threatNoiseMin: number; // it misjudges the enemy's damage by a factor from threatNoiseMin
   threatNoiseSpread: number; // up to threatNoiseMin + threatNoiseSpread
 }
 
 export const CAPTAINS: Record<'reckless' | 'cagey', CaptainDef> = {
   reckless: {
     name: 'Reckless',
-    closeBias: 0.4,
+    closeBias: 0.6,
     planAhead: 0.3,
-    burnRate: 0.7,
+    rangeWorth: 1,
+    readMoves: 0.4,
     yieldRate: 0.4,
-    shieldBias: 0.2,
-    hurtBelow: 0.5,
-    hurtShieldBonus: 0.3,
-    dodgeWorth: 4,
-    scanRate: 0.2,
-    lockRate: 0.6,
-    anchorRate: 0.4,
-    disengageAt: 1.2,
+    guardWorth: 0.6,
+    hurtBelow: 0.4,
+    hurtGuardBonus: 0.3,
+    closeFear: 0.5,
+    bankWorth: 0.3,
+    finishWorth: 20,
+    tackleWorth: 3,
+    scanWorth: 0.5,
+    jamWorth: 0.3,
+    cycleWorth: 0.1,
+    runHorizon: 1,
+    courage: 3,
+    priorTurns: 1,
     threatNoiseMin: 0.75,
     threatNoiseSpread: 0.5,
   },
   cagey: {
     name: 'Cagey',
-    closeBias: 0.15,
+    closeBias: 0.1,
     planAhead: 0.6,
-    burnRate: 0.7,
+    rangeWorth: 0.8,
+    readMoves: 0.7,
     yieldRate: 0.7,
-    shieldBias: 0.6,
-    hurtBelow: 0.5,
-    hurtShieldBonus: 0.3,
-    dodgeWorth: 4,
-    scanRate: 0.5,
-    lockRate: 0.6,
-    anchorRate: 0.4,
-    disengageAt: 0.7,
+    guardWorth: 0.9,
+    hurtBelow: 0.6,
+    hurtGuardBonus: 0.4,
+    closeFear: 0.8,
+    bankWorth: 0.6,
+    finishWorth: 20,
+    tackleWorth: 2,
+    scanWorth: 1,
+    jamWorth: 0.6,
+    cycleWorth: 0.1,
+    runHorizon: 1.5,
+    courage: 2,
+    priorTurns: 1,
     threatNoiseMin: 0.75,
     threatNoiseSpread: 0.5,
   },
