@@ -1,5 +1,9 @@
 ---
-status: draft
+status: building
+branch: slice/02-art-motion
+worktree: .worktrees/02-art-motion
+port: 5175
+started: 2026-12-16
 ---
 # The encounter screen comes alive: a hostile enemy color, motion, effects, icons and shaded ships
 
