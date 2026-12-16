@@ -21,6 +21,8 @@ export interface Palette {
   edge: string;
   grid: string;
   rail: string;
+  /** The range bands' grid lines: one color for all three, the band you're in drawn bright. */
+  range: string;
   card: string;
   cardEdge: string;
   /** Hidden information: sensor static. */
@@ -42,7 +44,7 @@ export interface Palette {
   enemy: string;
   /** Sensors and intel: the reveal level, the pilot identified, and their deck list and hand once revealed. */
   intel: string;
-  /** Each weapon kind: the grid line of the band it fires at, its cards and its shots in flight. */
+  /** Each weapon kind: its icon, its cards and its shots in flight. */
   kind: Record<WeaponKind, string>;
   /** The starfield out of the cockpit: each star takes one of these. None: no stars. */
   stars: string[];
@@ -62,6 +64,7 @@ const DUSK: Palette = {
   edge: '#2e2a3a',
   grid: '#1c1a27',
   rail: '#363044',
+  range: '#cfc4ad',
   card: '#1d1a27',
   cardEdge: '#423b52',
   static: '#16141f',
@@ -95,6 +98,7 @@ export const PALETTES = {
     edge: '#464646',
     grid: '#2c2c2c',
     rail: '#3a3a3a',
+    range: '#bdbdbd',
     card: '#383838',
     cardEdge: '#6a6a6a',
     static: '#2a2a2a',

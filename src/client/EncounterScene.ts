@@ -590,18 +590,18 @@ export class EncounterScene extends Phaser.Scene {
       g.lineStyle(1, hex(P.grid));
       g.lineBetween(CX - halfWidth(y), y, CX + halfWidth(y), y);
     }
-    // Each band's line in the color of the weapon kind that fires there: bright where the ships are.
+    // Each band's line in the one range color, bright and pulsing where the ships are. The icon by
+    // its name is the weapon kind that hits hardest there.
     BAND_Y.forEach((y, r) => {
       const on = r === v.range;
       const kind = bandKind(r as RangeIndex);
-      const color = kind ? P.kind[kind] : P.bright;
-      g.lineStyle(on ? 2 : 1, on ? hex(color) : mix(P.space, color, 0.35));
+      g.lineStyle(on ? 2 : 1, on ? hex(P.range) : mix(P.space, P.range, 0.35));
       g.lineBetween(CX - halfWidth(y), y, CX + halfWidth(y), y);
-      if (on) this.activeBand = { y, color };
+      if (on) this.activeBand = { y, color: P.range };
       const [name, detail] = bandLabel(r as RangeIndex);
-      const t = this.label(0, y - 30, name, 13, on ? color : P.dim);
+      const t = this.label(0, y - 30, name, 13, on ? P.bright : P.dim);
       t.setX(VIEW.x + VIEW.w - 10 - t.width);
-      if (kind) this.icon(kind, t.x - 9, y - 22, 11, on ? color : P.dim);
+      if (kind) this.icon(kind, t.x - 9, y - 22, 11, on ? P.kind[kind] : P.dim);
       const d = this.label(0, y - 15, detail, 11, on ? P.text : P.dim);
       d.setX(VIEW.x + VIEW.w - 10 - d.width);
     });
@@ -1572,7 +1572,7 @@ function kindColor(id: CardId): string | null {
   return kind ? P.kind[kind] : null;
 }
 
-/** The weapon kind that hits hardest at a band, whose color its grid line takes; null if none fires there. */
+/** The weapon kind that hits hardest at a band, whose icon its label wears; null if none fires there. */
 function bandKind(r: RangeIndex): WeaponKind | null {
   let best: WeaponKind | null = null;
   for (const k of WEAPON_KINDS) if (TUNING.weapons[k].bands[r] > (best ? TUNING.weapons[best].bands[r] : 0)) best = k;
