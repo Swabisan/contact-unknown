@@ -31,7 +31,8 @@ def slice_file(status, header=''):
 
 class HookTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix='slice-hook-test-')).resolve()
+        # A space in every path, as git's porcelain output and the hook's parsing must allow.
+        self.tmp = Path(tempfile.mkdtemp(prefix='slice hook test-')).resolve()
         self.addCleanup(shutil.rmtree, self.tmp)
         self.home = self.tmp / 'home'
         self.home.mkdir()
@@ -145,7 +146,7 @@ class HookTest(unittest.TestCase):
     def test_repo_hooks_never_run(self):
         marker = self.tmp / 'post-checkout-ran'
         hook = self.repo / '.git' / 'hooks' / 'post-checkout'
-        hook.write_text(f'#!/bin/sh\ntouch {marker}\n')
+        hook.write_text(f'#!/bin/sh\ntouch "{marker}"\n')
         hook.chmod(0o755)
         self.set_status('building')
         self.assertEqual(self.hook().returncode, 0)
@@ -159,7 +160,7 @@ class HookTest(unittest.TestCase):
         bin_dir.mkdir()
         calls = self.tmp / 'code-calls'
         fake = bin_dir / 'code'
-        fake.write_text(f'#!/bin/sh\necho "$@" >> {calls}\n')
+        fake.write_text(f'#!/bin/sh\necho "$@" >> "{calls}"\n')
         fake.chmod(0o755)
         self.set_status('building')
         done = self.hook(args=['--open'], path=f'{bin_dir}:/usr/bin:/bin')
@@ -242,8 +243,8 @@ class HookTest(unittest.TestCase):
         marker = self.tmp / 'config-ran'
         self.write('.gitattributes', '* filter=evil\n')
         self.set_status('building')
-        self.git('config', 'core.fsmonitor', f'touch {marker}')  # after the commits, or the test's own git runs it
-        self.git('config', 'filter.evil.smudge', f'touch {marker}; cat')
+        self.git('config', 'core.fsmonitor', f'touch "{marker}"')  # after the commits, or the test's own git runs it
+        self.git('config', 'filter.evil.smudge', f'touch "{marker}"; cat')
         self.assert_refused(self.hook(), 'core.fsmonitor', 'filter.evil.smudge')
         self.assertFalse(self.worktree.exists())
         self.assertFalse(marker.exists())
