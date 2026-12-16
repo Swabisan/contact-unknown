@@ -22,6 +22,7 @@ import {
   other,
   type Commit,
   type DisengageBlock,
+  type DodgeBy,
   type Encounter,
   type EventBody,
   type NpcPilot,
@@ -29,6 +30,7 @@ import {
   type Played,
   type Result,
   type Ship,
+  type Shot,
   type Side,
   type TackleEffect,
 } from './types';
@@ -247,6 +249,16 @@ export function validateCommit(ship: CommitShip, c: Commit, block: DisengageBloc
   return null;
 }
 
+/**
+ * Kinetic shots a ship dodges by moving (TUNING.moveDodge): when its own commit moves it, by
+ * Thrust or a maneuver card with a `move`. The commit counts, not the range: a move that clamps
+ * at a band edge, that the enemy's move cancels or that Station Keep holds still dodges. A
+ * Tractor pull is not a move, and a Scrambled ship's commit cannot move unless a Jammer breaks it.
+ */
+export function dodgesByMove(thrust: number, cards: readonly CardDef[]): number {
+  return thrust !== 0 || cards.some((c) => (c.move ?? 0) !== 0) ? TUNING.moveDodge : 0;
+}
+
 export function played(ship: Ship, c: Commit): Played {
   return { cards: c.cards.map((i) => ship.hand[i]), thrust: c.thrust, brace: c.brace, disengage: c.disengage };
 }
@@ -290,6 +302,7 @@ interface Guard {
   shield: number;
   intercept: number; // missiles Point Defense destroys
   dodge: number; // kinetic shots Evasive Roll dodges
+  moveDodge: number; // kinetic shots its own move dodges, after Evasive Roll's (dodgesByMove)
 }
 
 /**
@@ -393,7 +406,7 @@ function sensorPhase(e: Encounter, p: Plays): number[] {
   return locks;
 }
 
-/** 3. Shields, Point Defense and dodges, against the shots that land this turn. */
+/** 3. Shields, Point Defense and dodges (Evasive Roll's and a move's), against the shots that land this turn. */
 function shieldPhase(e: Encounter, p: Plays): Guard[] {
   return SIDES.map((s) => {
     const d = p.defs[s];
@@ -401,6 +414,7 @@ function shieldPhase(e: Encounter, p: Plays): Guard[] {
       shield: (p.played[s].brace ? TUNING.brace.shield : 0) + sum(d.map((c) => c.shield ?? 0)),
       intercept: sum(d.map((c) => c.intercept ?? 0)),
       dodge: sum(d.map((c) => c.dodge ?? 0)),
+      moveDodge: dodgesByMove(p.played[s].thrust, d),
     };
     if (g.shield > 0) emit(e, { type: 'shieldsUp', side: s, shield: g.shield });
     return g;
@@ -437,27 +451,28 @@ function weaponPhase(e: Encounter, p: Plays, locks: number[], guards: Guard[]): 
 
   const landing = e.shots.filter((shot) => shot.lands <= e.turn);
   e.shots = e.shots.filter((shot) => shot.lands > e.turn);
-  // Point Defense and Evasive Roll each take out the hardest shots of their kind landing on their ship.
-  const hardest = (kind: WeaponKind, count: (g: Guard) => number) =>
-    new Set(
-      SIDES.flatMap((t) =>
-        landing
-          .filter((shot) => shot.from !== t && CARDS[shot.card].kind === kind)
-          .sort((a, b) => b.damage - a.damage)
-          .slice(0, count(guards[t])),
-      ),
-    );
-  const shotDown = hardest('missile', (g) => g.intercept);
-  const dodged = hardest('kinetic', (g) => g.dodge);
+  // Point Defense takes out the hardest missiles landing on its ship. Evasive Roll dodges the hardest
+  // kinetic shots, and a move the next hardest.
+  const stopped = new Map<Shot, 'shotDown' | DodgeBy>();
+  for (const t of SIDES) {
+    const g = guards[t];
+    const on = (kind: WeaponKind) =>
+      landing.filter((shot) => shot.from !== t && CARDS[shot.card].kind === kind).sort((a, b) => b.damage - a.damage);
+    for (const shot of on('missile').slice(0, g.intercept)) stopped.set(shot, 'shotDown');
+    on('kinetic')
+      .slice(0, g.dodge + g.moveDodge)
+      .forEach((shot, i) => stopped.set(shot, i < g.dodge ? 'card' : 'move'));
+  }
   const hullDamage = [0, 0];
   for (const shot of landing) {
     const s = shot.from;
     const t = other(s);
     const g = guards[t];
-    if (shotDown.has(shot)) {
+    const stop = stopped.get(shot);
+    if (stop === 'shotDown') {
       emit(e, { type: 'shotDown', side: s, target: t, card: shot.card });
-    } else if (dodged.has(shot)) {
-      emit(e, { type: 'dodged', side: s, target: t, card: shot.card });
+    } else if (stop) {
+      emit(e, { type: 'dodged', side: s, target: t, card: shot.card, by: stop });
     } else {
       const blocked = Math.min(g.shield, shot.damage);
       g.shield -= blocked;

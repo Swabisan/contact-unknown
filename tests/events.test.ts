@@ -8,9 +8,10 @@ import { applyCommits, newEncounter, rollNpc } from '../src/rules/encounter';
 import { mulberry32 } from '../src/rules/rng';
 import type { Encounter, EventType, GameEvent } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
-import { NPC, commit, encounter, exchange, nextTurn, pinBands } from './fixtures';
+import { NPC, commit, encounter, exchange, nextTurn, pinBands, pinMoveDodge } from './fixtures';
 
 pinBands();
+pinMoveDodge();
 
 const ofType = <T extends EventType>(e: Encounter, type: T) =>
   e.events.filter((ev): ev is Extract<GameEvent, { type: T }> => ev.type === type);
@@ -53,7 +54,22 @@ describe('events', () => {
     exchange(g, { cards: [0] }, {});
     nextTurn(g);
     exchange(g, {}, { cards: [0] });
-    expect(ofType(g, 'dodged')).toMatchObject([{ turn: 2, side: 0, target: 1, card: 'railgun' }]);
+    expect(ofType(g, 'dodged')).toMatchObject([{ turn: 2, side: 0, target: 1, card: 'railgun', by: 'card' }]);
+  });
+
+  it('a move’s dodge is a dodged event by the move, and its log line reads differently from Evasive Roll’s', () => {
+    const e = encounter(1, { hand: ['railgun', 'autocannon'], energy: 9 }, { hand: ['evasive'] });
+    exchange(e, { cards: [0, 1] }, {});
+    nextTurn(e);
+    exchange(e, {}, { cards: [0], thrust: -1 });
+    expect(ofType(e, 'dodged')).toEqual([
+      { type: 'dodged', turn: 2, side: 0, target: 1, card: 'railgun', by: 'card' },
+      { type: 'dodged', turn: 2, side: 0, target: 1, card: 'autocannon', by: 'move' },
+    ]);
+    expect(logLines(ofType(e, 'dodged'))).toEqual([
+      { turn: 2, actor: 0, text: `${CARDS.railgun.name}: dodged`, cards: [{ card: 'railgun', side: 0 }] },
+      { turn: 2, actor: 0, text: `${CARDS.autocannon.name}: dodged by moving`, cards: [{ card: 'autocannon', side: 0 }] },
+    ]);
   });
 
   it('tackle: it lands, it pulls, and a Jammer breaks it', () => {

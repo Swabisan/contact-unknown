@@ -17,11 +17,12 @@ import { damageAt } from '../src/rules/cards';
 import { cardText } from '../src/rules/describe';
 import { mulberry32 } from '../src/rules/rng';
 import { maxVolley } from '../src/rules/threat';
-import type { Encounter, PlayerView } from '../src/rules/types';
+import type { Commit, Encounter, PlayerView } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
-import { NPC, commit, encounter, exchange, human, nextTurn, npc, pinBands } from './fixtures';
+import { NPC, commit, encounter, exchange, human, nextTurn, npc, pinBands, pinMoveDodge } from './fixtures';
 
 pinBands();
+pinMoveDodge();
 
 /** A card's damage, so the tests follow tuning.ts. */
 const dmg = (id: CardId) => CARDS[id].damage!;
@@ -272,13 +273,14 @@ describe('weapon timing', () => {
   });
 
   it('shots fired on the way in land together', () => {
-    // Maneuvers resolve before weapons, so each shot fires at the band the ships close to that turn.
+    // Maneuvers resolve before weapons, so each shot fires at the band the shooter closes to that turn.
+    // The target holds still: a move of its own would dodge the railgun.
     const e = encounter(0, { hand: ['torpedo', 'railgun', 'laser'], energy: 9 }, { hp: 30, maxHp: 30 });
     exchange(e, { cards: [0] }, {}); // torpedo at Long: lands turn 3
     nextTurn(e);
-    exchange(e, { cards: [0] }, { thrust: 1 }); // to Medium, railgun: lands turn 3
+    exchange(e, { cards: [0], thrust: 1 }, {}); // to Medium, railgun: lands turn 3
     nextTurn(e);
-    exchange(e, { cards: [0] }, { thrust: 1 }); // to Close, laser: lands at once
+    exchange(e, { cards: [0], thrust: 1 }, {}); // to Close, laser: lands at once
     const hits = e.events.filter((ev) => ev.type === 'hit');
     expect(hits.map((h) => [h.turn, h.type === 'hit' && h.card])).toEqual([
       [3, 'torpedo'],
@@ -341,6 +343,122 @@ describe('weapon timing', () => {
     expect(e.result).toMatchObject({ how: 'disengage', winner: 0 });
     expect(e.shots).toEqual([]);
     expect(e.events.find((ev) => ev.type === 'disengaged')).toMatchObject({ side: 1, escaped: 1 });
+  });
+});
+
+describe('moving dodges kinetic shots (TUNING.moveDodge)', () => {
+  /** Shots from ship 0 that land on ship 1 when this turn resolves, at their cards' full damage, in this order. */
+  const landing = (e: Encounter, ...cards: CardId[]) => {
+    for (const card of cards) e.shots.push({ from: 0, card, damage: dmg(card), launched: 0, lands: e.turn });
+    return e;
+  };
+  const dodges = (e: Encounter) => e.events.flatMap((ev) => (ev.type === 'dodged' ? [[ev.card, ev.by]] : []));
+  const hp = (e: Encounter) => e.ships[1].hp;
+
+  it('a ship whose own commit moves it dodges the hardest kinetic shot landing that turn', () => {
+    expect(dmg('railgun')).toBeGreaterThan(dmg('autocannon'));
+    const moves: [CardId[], Partial<Commit>][] = [
+      [[], { thrust: 1 }],
+      [[], { thrust: -1 }],
+      [['afterburner'], { cards: [0] }],
+      [['reverse'], { cards: [0] }],
+    ];
+    for (const [hand, move] of moves) {
+      const e = landing(encounter(1, {}, { hand }), 'autocannon', 'railgun');
+      exchange(e, {}, move);
+      expect(hp(e)).toBe(18 - dmg('autocannon'));
+      expect(dodges(e)).toEqual([['railgun', 'move']]);
+    }
+  });
+
+  it('a ship that holds still is hit: Brace and Station Keep are not moves', () => {
+    const still: [CardId[], Partial<Commit>][] = [
+      [[], {}],
+      [[], { brace: true }],
+      [['stationKeep'], { cards: [0] }],
+    ];
+    for (const [hand, c] of still) {
+      const e = landing(encounter(1, {}, { hand }), 'railgun');
+      exchange(e, {}, c);
+      expect(dodges(e)).toEqual([]);
+      expect(e.events).toContainEqual(expect.objectContaining({ type: 'hit', target: 1, card: 'railgun' }));
+    }
+  });
+
+  it('moving never dodges missiles or energy shots', () => {
+    const e = landing(encounter(0), 'torpedo', 'swarm');
+    exchange(e, {}, { thrust: -1 }); // a Thrust out at Long
+    expect(hp(e)).toBe(18 - dmg('torpedo') - dmg('swarm'));
+    const f = encounter(2, { hand: ['laser'] }, {});
+    exchange(f, { cards: [0] }, { thrust: 1 }); // a Thrust in at Close: the laser still fires there
+    expect(hp(f)).toBe(18 - dmg('laser'));
+    expect([...dodges(e), ...dodges(f)]).toEqual([]);
+  });
+
+  it('a Tractor pull is not a move', () => {
+    const e = landing(encounter(1, {}, { tackle: { ...NO_TACKLE, tractor: 1 } }), 'railgun');
+    exchange(e, {}, {});
+    expect(e.range).toBe(2);
+    expect(hp(e)).toBe(18 - dmg('railgun'));
+    expect(dodges(e)).toEqual([]);
+  });
+
+  it('the commit counts, not the range: a move that clamps at a band edge, that the enemy cancels or that Station Keep holds still dodges', () => {
+    const clamped = landing(encounter(2), 'railgun');
+    exchange(clamped, {}, { thrust: 1 });
+    const cancelled = landing(encounter(1), 'railgun');
+    exchange(cancelled, { thrust: 1 }, { thrust: -1 });
+    const held = landing(encounter(1, { hand: ['stationKeep'] }), 'railgun');
+    exchange(held, { cards: [0] }, { thrust: -1 });
+    expect([clamped.range, cancelled.range, held.range]).toEqual([2, 1, 1]);
+    for (const e of [clamped, cancelled, held]) {
+      expect(hp(e)).toBe(18);
+      expect(dodges(e)).toEqual([['railgun', 'move']]);
+    }
+  });
+
+  it('adds to Evasive Roll: the card dodges the hardest, the move the next', () => {
+    const e = landing(encounter(1, {}, { hand: ['evasive'] }), 'autocannon', 'railgun', 'autocannon');
+    exchange(e, {}, { cards: [0], thrust: 1 });
+    expect(hp(e)).toBe(18 - dmg('autocannon'));
+    expect(dodges(e)).toEqual([
+      ['autocannon', 'move'],
+      ['railgun', 'card'],
+    ]); // in the order they land
+  });
+
+  it('the count is how many a move dodges, the hardest first', () => {
+    TUNING.moveDodge = 2;
+    const e = landing(encounter(1), 'autocannon', 'railgun', 'railgun');
+    exchange(e, {}, { thrust: 1 });
+    expect(hp(e)).toBe(18 - dmg('autocannon'));
+    expect(dodges(e)).toEqual([
+      ['railgun', 'move'],
+      ['railgun', 'move'],
+    ]);
+  });
+
+  it('a Scrambled ship cannot dodge by moving, unless a Jammer breaks the Scrambler', () => {
+    const scrambled = { tackle: { ...NO_TACKLE, scramble: true } };
+    const e = landing(encounter(1, {}, scrambled), 'railgun');
+    exchange(e, {}, { thrust: 1 });
+    expect(e.events).toContainEqual(expect.objectContaining({ type: 'commitRejected', side: 1 }));
+    expect(hp(e)).toBe(18 - dmg('railgun'));
+    const f = landing(encounter(1, {}, { ...scrambled, hand: ['jammer'] }), 'railgun');
+    exchange(f, {}, { cards: [0], thrust: 1 });
+    expect(hp(f)).toBe(18);
+    expect(dodges(f)).toEqual([['railgun', 'move']]);
+  });
+
+  it('with the count at 0, nothing changes: a move dodges nothing, and Evasive Roll dodges as many as before', () => {
+    TUNING.moveDodge = 0;
+    const e = landing(encounter(1), 'railgun');
+    exchange(e, {}, { thrust: 1 });
+    expect(hp(e)).toBe(18 - dmg('railgun'));
+    const f = landing(encounter(1, {}, { hand: ['evasive'] }), 'railgun', 'autocannon');
+    exchange(f, {}, { cards: [0], thrust: 1 });
+    expect(hp(f)).toBe(18 - dmg('autocannon'));
+    expect([...dodges(e), ...dodges(f)]).toEqual([['railgun', 'card']]);
   });
 });
 

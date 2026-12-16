@@ -139,6 +139,13 @@ export const TUNING = {
   },
   thrust: { cost: 1, move: 1 },
   /**
+   * Moving dodges kinetic shots (a prototype, slice 08): a ship whose own commit moves it (Thrust,
+   * Afterburner, Hard Reverse) dodges this many of the hardest kinetic shots landing on it that turn,
+   * after any Evasive Roll's. Its commit counts, not where the range ends up; a Tractor pull is not a move.
+   * Moving never dodges missiles or energy shots. 0 turns the rule off.
+   */
+  moveDodge: 1,
+  /**
    * Each weapon kind's rules for the range bands. `bands` scales the card's damage at
    * Long, Medium and Close: 1 full, 0.5 half (rounded, at least 1), 0 can't fire there.
    * Target Lock adds after the scaling. `flight` is turns from launch to impact (0: the same turn).
@@ -177,8 +184,8 @@ export interface CaptainDef {
   planAhead: number; // weight on what its whole deck fires at a range, against what its hand can fire there now
   rangeWorth: number; // per band it ends the turn away from the range it heads for
   readMoves: number; // how sure it is the enemy will thrust toward the range its cards favor, when it plans where the turn ends
-  yieldRate: number; // chance to hold still and fight where it is, after a turn when both ships moved (pulling apart or overshooting together)
-  guardWorth: number; // per point of damage its shields, Point Defense and dodges stop
+  yieldRate: number; // chance to hold still and fight where it is, after a turn when both ships moved (pulling apart or overshooting together), unless a move would dodge a kinetic shot landing now
+  guardWorth: number; // per point of damage its shields, Point Defense and dodges (a move's too) stop
   hurtBelow: number; // counts as hurt below this share of max HP
   hurtGuardBonus: number; // added to guardWorth while hurt
   closeFear: number; // share of the enemy's volley that lands at once (energy weapons) it expects where it ends, when it cannot see their hand

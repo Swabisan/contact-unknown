@@ -15,6 +15,7 @@ Every ship, persona, card and weapon in the game, with its numbers from `src/dat
 - **Turn:** both ships draw back to 5 cards and gain 3 energy (unspent energy carries over, up to 6), then commit face-down; both commits resolve together: disengage, maneuvers, sensors, shields, weapons.
 - **Decks:** 12 cards, no more than 3 of one card: the hull class's core, the rest drawn from its pool.
 - **Range:** Long, Medium, Close. Encounters start at Long. Both ships' moves add up.
+- **Moving dodges kinetic shots:** a ship whose own commit moves it (Thrust, or a maneuver card that moves) dodges the hardest kinetic shot landing on it that turn, after any Evasive Roll's. It counts even when the range doesn't change; a Tractor pull is not a move. Moving never dodges missiles or energy shots.
 
 ### Base actions
 
@@ -45,7 +46,7 @@ A weapon's kind sets its damage at each range (a share of the card's damage, rou
 | Kind | Hits hardest at | Long | Medium | Close | Lands | Stopped by |
 | --- | --- | --- | --- | --- | --- | --- |
 | **missile** | Long | 100% | 50% | 25% | 2 turns later | Point Defense, shields |
-| **kinetic** | Medium | 50% | 100% | 50% | 1 turn later | Evasive Roll, shields |
+| **kinetic** | Medium | 50% | 100% | 50% | 1 turn later | Evasive Roll, your own move, shields |
 | **energy** | Close | 25% | 50% | 100% | at once | shields |
 
 ## Cards
@@ -175,8 +176,8 @@ A captain is a playstyle: the numbers the AI decides by. It scores every commit 
 | `planAhead` | 0.3 | 0.6 | 0.8 | weight on what its whole deck fires at a range, against what its hand can fire there now |
 | `rangeWorth` | 1 | 0.8 | 1 | per band it ends the turn away from the range it heads for |
 | `readMoves` | 0.4 | 0.7 | 0.6 | how sure it is the enemy will thrust toward the range its cards favor, when it plans where the turn ends |
-| `yieldRate` | 0.4 | 0.7 | 0.5 | chance to hold still and fight where it is, after a turn when both ships moved (pulling apart or overshooting together) |
-| `guardWorth` | 0.6 | 0.9 | 0.7 | per point of damage its shields, Point Defense and dodges stop |
+| `yieldRate` | 0.4 | 0.7 | 0.5 | chance to hold still and fight where it is, after a turn when both ships moved (pulling apart or overshooting together), unless a move would dodge a kinetic shot landing now |
+| `guardWorth` | 0.6 | 0.9 | 0.7 | per point of damage its shields, Point Defense and dodges (a move's too) stop |
 | `hurtBelow` | 0.4 | 0.6 | 0.5 | counts as hurt below this share of max HP |
 | `hurtGuardBonus` | 0.3 | 0.4 | 0.3 | added to guardWorth while hurt |
 | `closeFear` | 0.5 | 0.8 | 0.7 | share of the enemy's volley that lands at once (energy weapons) it expects where it ends, when it cannot see their hand |

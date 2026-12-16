@@ -49,7 +49,8 @@ const COUNTER_STAT: Partial<Record<WeaponKind, keyof CardDef>> = { missile: 'int
 function countersOf(kind: WeaponKind): string {
   const stat = COUNTER_STAT[kind];
   const cards = stat ? CARD_ORDER.filter((id) => CARDS[id][stat]).map((id) => CARDS[id].name) : [];
-  return [...cards, 'shields'].join(', ');
+  const move = kind === 'kinetic' && TUNING.moveDodge > 0 ? ['your own move'] : [];
+  return [...cards, ...move, 'shields'].join(', ');
 }
 
 /** Where a card is found: hull classes that always carry it (core) or may draw it (pool, with its weight). */
@@ -184,6 +185,11 @@ export function wiki(tuningSource: string): string {
       `- **Turn:** both ships draw back to ${TUNING.handSize} cards and gain ${TUNING.energyPerTurn} energy (unspent energy carries over, up to ${TUNING.energyMax}), then commit face-down; both commits resolve together: disengage, maneuvers, sensors, shields, weapons.`,
       `- **Decks:** ${TUNING.deckSize} cards, no more than ${TUNING.maxCopies} of one card: the hull class's core, the rest drawn from its pool.`,
       `- **Range:** ${RANGE_NAMES.join(', ')}. Encounters start at ${RANGE_NAMES[TUNING.startRange]}. Both ships' moves add up.`,
+      ...(TUNING.moveDodge > 0
+        ? [
+            `- **Moving dodges kinetic shots:** a ship whose own commit moves it (Thrust, or a maneuver card that moves) dodges the ${TUNING.moveDodge === 1 ? 'hardest kinetic shot' : `${TUNING.moveDodge} hardest kinetic shots`} landing on it that turn, after any Evasive Roll's. It counts even when the range doesn't change; a Tractor pull is not a move. Moving never dodges missiles or energy shots.`,
+          ]
+        : []),
     ].join('\n'),
     '### Base actions',
     'Always available, whatever the hand holds.',

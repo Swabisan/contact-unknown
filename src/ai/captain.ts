@@ -7,10 +7,22 @@
  * and plays the best. The captain's numbers are what it values, in points of damage dealt, so its
  * habits (where it heads, when it shields, when it banks, when it runs) are tells a player can learn.
  */
-import { CAPTAINS, CARDS, HULLS, PERSONAS, TUNING, type CaptainDef, type CardId, type PersonaId, type RangeIndex } from '../data/tuning';
+import {
+  CAPTAINS,
+  CARDS,
+  HULLS,
+  PERSONAS,
+  TUNING,
+  type CaptainDef,
+  type CardDef,
+  type CardId,
+  type PersonaId,
+  type RangeIndex,
+  type WeaponKind,
+} from '../data/tuning';
 import { bestRange, damageAt, firesAt, landsAtOnce } from '../rules/cards';
 import type { CommitAnswer, Controller } from '../rules/driver';
-import { EMPTY_COMMIT, commitCost, validateCommit } from '../rules/encounter';
+import { EMPTY_COMMIT, commitCost, dodgesByMove, validateCommit } from '../rules/encounter';
 import type { Rng } from '../rules/rng';
 import { maxVolley } from '../rules/threat';
 import type { Commit, Played, PlayerView, ShotView } from '../rules/types';
@@ -118,6 +130,13 @@ function bothMoved(v: PlayerView): boolean {
 /** Damage of the `n` hardest shots in `shots`. */
 const hardest = (shots: ShotView[], n: number) => sum(shots.map((s) => s.damage).sort((a, b) => b - a).slice(0, n));
 
+/** What a commit's Point Defense and dodges (Evasive Roll's, and its move's: dodgesByMove) stop of the shots `landing`. */
+function countered(defs: readonly CardDef[], thrust: number, landing: ShotView[]): number {
+  const of = (kind: WeaponKind) => landing.filter((s) => CARDS[s.card].kind === kind);
+  const dodges = sum(defs.map((x) => x.dodge ?? 0)) + dodgesByMove(thrust, defs);
+  return hardest(of('missile'), sum(defs.map((x) => x.intercept ?? 0))) + hardest(of('kinetic'), dodges);
+}
+
 /** Every commit of cards, Thrust and Brace: up to 2^5 card sets × 3 × 2. */
 function* allCommits(handSize: number): Generator<Commit> {
   for (let mask = 0; mask < 1 << handSize; mask++) {
@@ -144,7 +163,9 @@ export class Captain implements Controller {
     const target = targetRange(v, this.def);
     if (this.wantsRedraw(v, target)) return { redraw: true };
     const theirTarget = v.enemy.tackle.scramble ? null : enemyTarget(v);
-    const stay = bothMoved(v) && this.rng() < this.def.yieldRate;
+    // It may hold still after both ships moved, but not when a move would dodge a kinetic shot landing now.
+    const dodging = TUNING.moveDodge > 0 && v.incoming.some((s) => s.landsIn === 0 && CARDS[s.card].kind === 'kinetic');
+    const stay = !dodging && bothMoved(v) && this.rng() < this.def.yieldRate;
     let best: Commit = { ...EMPTY_COMMIT };
     let bestScore = -Infinity;
     for (const c of allCommits(v.me.hand.length)) {
@@ -194,19 +215,18 @@ export class Captain implements Controller {
     return fire < this.def.redrawBelow;
   }
 
-  /** The most its hand could stop of the shots landing this turn: Point Defense, dodges and shields, energy allowing. */
+  /** The most it could stop of the shots landing this turn: Point Defense, dodges (a move's too) and shields, energy allowing. */
   private stoppable(v: PlayerView): number {
     const landing = v.incoming.filter((s) => s.landsIn === 0);
+    // Thrust stops something only by dodging a kinetic shot, and out dodges what in does, for the same energy.
+    const thrusts = TUNING.moveDodge > 0 && landing.some((s) => CARDS[s.card].kind === 'kinetic');
     let best = 0;
     for (const c of allCommits(v.me.hand.length)) {
-      if (c.thrust !== 0 || validateCommit(v.me, c, null)) continue;
+      if (c.thrust === -1 || (c.thrust === 1 && !thrusts) || validateCommit(v.me, c, null)) continue;
       const defs = c.cards.map((i) => CARDS[v.me.hand[i]]);
-      const missiles = landing.filter((s) => CARDS[s.card].kind === 'missile');
-      const kinetic = landing.filter((s) => CARDS[s.card].kind === 'kinetic');
-      const countered =
-        hardest(missiles, sum(defs.map((x) => x.intercept ?? 0))) + hardest(kinetic, sum(defs.map((x) => x.dodge ?? 0)));
+      const stopped = countered(defs, c.thrust, landing);
       const shield = (c.brace ? TUNING.brace.shield : 0) + sum(defs.map((x) => x.shield ?? 0));
-      best = Math.max(best, countered + Math.min(shield, sum(landing.map((s) => s.damage)) - countered));
+      best = Math.max(best, stopped + Math.min(shield, sum(landing.map((s) => s.damage)) - stopped));
     }
     return best;
   }
@@ -231,10 +251,7 @@ export class Captain implements Controller {
 
     const lock = sum(defs.map((x) => x.lock ?? 0));
     const landing = v.incoming.filter((s) => s.landsIn === 0);
-    const missiles = landing.filter((s) => CARDS[s.card].kind === 'missile');
-    const kinetic = landing.filter((s) => CARDS[s.card].kind === 'kinetic');
-    const countered =
-      hardest(missiles, sum(defs.map((x) => x.intercept ?? 0))) + hardest(kinetic, sum(defs.map((x) => x.dodge ?? 0)));
+    const stopped = countered(defs, c.thrust, landing);
     const shield = (c.brace ? TUNING.brace.shield : 0) + sum(defs.map((x) => x.shield ?? 0));
     const hurt = v.me.hp < v.me.startHp * d.hurtBelow;
     const guardWorth = d.guardWorth + (hurt ? d.hurtGuardBonus : 0);
@@ -251,7 +268,7 @@ export class Captain implements Controller {
       const energyFear = v.enemy.hand
         ? maxVolley(v.enemy.hand, r, v.enemy.energy ?? TUNING.energyMax, true)
         : d.closeFear * expectedVolley(enemyDeck(v).cards, r, v.enemy.energy ?? TYPICAL_ENERGY, enemyDeck(v).size, true);
-      const blocked = countered + Math.min(shield, sum(landing.map((s) => s.damage)) - countered + energyFear);
+      const blocked = stopped + Math.min(shield, sum(landing.map((s) => s.damage)) - stopped + energyFear);
       // Range: ending away from where it heads costs; Station Keep there also holds the enemy.
       const range = -d.rangeWorth * Math.abs(r - target) + (anchored && r === target ? d.rangeWorth / 2 : 0);
       // Tackle: a Scrambler, half for a Web, and half for a Tractor when it wants them closer.

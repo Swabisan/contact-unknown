@@ -83,6 +83,9 @@ export type DisengageBlock =
   | 'hull' // the toll would take its last hull
   | 'scrambled'; // a Scrambler landed on it last turn
 
+/** What dodged a kinetic shot: a card with a `dodge` (Evasive Roll), or the target's own move (TUNING.moveDodge). */
+export type DodgeBy = 'card' | 'move';
+
 export interface Result {
   /** null when nobody won: mutual destruction, or both disengaged. */
   winner: Side | null;
@@ -143,8 +146,8 @@ export type EventBody =
   | { type: 'tackled'; side: Side; target: Side; card: CardId }
   /** Point Defense destroyed a missile as it landed. */
   | { type: 'shotDown'; side: Side; target: Side; card: CardId }
-  /** Evasive Roll dodged a kinetic shot as it landed. */
-  | { type: 'dodged'; side: Side; target: Side; card: CardId }
+  /** A kinetic shot dodged as it landed: `by` a card (Evasive Roll), or by the target's own move (TUNING.moveDodge). */
+  | { type: 'dodged'; side: Side; target: Side; card: CardId; by: DodgeBy }
   /** A shot landed. `damage` before shields; the hull takes damage − blocked. */
   | { type: 'hit'; side: Side; target: Side; card: CardId; damage: number; blocked: number }
   /** A ship's sensors now see deeper or shallower (TUNING.reveal) for next turn. */

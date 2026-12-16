@@ -21,6 +21,20 @@ export function pinBands(bands: Record<WeaponKind, number[]> = ONE_BAND) {
   });
 }
 
+/**
+ * Give every test in the calling file this TUNING.moveDodge (the kinetic shots a move dodges), and put
+ * tuning.ts's back after each. The rules tests are written with the rule on, whatever tuning.ts says.
+ */
+export function pinMoveDodge(count = 1) {
+  const saved = TUNING.moveDodge;
+  beforeEach(() => {
+    TUNING.moveDodge = count;
+  });
+  afterEach(() => {
+    TUNING.moveDodge = saved;
+  });
+}
+
 /** The NPC the hand-built encounters fly against. */
 export const NPC: NpcPilot = { kind: 'npc', persona: 'marrow' };
 
