@@ -29,7 +29,8 @@ Card motion is the third part of the owner's "life" list (SPEC, Screen, Art dire
   - `card()` draws one card.
   - `clickable()` and `focusables` handle clicks and keyboard focus, and are rebuilt on every render.
   - The `revealed` event carries `played` (the enemy's commit), shown today as a banner.
-- **Start after slice 02 merges.** Slice 02 puts kind icons on the cards, so both change `card()`.
+- **A Redraw bug to fix here.** The enemy's Redraw banner ("ENEMY · Redraw: a new hand") never shows. The driver sends the `redraw` event with the `committed` step, and the scene plays effects only for `resolved`. Handle `redraw` in the `committed` branch of `onEvent`, as `commitRejected` is. The same event deals your new hand after a Redraw. (Found by slice 02's builder.)
+- **Start after slice 07 merges.** Slice 02 has merged: kind icons are on the cards (`src/client/icons.ts`), and its effects live in `fx.ts`. Slice 07, building now, redraws the card faces with icons for damage, timing and range. Building card motion on top of that saves a conflict in `card()` and `drawPlayer`.
 - **Slice 04** (card details on hover and focus) will share the hover. Keep the lift and the details from fighting.
 
 ## Hand-back
