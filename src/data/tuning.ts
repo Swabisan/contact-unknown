@@ -315,6 +315,10 @@ export const UI_TIMING = {
     pulseMs: 1800, // one pulse running out along the active band's line
     staticStepMs: 90, // sensor static moves on a step this often
     staticCrawl: 36, // pixels a second sensor static crawls sideways
+    blinkMs: 1500, // the enemy's running lights blink, one side then the other
+    strobeMs: 2400, // its strobe double-flashes this often
+    strobeFlashMs: 50, // one flash of the strobe; the second follows two flashes' time after the first ends
+    engineMs: 700, // its engine glow swells and dims
   },
   // Combat effects (src/client/fx.ts), each played from the event it shows. They overlap: only
   // effectGapMs separates one event's effect from the next.

@@ -42,6 +42,7 @@ import { LocalController, type Pending } from './LocalController';
 import { Effects, bend, fixed, lerp, toward, type Anchor, type Point, type Tint } from './fx';
 import { kindIcon } from './icons';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
+import { ShipArt, shipSpan } from './ships';
 import { Sfx } from './sfx';
 
 const FONT = 'ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace';
@@ -82,8 +83,6 @@ const STAR_QUIET = { top: 58, right: 180, fade: 30 };
 const BOB = { px: 4, rollDeg: 1.2 };
 /** Your shield: an arc across the bottom of the canopy, centered below it. */
 const CANOPY = { y: GRID_BOTTOM + 260, r: 330, from: Math.PI * 1.22, to: Math.PI * 1.78 };
-/** The enemy's shield, and Tackle closing on it: an ellipse round the ship at full size. */
-const SHIELD = { rx: 118, ry: 54 };
 /** How far from the middle of the canopy's bottom edge each kind of your weapon fires from. */
 const LAUNCHER: Record<WeaponKind, number> = { missile: 320, kinetic: 120, energy: 36 };
 /** A weapon dealing `heavyAt` or more is drawn as one heavy shot; a lighter one as a salvo of `count`. */
@@ -147,11 +146,13 @@ export class EncounterScene extends Phaser.Scene {
   private statics: StaticPatch[] = []; // the static in `layer`, set by each render
   private staticStep = -1;
   private ship!: Phaser.GameObjects.Container; // the enemy: kept, so it can slide between bands
-  private shipBody!: Phaser.GameObjects.Container; // inside `ship`: the silhouette, bobbing on its own
+  private shipBody!: Phaser.GameObjects.Container; // inside `ship`: the ship's art, bobbing on its own
+  private shipArt: ShipArt | null = null;
+  private shipHull: HullClassId | null = null;
   private shotLayer!: Phaser.GameObjects.Container;
   private fx!: Phaser.GameObjects.Container; // effects that play once and remove themselves
   private overlay!: Phaser.GameObjects.Container; // the result box and the focus ring, over everything
-  private shipLook = ''; // the hull class and color the silhouette was drawn with: redrawn when either changes
+  private shipLook = ''; // the hull class and color the ship was drawn with: redrawn when either changes
   private shipRange: RangeIndex | null = null;
   private shipGone = false;
   private shots = new Map<string, ShotMark>();
@@ -247,6 +248,8 @@ export class EncounterScene extends Phaser.Scene {
   private resetViewport() {
     this.tweens.killTweensOf(this.ship);
     this.shipBody.removeAll(true);
+    this.shipArt = null;
+    this.shipHull = null;
     this.ship.setPosition(CX, SHIP_AT[0].y).setScale(SHIP_AT[0].scale).setAlpha(1).setVisible(true);
     this.shipLook = '';
     this.shipRange = null;
@@ -516,6 +519,7 @@ export class EncounterScene extends Phaser.Scene {
     this.shipBody.x = this.jink.x;
     this.shipBody.y = (wave(now, a.bobMs) - 0.5) * 2 * BOB.px;
     this.shipBody.angle = (wave(now, a.bobMs * 1.618, 0.3) - 0.5) * 2 * BOB.rollDeg;
+    this.shipArt?.animate(now);
     this.drawPulse(now);
     const step = Math.floor(now / a.staticStepMs);
     if (step !== this.staticStep) {
@@ -649,14 +653,16 @@ export class EncounterScene extends Phaser.Scene {
     }
   }
 
-  /** Put the enemy silhouette at its band, sliding there if the range just changed. */
+  /** Put the enemy ship at its band, sliding there if the range just changed. */
   private placeShip(v: PlayerView) {
     if (this.shipGone) return;
     const hull = v.enemy.hullClass;
     const look = `${hull}:${P.enemy}`;
     if (look !== this.shipLook) {
       this.shipBody.removeAll(true);
-      this.shipBody.add(silhouette(this, hull, P.enemy));
+      this.shipArt = new ShipArt(this, hull, P.enemy);
+      this.shipBody.add(this.shipArt.parts);
+      this.shipHull = hull;
       this.shipLook = look;
     }
     const at = SHIP_AT[v.range];
@@ -1040,9 +1046,9 @@ export class EncounterScene extends Phaser.Scene {
     };
   }
 
-  /** A shield or a net round the enemy ship, at full size. */
+  /** A shield or a net round the enemy ship, at full size: it fits the hull. */
   private shieldSize() {
-    return { rx: SHIELD.rx, ry: SHIELD.ry };
+    return shipSpan(this.shipHull);
   }
 
   /** Where one of your weapons fires from: the bottom edge of the canopy, missiles out wide, energy in the middle, sides taking turns. */
@@ -1641,73 +1647,4 @@ function drawShotMark(scene: Phaser.Scene, into: Phaser.GameObjects.Container, s
     strokeThickness: 3,
   });
   into.add(t);
-}
-
-/**
- * The enemy as seen head-on, drawn in code until hand-drawn art replaces it (SPEC, Screen).
- * Centered on (0, 0) at scale 1: about 200 wide.
- */
-function silhouette(scene: Phaser.Scene, hull: HullClassId | null, color: string): Phaser.GameObjects.Graphics {
-  const g = scene.add.graphics();
-  const fill = mix(P.space, color, 0.16);
-  const edge = hex(color);
-  const shape = (points: [number, number][]) => {
-    g.fillStyle(fill);
-    g.lineStyle(2, edge);
-    g.beginPath();
-    g.moveTo(points[0][0], points[0][1]);
-    for (const [x, y] of points.slice(1)) g.lineTo(x, y);
-    g.closePath();
-    g.fillPath();
-    g.strokePath();
-  };
-  if (hull === 'corvette') {
-    // A narrow dart with swept wings.
-    shape([[0, -26], [14, -4], [70, 18], [72, 26], [16, 14], [0, 30], [-16, 14], [-72, 26], [-70, 18], [-14, -4]]);
-    g.fillStyle(edge);
-    g.fillCircle(0, 2, 4);
-  } else if (hull === 'frigate') {
-    // A broad hull with a nacelle on each side.
-    shape([[-34, -22], [34, -22], [48, 4], [34, 26], [-34, 26], [-48, 4]]);
-    shape([[-96, -6], [-62, -12], [-56, 16], [-92, 20]]);
-    shape([[96, -6], [62, -12], [56, 16], [92, 20]]);
-    g.lineStyle(2, edge);
-    g.lineBetween(-56, 4, -48, 4);
-    g.lineBetween(48, 4, 56, 4);
-    g.fillStyle(edge);
-    g.fillRect(-14, -6, 28, 6);
-  } else if (hull === 'monitor') {
-    // A heavy block with missile pods.
-    shape([[-50, -30], [50, -30], [58, 30], [-58, 30]]);
-    for (const side of [-1, 1]) {
-      shape([[side * 62, -22], [side * 100, -22], [side * 100, 22], [side * 62, 22]]);
-      g.fillStyle(edge);
-      for (let i = 0; i < 3; i++) g.fillCircle(side * 81, -12 + i * 12, 3);
-    }
-    g.fillStyle(edge);
-    g.fillRect(-20, -14, 40, 8);
-  } else if (hull === 'interdictor') {
-    // A compact hull with a grapple claw on each side and a tractor emitter.
-    shape([[-28, -22], [28, -22], [40, 0], [28, 24], [-28, 24], [-40, 0]]);
-    for (const side of [-1, 1]) {
-      shape([[side * 38, -6], [side * 92, -30], [side * 100, -20], [side * 76, -4], [side * 100, 14], [side * 92, 22], [side * 38, 10]]);
-    }
-    g.lineStyle(2, edge);
-    g.strokeCircle(0, 1, 11);
-    g.fillStyle(edge);
-    g.fillCircle(0, 1, 4);
-  } else if (hull === 'ironclad') {
-    // A broad armored slab behind a shield ring, with a turret for each weapon kind.
-    g.lineStyle(1, edge, 0.5);
-    g.strokeEllipse(0, 2, 228, 92);
-    shape([[-72, -26], [72, -26], [90, 2], [72, 30], [-72, 30], [-90, 2]]);
-    g.lineStyle(2, edge);
-    g.lineBetween(-72, -6, 72, -6);
-    g.lineBetween(-72, 12, 72, 12);
-    g.fillStyle(edge);
-    for (const x of [-36, 0, 36]) g.fillRect(x - 6, -20, 12, 8);
-  } else {
-    shape([[0, -30], [30, 0], [0, 30], [-30, 0]]);
-  }
-  return g;
 }
