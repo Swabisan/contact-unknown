@@ -36,7 +36,7 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 ## Run locally
 
 - `npm install`: install dependencies.
-- `npm run dev`: dev server with hot reload. Add `?watch` to the URL to watch AI vs AI. Press `` ` `` for the tuning panel: edit any number live, run the sim against the file's numbers, save back to tuning.ts.
+- `npm run dev`: dev server with hot reload, on port 5173 (5173 + NN in slice NN's worktree). Add `?watch` to the URL to watch AI vs AI. Press `` ` `` for the tuning panel: edit any number live, run the sim against the file's numbers, save back to tuning.ts.
 - `npm run build`, then `npm run preview -- --open`: build the game and open the built version in the browser.
 - `npm test`: rules tests and the simulation. `npx vitest run tests/sim.test.ts --silent=false` shows the balance line.
 - `npm run typecheck`

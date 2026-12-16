@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { configDefaults } from 'vitest/config';
 import { applyEdits } from './src/dev/tuningSource.ts';
@@ -40,11 +41,25 @@ function saveTuning(): Plugin {
   };
 }
 
+// This checkout's folder: the main checkout, or a slice's worktree in .worktrees/NN-slug (slices/README.md).
+const root = dirname(fileURLToPath(import.meta.url));
+
+/**
+ * The dev server's port. The main checkout keeps Vite's default, 5173; slice NN's worktree
+ * serves on 5173 + NN and fails rather than take another, so builders and main never collide.
+ * Tooling, not gameplay, so it stays out of tuning.ts.
+ */
+function devPort(): { port?: number; strictPort?: boolean } {
+  const slice = basename(root).match(/^(\d{2})-/);
+  if (basename(dirname(root)) !== '.worktrees' || !slice) return {};
+  return { port: 5173 + Number(slice[1]), strictPort: true };
+}
+
 export default defineConfig({
   // Relative asset paths, so the build works from an itch.io subfolder.
   base: './',
   plugins: [saveTuning()],
   // Slice worktrees live in .worktrees/ (slices/README.md): main's dev server and tests leave them alone.
-  server: { watch: { ignored: ['**/.worktrees/**'] } },
+  server: { ...devPort(), watch: { ignored: ['**/.worktrees/**'] } },
   test: { exclude: [...configDefaults.exclude, '.worktrees/**'] },
 });

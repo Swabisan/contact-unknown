@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 // What is specific to this repo. The rest of the file is meant to carry over to others.
 const PROJECT = {
   mainBranch: 'main',
-  // Vite's default port stays with main's dev server; slice NN gets basePort + NN.
+  // Vite's default port stays with main's dev server; slice NN gets basePort + NN. vite.config.ts serves on it.
   basePort: 5173,
   install: ['npm', ['ci', '--no-audit', '--no-fund']],
   checks: [
@@ -152,10 +152,10 @@ function start(id, { install }) {
 Slice ${slice.id} is ready to build: ${slice.title}
   folder  ${worktree}
   branch  ${branch}
-  port    ${port}   npm run dev -- --port ${port} --strictPort
+  port    ${port}   (npm run dev in that folder serves there)
 
 Open a Claude Code session at that folder's root (code ${worktree}), not in a subfolder, and ask it to build the slice.
-To play it, run the npm run dev line above in a terminal in that folder.`);
+To play it, run npm run dev in a terminal in that folder.`);
 }
 
 // True for an empty file or a folder holding only empty things: the sandbox's placeholders.
