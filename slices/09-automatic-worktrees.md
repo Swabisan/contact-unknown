@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/09-automatic-worktrees
 worktree: .worktrees/09-automatic-worktrees
 port: 5182
 started: 2026-12-16
+merged: 2026-12-16
 ---
 # Starting and merging a slice needs no command from the owner
 
