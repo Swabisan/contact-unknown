@@ -8,7 +8,7 @@ Set up 2026-12-16 for the Contact: Unknown jam. After the jam the owner means to
 
 - **Main checkout** (the repo folder, on `main`): the docs home, and the only place branches come together. Investigate, design and architect sessions run here. They edit SPEC.md, CLAUDE.md, HANDOFF.md and slice files, and they write and start slices. No game code is built on main.
 - **Builder:** a session the owner opens in `.worktrees/NN-slug/`, on branch `slice/NN-slug`. It builds one slice, starting cold from its slice file.
-- **Coordinator:** not a separate session. Whichever session is open on main starts and merges slices; `npm run slice:*` does the mechanical steps the same way every time.
+- **Coordinator:** not a separate session. Whichever session is open on main starts and merges slices; `npm run slice:*` does the mechanical steps the same way every time, and [the worktree hook](#the-worktree-hook) does the two its sandbox can't.
 
 ## Writing a slice
 
@@ -52,9 +52,10 @@ status: draft
 
 - refuses unless the slice is a draft;
 - sets its status to `building` with its branch, worktree and port, and commits that file alone on main;
-- creates branch `slice/NN-slug` in the worktree `.worktrees/NN-slug/`;
-- installs dependencies there (`--no-install` skips it);
-- prints the folder to open and the dev-server command.
+- creates branch `slice/NN-slug` in the worktree `.worktrees/NN-slug/`, and installs dependencies there (`--no-install` skips it). In a sandboxed session it can't write the git folder's `worktrees/`, so it checks that first and leaves the worktree to [the worktree hook](#the-worktree-hook), which makes it as the command ends; nothing is installed, so the builder installs first;
+- prints the folder to open and its port.
+
+Run again in a terminal, it finishes a start that stopped halfway: a slice committed as `building` whose worktree is missing.
 
 The owner then opens a Claude Code session in that folder, at its root: under the sandbox, `git commit` works from a worktree's root but fails with an `index.lock` error from a subfolder. Opening the session is the go-ahead to build.
 
@@ -62,6 +63,7 @@ The owner then opens a Claude Code session in that folder, at its root: under th
 
 Rules for the builder:
 
+- Your first step is installing dependencies in your worktree (`npm ci` here): a start in the sandbox can't install into a worktree that doesn't exist yet.
 - Work only in your worktree. Never edit the main checkout or another worktree.
 - Build what your slice says. Anything else you notice goes under **For main**.
 - You may edit CLAUDE.md to keep it true for the code you change. Don't edit SPEC.md: write the change you want under **For main**, and a main session applies it. Don't write new slices either; propose them under **For main**.
@@ -95,7 +97,9 @@ After the owner approves: `npm run slice:merge -- NN`, from the main checkout. I
 - refuses unless the branch is handed back (`review` in its slice file), its worktree has no uncommitted changes, and it sits on top of main. If main has moved, it says to rebase in the worktree first; if that rebase changed what the owner played, tell them before merging;
 - runs the checks in the worktree;
 - fast-forwards main to the branch, so main never holds a conflict;
-- marks the slice `merged` on main, and removes the worktree and the branch.
+- marks the slice `merged` on main, and removes the worktree and the branch: itself in a terminal, through [the worktree hook](#the-worktree-hook) in a sandboxed session.
+
+Run again in a terminal, it finishes a merge that stopped halfway: a slice `merged` on main whose worktree or branch is still there.
 
 Then a main session applies **For main**: SPEC changes as their own commit, follow-ups as new slices or HANDOFF notes. Pushing stays with the owner.
 
@@ -156,6 +160,6 @@ Untracked (`.git/info/exclude`) and main-only; builders never see it. It is the 
 - WIKI.md is generated from tuning.ts. When a rebase conflicts in it, don't merge it by hand: take either side, run `npm run wiki`, and commit the result.
 - tuning.ts is the file most slices touch (CLAUDE.md rule 1); its conflicts are usually one number each.
 - `.worktrees/` is in .gitignore, and vite.config.ts keeps the dev server's file watcher and Vitest out of it.
-- Empty dotfiles in a checkout's root (.bashrc, .vscode and so on) are sandbox placeholders: never stage them. slice:merge removes a worktree that holds only those.
+- Empty dotfiles in a checkout's root (.bashrc, .vscode and so on) are sandbox placeholders: never stage them. slice:merge and the worktree hook remove a worktree that holds only those.
 - Shared tooling owned by main: screenshots of the running game (not built yet: slice 01).
 - The worktree hook's installed copy, `~/.local/bin/slice-worktrees`, and its registration in `~/.claude/settings.json` (command `/home/swabisan/.local/bin/slice-worktrees`) are mirrored in `~/dev/machine/home/`, which `bootstrap.sh` copies into place. Update the mirror whenever you install a new version.

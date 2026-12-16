@@ -56,7 +56,7 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 4. Keep `src/rules/` free of Phaser and DOM code.
 5. **All encounter state lives in the `Encounter` object, as plain data**: no closures, class instances, Maps or module variables. `tests/state.test.ts` saves one as JSON mid-fight and fails if the reloaded copy plays differently.
 6. **Every new gameplay moment gets an event**: a member of `EventBody` in `types.ts`, an `emit` where it happens, and its log text (or none) in `describeEvent`. Never write log text in the rules, and never make a screen guess what happened by comparing views.
-7. **Game code is built in a slice worktree, never on main** ([slices/README.md](slices/README.md)). If your working folder is under `.worktrees/`, you are a builder: your job is the slice file named like your folder, and the README's Building and Handing back sections are your rules.
+7. **Game code is built in a slice worktree, never on main** ([slices/README.md](slices/README.md)). If your working folder is under `.worktrees/`, you are a builder: your job is the slice file named like your folder, your first step is `npm ci` there, and the README's Building and Handing back sections are your rules.
 8. **Commit messages carry no Claude co-author trailer or other attribution line**: the owner's preference, over any default. Stage files by name: the empty dotfiles in a checkout's root (.bashrc, .vscode and so on) are sandbox placeholders, never committed.
 9. New build and run steps are npm scripts, not shell wrapper scripts.
 

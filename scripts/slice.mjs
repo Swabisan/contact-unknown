@@ -6,9 +6,14 @@
  *   npm run slice:merge -- 07                  only after the owner approves: checks, fast-forward main, clean up
  *
  * start and merge run from the main checkout, on main. Uses only Node and git.
+ *
+ * In a Claude Code sandbox the git folder's worktrees/ is read-only, so neither can make or remove a
+ * worktree there. They check first, do every other step, and leave those to the worktree hook
+ * (scripts/slice-worktrees.py, slices/README.md). Run again in a terminal, either finishes a start or
+ * merge that stopped halfway.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -48,6 +53,32 @@ function run(command, args, cwd) {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+const branchExists = (branch) => gitOk(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`]);
+
+// Whether this process may make and remove worktrees. A Claude Code sandbox mounts the git folder's
+// worktrees/ read-only, where `git worktree add` and `remove` would fail halfway; so check before changing anything.
+function canWriteWorktrees() {
+  const common = resolve(root, git(['rev-parse', '--git-common-dir']));
+  const dir = existsSync(join(common, 'worktrees')) ? join(common, 'worktrees') : common;
+  const probe = join(dir, `.slice-probe-${process.pid}`);
+  try {
+    writeFileSync(probe, '');
+    rmSync(probe);
+    return true;
+  } catch (err) {
+    if (['EROFS', 'EACCES', 'EPERM'].includes(err.code)) return false;
+    throw err;
+  }
+}
+
+// What a sandboxed session leaves to the worktree hook, and how to finish without it.
+function leftToHook(steps, slice, command) {
+  console.log(`
+This session's sandbox can't write the git folder's worktrees/, so ${steps} is left to the worktree hook (slices/README.md).
+It runs as this command ends, and adds a note saying what it did.
+If no note follows, run \`npm run slice:${command} -- ${slice.id}\` in a terminal in the main checkout to finish.`);
+}
+
 // A slice file opens with a header between two '---' lines, one `key: value` per line, then a '# Title'.
 function parseSlice(text) {
   const head = text.match(/^---\n([\s\S]*?)\n---\n/);
@@ -59,6 +90,15 @@ function parseSlice(text) {
   const body = head ? text.slice(head[0].length) : text;
   const title = body.match(/^# (.+)$/m)?.[1].trim() ?? '';
   return { meta, body, title };
+}
+
+// A slice's branch, worktree and port follow from its filename alone, as the worktree hook derives them.
+function where(slice) {
+  return {
+    branch: `slice/${slice.name}`,
+    worktree: `${worktreesDir}/${slice.name}`,
+    port: PROJECT.basePort + Number(slice.id),
+  };
 }
 
 function writeSlice(file, meta, body) {
@@ -99,8 +139,8 @@ function requireMainCheckout() {
 
 // A slice on a branch: the builder changes its status there, so the branch's copy is the current one.
 function onBranch(slice) {
-  const branch = slice.meta.branch;
-  if (!branch || !gitOk(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`])) return null;
+  const { branch } = where(slice);
+  if (!branchExists(branch)) return null;
   try {
     return parseSlice(git(['show', `${branch}:${slice.rel}`]) + '\n');
   } catch {
@@ -116,8 +156,9 @@ function list() {
     const status = current.meta.status ?? 'draft';
     let line = `${slice.id}  ${status.padEnd(8)}  ${slice.title}`;
     if (status === 'building' || status === 'review') {
-      line += `\n    ${slice.meta.worktree}  port ${slice.meta.port}`;
-      if (!existsSync(join(root, slice.meta.worktree ?? ''))) line += '  (worktree missing)';
+      const { worktree, port } = where(slice);
+      line += `\n    ${worktree}  port ${port}`;
+      if (!existsSync(join(root, worktree))) line += '  (worktree missing)';
     }
     console.log(line);
   }
@@ -126,36 +167,49 @@ function list() {
 function start(id, { install }) {
   requireMainCheckout();
   const slice = findSlice(id);
+  const { branch, worktree, port } = where(slice);
+  const dir = join(root, worktree);
+  const local = canWriteWorktrees();
   const status = slice.meta.status ?? 'draft';
-  if (status !== 'draft') fail(`${slice.rel} is ${status}; only a draft can start.`);
 
-  const branch = `slice/${slice.name}`;
-  const worktree = `${worktreesDir}/${slice.name}`;
-  const port = PROJECT.basePort + Number(slice.id);
-  if (gitOk(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`])) fail(`branch ${branch} already exists.`);
-  if (existsSync(join(root, worktree))) fail(`${worktree} already exists.`);
-
-  // Commit the start on main, that file alone, so the branch carries the slice and every session on main sees it is taken.
-  writeSlice(slice.file, { ...slice.meta, status: 'building', branch, worktree, port, started: today() }, slice.body);
-  git(['add', '--', slice.rel]);
-  git(['commit', '--quiet', '--only', '-m', `Start slice ${slice.id}: ${slice.title}`, '--', slice.rel]);
-  try {
-    git(['worktree', 'add', '--quiet', '-b', branch, worktree]);
-  } catch (err) {
-    fail(`${slice.rel} is committed as building, but the worktree failed:\n${err.stderr ?? err.message}`);
-  }
-  if (install && !run(PROJECT.install[0], PROJECT.install[1], join(root, worktree))) {
-    fail(`the worktree is ready but the install failed. Retry it in ${worktree}.`);
+  if (status === 'draft') {
+    if (branchExists(branch)) fail(`branch ${branch} already exists.`);
+    if (existsSync(dir)) fail(`${worktree} already exists.`);
+    // Commit the start on main, that file alone, so the branch carries the slice and every session on main sees it is taken.
+    writeSlice(slice.file, { ...slice.meta, status: 'building', branch, worktree, port, started: today() }, slice.body);
+    git(['add', '--', slice.rel]);
+    git(['commit', '--quiet', '--only', '-m', `Start slice ${slice.id}: ${slice.title}`, '--', slice.rel]);
+  } else if (status !== 'building') {
+    fail(`${slice.rel} is ${status}; only a draft can start.`);
+  } else if (existsSync(dir)) {
+    fail(`${slice.rel} is started already, in ${worktree}.`);
+  } else {
+    console.log(`${slice.rel} is committed as building, but ${worktree} is missing: finishing the start.`);
   }
 
-  console.log(`
-Slice ${slice.id} is ready to build: ${slice.title}
+  const ready = `
   folder  ${worktree}
   branch  ${branch}
-  port    ${port}   (npm run dev in that folder serves there)
-
+  port    ${port}   (npm run dev in that folder serves there)`;
+  const next = `
 Open a Claude Code session at that folder's root (code ${worktree}), not in a subfolder, and ask it to build the slice.
-To play it, run npm run dev in a terminal in that folder.`);
+To play it, run npm run dev in a terminal in that folder.`;
+
+  if (!local) {
+    console.log(`\nSlice ${slice.id} is committed as building: ${slice.title}${ready}`);
+    leftToHook(`making ${worktree}`, slice, 'start');
+    console.log(`Nothing is installed there yet: the builder's first step is ${PROJECT.install.flat().join(' ')}.\n${next}`);
+    return;
+  }
+  try {
+    git(['worktree', 'add', '--quiet', ...(branchExists(branch) ? [worktree, branch] : ['-b', branch, worktree])]);
+  } catch (err) {
+    fail(`${slice.rel} is committed as building, but the worktree failed:\n${err.stderr ?? err.message}\nSort that out, then run this again to finish.`);
+  }
+  if (install && !run(PROJECT.install[0], PROJECT.install[1], dir)) {
+    fail(`the worktree is ready but the install failed. Retry it in ${worktree}.`);
+  }
+  console.log(`\nSlice ${slice.id} is ready to build: ${slice.title}${ready}\n${next}`);
 }
 
 // True for an empty file or a folder holding only empty things: the sandbox's placeholders.
@@ -171,50 +225,60 @@ function isEmpty(path) {
 function merge(id) {
   requireMainCheckout();
   const slice = findSlice(id);
-  const { branch, worktree } = slice.meta;
-  if (slice.meta.status !== 'building' || !branch || !worktree) {
-    fail(`${slice.rel} is ${slice.meta.status ?? 'draft'} on ${PROJECT.mainBranch}; only a started slice can merge.`);
-  }
+  const { branch, worktree } = where(slice);
   const dir = join(root, worktree);
-  if (!existsSync(dir)) fail(`${worktree} is missing.`);
-  const handedBack = onBranch(slice);
-  if (handedBack?.meta.status !== 'review') {
-    fail(`${branch} is not handed back: its slice file says ${handedBack?.meta.status ?? 'nothing'}, not review.`);
-  }
-  if (git(['status', '--porcelain', '--untracked-files=no'], dir)) {
-    fail(`${worktree} has uncommitted changes. Commit or discard them there first.`);
-  }
   const main = PROJECT.mainBranch;
-  if (!gitOk(['merge-base', '--is-ancestor', main, branch])) {
-    fail(`${branch} does not sit on top of ${main}. Rebase it in its worktree, where conflicts are safe to sort out:
+  const local = canWriteWorktrees();
+  const status = slice.meta.status ?? 'draft';
+
+  if (status === 'building') {
+    if (!existsSync(dir)) fail(`${worktree} is missing.`);
+    const handedBack = onBranch(slice);
+    if (handedBack?.meta.status !== 'review') {
+      fail(`${branch} is not handed back: its slice file says ${handedBack?.meta.status ?? 'nothing'}, not review.`);
+    }
+    if (git(['status', '--porcelain', '--untracked-files=no'], dir)) {
+      fail(`${worktree} has uncommitted changes. Commit or discard them there first.`);
+    }
+    if (!gitOk(['merge-base', '--is-ancestor', main, branch])) {
+      fail(`${branch} does not sit on top of ${main}. Rebase it in its worktree, where conflicts are safe to sort out:
   cd ${worktree} && git rebase ${main}
 then run this again. If the rebase changed what the owner played, tell them before merging.`);
-  }
-  for (const [command, args] of PROJECT.checks) {
-    if (!run(command, args, dir)) fail(`\`${command} ${args.join(' ')}\` failed in ${worktree}. Nothing was merged.`);
+    }
+    for (const [command, args] of PROJECT.checks) {
+      if (!run(command, args, dir)) fail(`\`${command} ${args.join(' ')}\` failed in ${worktree}. Nothing was merged.`);
+    }
+
+    git(['merge', '--quiet', '--ff-only', branch]);
+    const merged = parseSlice(readFileSync(slice.file, 'utf8'));
+    writeSlice(slice.file, { ...merged.meta, status: 'merged', merged: today() }, merged.body);
+    git(['commit', '--quiet', '--only', '-m', `Merge slice ${slice.id}: ${slice.title}`, '--', slice.rel]);
+    console.log(`\nSlice ${slice.id} is merged into ${main}: ${slice.title}`);
+  } else if (status === 'merged') {
+    if (!existsSync(dir) && !branchExists(branch)) fail(`${slice.rel} is merged already; its worktree and branch are gone.`);
+    console.log(`${slice.rel} is merged already, but its worktree or branch is still here: finishing the clean-up.`);
+  } else {
+    fail(`${slice.rel} is ${status} on ${main}; only a started slice can merge.`);
   }
 
-  git(['merge', '--quiet', '--ff-only', branch]);
-  const merged = parseSlice(readFileSync(slice.file, 'utf8'));
-  writeSlice(slice.file, { ...merged.meta, status: 'merged', merged: today() }, merged.body);
-  git(['commit', '--quiet', '--only', '-m', `Merge slice ${slice.id}: ${slice.title}`, '--', slice.rel]);
-
+  const next = `Next on ${main}: apply its For main section. Pushing stays with the owner.`;
+  if (!local) {
+    leftToHook(`removing ${worktree} and the branch ${branch}`, slice, 'merge');
+    return console.log(next);
+  }
   // git keeps a worktree that holds untracked files. Empty placeholders are safe to lose; anything else is not.
-  if (!gitOk(['worktree', 'remove', worktree])) {
+  if (existsSync(dir) && !gitOk(['worktree', 'remove', worktree])) {
     const untracked = git(['ls-files', '--others', '--exclude-standard', '--directory'], dir).split('\n').filter(Boolean);
     const kept = untracked.filter((path) => !isEmpty(join(dir, path)));
     if (kept.length) {
-      fail(`merged into ${main}, but ${worktree} still holds untracked files, so it was left in place:
+      fail(`${worktree} still holds untracked files, so it was left in place:
   ${kept.join('\n  ')}
-Move anything worth keeping, then: git worktree remove --force ${worktree} && git branch -d ${branch}`);
+Move anything worth keeping, then run this again to finish.`);
     }
     git(['worktree', 'remove', '--force', worktree]);
   }
-  git(['branch', '--quiet', '-d', branch]);
-
-  console.log(`
-Slice ${slice.id} is merged into ${main}: ${slice.title}
-Its worktree and branch are gone. Next on main: apply its For main section. Pushing stays with the owner.`);
+  if (branchExists(branch)) git(['branch', '--quiet', '-d', branch]);
+  console.log(`Its worktree and branch are gone. ${next}`);
 }
 
 const [command, id, ...flags] = process.argv.slice(2);
