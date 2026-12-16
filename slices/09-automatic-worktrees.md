@@ -1,0 +1,59 @@
+---
+status: draft
+---
+# Starting and merging a slice needs no command from the owner
+
+**From:** the owner, 2026-12-16, on being handed `npm run slice:start -- 02` to run by hand: "couldn't this be made deterministic and automatic?" Designed in the worktree-protocol session the same day.
+
+## Goal
+A session on main starts and merges slices from start to finish. The owner's part shrinks to what only they can do: open the builder's window, say go, play the branch and approve it.
+
+Today that can't happen. In a session on the main checkout the sandbox mounts `.git/worktrees` read-only (the ART session's probe, 2026-12-16: `touch .git/worktrees/.probe` fails with "Read-only file system"). So `git worktree add` and `git worktree remove` fail there, and `slice:start` and `slice:merge` stop halfway: they commit the new status, then fail on the worktree. Claude Code's hooks run outside the sandbox (sandbox reference: "Programs configured in Claude Code can run with the same access you have on your computer, for example: … Command hooks"), so a hook can do the two git steps a session can't.
+
+## Done when
+- In any sandboxed session on main, `npm run slice:start -- NN` on a draft commits the slice as `building`. By the time the call's result reaches Claude, `.worktrees/NN-slug` exists on branch `slice/NN-slug`, and a note from the hook in Claude's context says so. No command is handed to the owner.
+- After the owner approves, `npm run slice:merge -- NN` in such a session ends with main fast-forwarded and the slice marked `merged`, and the worktree and branch gone.
+- `slice.mjs` checks whether it can write to the git folder's `worktrees/` before changing anything. In a terminal it does every step itself, as now. In the sandbox it does only the steps it can and says the hook does the rest. Running the same command again in a terminal finishes a start or merge that stopped halfway, which covers a machine without the hook.
+- The hook acts only when the Bash call ran `slice:start` or `slice:merge` (or `scripts/slice.mjs start|merge`), in the main checkout of a repo that has `slices/`. Each time it fires, it brings every slice in line with its status as committed on main: a `building` slice gets its worktree, and a `merged` slice loses its worktree and branch. A `dropped` slice is left to the owner.
+- The hook trusts nothing a session can write beyond a slice number and a filename:
+  - names come only from filenames matching `^\d{2}-[a-z0-9-]+\.md$` in `git ls-tree HEAD slices/`, never from a slice's header;
+  - it refuses if `.worktrees`, or the folder it would create or remove, is a symlink or resolves outside the repo root;
+  - it runs only `git worktree add`, `git worktree remove` and `git branch -d`, never `-D`, `--force` on anything but empty placeholders, npm or any code from the repo;
+  - git runs with `-c core.hooksPath=/dev/null` and a fixed environment.
+- It exits fast and silently on every other Bash call, in builder sessions (linked worktrees) and in repos without `slices/`.
+- Every action it takes, or refuses, is appended to `~/.local/state/slice-worktrees.log` with the time, repo, slice, command and result. Errors also reach Claude (exit 2, stderr).
+- The hook's tests pass: temporary git repos covering create on `building`, nothing on `draft`, remove on `merged`, a merged branch kept when its worktree holds real untracked files, and refusals for a symlinked `.worktrees`, a bad filename and a slug that escapes the repo.
+- `npm run dev` in `.worktrees/NN-slug` listens on 5173 + NN, with no flags and `strictPort`; in the main checkout it keeps 5173. The README, CLAUDE.md and `slice:start`'s message say "run `npm run dev` in the worktree".
+- A builder's first step is `npm ci` in its worktree (README, Building; CLAUDE.md rule 7), since a sandboxed `slice:start` can't install into a worktree that doesn't exist yet.
+- The README describes the hook, what it may and may not do, and how to install it, in a form that carries over after the jam.
+
+## Out of scope
+- Dropping a slice. It stays the owner's call, by hand.
+- Running npm, tests or anything else from the hook.
+- Starting the dev server automatically when a worktree window opens (a VS Code task). That's for the owner to decide later; see Pointers.
+- Claude Code's built-in worktrees (`claude -w`, the chat panel's worktree banner). Considered and passed over on 2026-12-16: they branch from the remote's default branch unless `worktree.baseRef` is `"head"`, use their own layout (`.claude/worktrees/<name>`, branch `worktree-<name>`), and the docs describe no way to start one from the VS Code panel.
+
+## Pointers
+- **What the docs say about hooks** (code.claude.com/docs/en, hooks reference, read 2026-12-16; parts were read only through a summary):
+  - A PostToolUse hook gets JSON on stdin with `cwd`, `tool_input.command` and `tool_response`. For a failed call, `tool_response` is the error text as a string. No exit code is documented.
+  - `hookSpecificOutput.additionalContext` reaches Claude; stderr from an exit-0 hook never does, and exit 2 shows stderr to Claude.
+  - The default timeout is 600 s, set per hook with `timeout`.
+  - Hooks from user, project and local settings merge.
+- **Where it lives:**
+  - The hook's source and tests go in this repo, beside `slice.mjs` (for example `scripts/slice-worktrees.py`), because the hook is part of the protocol and travels with it.
+  - What runs is an installed copy at `~/.local/bin/slice-worktrees`, mirrored in `~/dev/machine/home/.local/bin/`, which `bootstrap.sh` copies into place. Agents can't edit `~/.local/bin` (auto-mode rules, and outside every sandbox's writes), so a session can't change the copy that runs unsandboxed. Installing a new version is the owner's review step.
+  - The registration goes in `~/.claude/settings.json`, which only the owner edits, mirrored in `machine/home/.claude/settings.json`:
+    `{"hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/home/swabisan/.local/bin/slice-worktrees", "timeout": 60}]}]}}`
+- **Language:** the system Python at `/usr/bin/python3` (3.12), standard library only. Node comes through mise and may not be on a hook's PATH. The worktree logic in `slice.mjs` and in the hook will repeat each other; that's the price of keeping the code that runs unsandboxed out of reach of sessions.
+- **Opening the builder window:** the hook could run `code <worktree>`. Whether `code` can reach VS Code from a hook's environment is untested. Try it behind an opt-in flag; if it can't, the hook's note names the folder.
+- **Starting the dev server on its own:** a tracked `.vscode/tasks.json` task with `"runOptions": {"runOn": "folderOpen"}` would start `npm run dev` when a worktree window opens. `.vscode` is one of the names the sandbox protects, so the owner writes it. It would also start one in the main checkout.
+- **Precedent:** `~/dev/machine/TODO.md` sketches a PostToolUse hook on Bash for global dependencies, in the same shape.
+- **slice.mjs today:** `PROJECT` holds the base port, install command and checks. `start` commits `building` and then runs `git worktree add` and `npm ci`. `merge` fast-forwards, commits `merged`, then removes the worktree (falling back to `--force` when only empty placeholders remain) and runs `git branch -d`. The writability probe can create and delete a file in `git rev-parse --git-common-dir`/worktrees and treat EROFS or EACCES as "sandboxed".
+- **vite.config.ts:** the port can come from `basename(root)` when the parent folder is `.worktrees` and the name starts with two digits. Port numbers here are tooling, not gameplay, so CLAUDE.md rule 1 doesn't apply.
+- **This slice starts by hand:** until it's merged, the owner runs `npm run slice:start -- 09` in a terminal.
+
+## Hand-back
+<Builder: what changed, how to see it, the evidence, the critic's findings.>
+
+## For main
+<Builder: SPEC changes you want, follow-up slices, anything you noticed outside this slice.>
