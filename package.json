@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "economy": "node scripts/economy.mjs",
     "progression": "node scripts/progression-mc.mjs",
-    "weapons": "node scripts/weapons.mjs"
+    "weapons": "node scripts/weapons.mjs",
+    "roster": "node scripts/roster.mjs"
   },
   "dependencies": {
     "phaser": "^4.3.0"

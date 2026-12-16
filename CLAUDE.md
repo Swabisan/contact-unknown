@@ -26,6 +26,7 @@ Phaser 4 + TypeScript + Vite; Vitest for tests. Node 24.
 - `scripts/economy-sim.ts`: the economy simulation (a good and a bad player through a run loop modeled from the spec). `scripts/economy.mjs` runs it through Vite's module runner. Its player-model numbers (pace, extract streak) describe the simulated person, not the game, so they stay in the script.
 - `scripts/progression-mc.mjs`: a Monte Carlo of the redesign's run progression (hull, escalation, tolls, loot, extraction), in plain Node with none of `src/`. Its numbers are design hypotheses and a player model, so they stay in the script; the chosen ones move to tuning.ts when the redesign is built. SPEC's Open items record its results.
 - `scripts/weapons-sim.ts`: weapon band experiments. It runs the AI-vs-AI sim (`simulate`'s `onEncounter` hook) under candidate layouts of `TUNING.weapons[kind].bands` and compares fight length, endings, wins by hull class, and where each kind fires and how much hull damage it deals. `scripts/weapons.mjs` runs it. The layouts are design candidates, so they stay in the script; the chosen one moves to tuning.ts.
+- `scripts/roster-sim.ts`: the roster report behind `npm run roster` (`scripts/roster.mjs` runs it). It counts the AI-vs-AI sim by hull class and persona, and reads each persona's habits (moves, guards, weapons fired off-band, energy spent, runs) from the events. Config changes given on the command line are undone after the run.
 - `tests/`: rules tests, event tests, a save-and-reload test for the encounter state, a 500-game AI-vs-AI simulation that prints balance stats, and a check that the panel can find and save every number in tuning.ts. `fixtures.ts` builds encounters by hand for the rules tests. The tests read card numbers from `CARDS`, so tuning does not break them.
 
 Moves come from a `Controller` (local player, AI, later remote). The rules never know which kind it is. Screens draw only from a `PlayerView`, never from the full state.
@@ -39,6 +40,7 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 - `npm run typecheck`
 - `npm run economy`: economy sources and sinks, and a 10-minute good-vs-bad player simulation. Rerun after changing tuning.ts.
 - `npm run progression -- <mode>`: the redesign's progression Monte Carlo (`calibrate`, `clock`, `length`, `escalation`, `rewards`; no mode runs all, about a minute).
+- `npm run roster`: each hull class's and persona's score (wins plus half the fights nobody won; 50% is even), the hull-vs-hull matchups, each persona's habits and each persona on each hull, over 2000 seeded AI fights. Give config changes to compare them with tuning.ts: `-- HULLS.corvette.hull=14 HULLS.corvette.pool.scrambler=2 HULLS.corvette.core=laser,lance --fights 4000`.
 - `npm run weapons`: compare tuning.ts's weapon bands with each candidate layout over the same seeded AI fights. Name layouts to run only those, or give `kind=L,M,C` (`-- missile=1,0.5,0 --fights 1000`) to try a change.
 - `npm run package`: build, then write `release/contact-unknown-<version>.zip` for itch.io.
 
