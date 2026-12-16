@@ -1,5 +1,5 @@
 ---
-status: building
+status: review
 branch: slice/02-art-motion
 worktree: .worktrees/02-art-motion
 port: 5175
@@ -53,7 +53,41 @@ It starts with the owner's correction to the palette: "the enemy is always hosti
 - Sounds already play from the same events (`sfx.ts`). Leave them as they are.
 
 ## Hand-back
-<Builder: what changed, how to see it (port, seed, what to look at), the evidence, the critic's findings.>
+**Built 2026-12-16, in five feature commits and two small ones.** Nobody has looked at it on screen yet: there is no screenshot tool (slice 01), so the owner's playtest is the first look. What could be checked without a screen is under Evidence.
+
+**What changed**
+- **Palette** (`palette.ts`): the enemy is violet `#9b7bff` from the first turn, and nothing changes color when its pilot is identified; only the contact line's words change. The `unknown` role is now `intel`, pink `#ff4f8f`, on the sensors line, PILOT IDENTIFIED, and, once revealed, the deck list's frame and title, the HAND and ENERGY labels, and the frames of their hand's cards. Energy is a cold cyan `#5fdcff`. For the pick, `dusk-mint` is Dusk with mint energy `#5ff2b5`, one P press away. The greybox palette has the `intel` role too.
+- **Ambient motion** (`update()` in EncounterScene.ts): the stars drift sideways, nearer ones faster, wrapping inside the viewport, and the bright ones twinkle. The enemy ship bobs and rolls slightly. The active band's line breathes, and a ping runs out from the middle to the rails. Sensor static crawls sideways row by row, with a brighter scan line rolling down it.
+- **Combat effects** (new `fx.ts`), both ways:
+  - **Launch.** Your missiles climb away to the side and fade into the distance, since they land later; their missiles fly out of the ship trailing smoke. Your kinetic tracers fade halfway; theirs leave a tracer line. Energy weapons on both sides gather a charge.
+  - **Landing.** Their marks come in from the grid when the hit, intercept or dodge arrives. Your missiles arc down onto them from high on one side, and your kinetic tracers come in from halfway. Energy beams fire on the hit.
+  - **Defense.** Shields shimmer: an arc across your canopy, a shell round their ship. A shot stopped on a shield sends a ripple. Point defense tracers meet a missile and pop it, and a dodge jinks their ship aside or sends a tracer whipping past you.
+  - **Endings.** A destroyed enemy goes in a flash, a flat shockwave, fireballs, sparks, tumbling hull debris, smoke and late blasts. Your own destruction is blasts and smoke along the canopy's bottom edge. An enemy that disengages streaks off to the horizon.
+  - **Salvos.** A weapon dealing under 6 shows as a salvo of 3 (Swarm Missile, Autocannon); a heavier one as one big shot (Torpedo, Railgun).
+- **Shot marks** now wait unseen at the enemy ship until their own launch effect sends them out, and a landed mark waits on the grid for its hit, intercept or dodge, then flies in from there. Anything no event claims (a shot escaped by a disengage) falls away after the turn, as before.
+- **Kind icons** (new `icons.ts`): a chevron for missiles, a slug for kinetic, a bolt for energy, drawn as Graphics. They appear on hand cards, their hand and deck list, the deck inspector, the band names, the incoming shot marks (pointing down) and the YOUR SHOTS lines.
+- **Ships** (new `ships.ts`): all five hulls redrawn as shaded vector art. Each plate shades from a lit top to a dark underside in violet over space, with a bevel and panel grooves, glowing windows and dark ports or launch tubes. Engine glow shows round the hull's edges and through the frigate's intakes and the interdictor's emitter. Running lights blink left then right, and a strobe double-flashes. Shields and Tackle nets fit each hull.
+- **Timing** in `UI_TIMING.ambient` and `UI_TIMING.fx` in tuning.ts, all in the dev panel's Screen timing section. `effectGapMs` and `resolvePauseMs` are unchanged, and effects overlap, so a turn takes as long as before. The one exception is a destroyed ship: the next step waits `fx.explodeHoldMs` (700) instead of one 140 ms beat, so the result box comes about half a second later and the explosion shows before the box covers it.
+
+**How to see it.** In a terminal in this worktree, run `npm run dev -- --port 5175 --strictPort`, then open http://localhost:5175/?watch to watch AI against AI with random hulls, so every effect turns up. Play at http://localhost:5175/. P cycles dusk → dusk-mint → greybox. Things to look at:
+- **Pick:** energy in cyan (dusk) or mint (dusk-mint), against the violet enemy and pink intel.
+- At Long, whether each hull still reads, and whether the lights and glow are too much.
+- An enemy missile: its mark should fly out of the ship as its launch sound plays, step down the grid, then dive at you on the turn it lands.
+- An explosion, and whether `explodeHoldMs` is long enough before the result box, or too long.
+- Greybox: kinds apart by icon, sides by position and words.
+- Whether the static crawl or the band ping draws the eye too much. Speeds are in the dev panel (`ambient · staticCrawl`, `ambient · pulseMs`).
+
+**Evidence**
+- `npm run typecheck`, `npm test` (67 tests: devTuning finds and saves every new timing, wiki unchanged) and `npm run build` pass, rebased on main at bf69444.
+- A throwaway harness in my scratchpad, not committed, loaded fx.ts, ships.ts and icons.ts through Vite's module runner, with `phaser` stubbed and every Graphics call recorded. It played every effect at Close and at Long scale, in a corner and at the edges, plus all five hulls and the unknown diamond for 6 seconds of animation, and all three icons upright and pointing down. Over 112,000 draw calls it found no NaN or infinite coordinate and no alpha out of range. `onEnd` fired exactly once per effect, nothing drew after it ended, and `clear()` dropped pending effects without calling them. All of it together makes 62 distinct gradients, against Phaser's cache of 256, so fading glows don't churn it.
+- Not checked: how it looks, its frame rate, and the event-to-effect mapping in the scene. Those need the screen.
+
+**Critic**
+Run on 2026-12-16 (qwen3.5:9b through Ollama, 687 s, on a diff of about 39,000 prompt tokens). It returned no findings, so there is nothing to mark fixed or rejected. The model spent its whole output budget thinking (`done_reason: length`, 26,570 tokens), and its answer came back empty. In its thinking it raised one candidate after another and cleared nearly all of them itself. The one it kept coming back to without settling was the shot-mark lifecycle in `placeShots` (`unlaunched`, `landing`), and it misread two things there. It took `want` as built from your outgoing shots, and `placeShots` as running every frame. In fact `want` is built from `incoming`, and `placeShots` runs on each render. I traced the lifecycle again and found no defect: each mark is claimed by its launch or landing event or flushed at the end of `playEffects`, and `resetViewport` destroys whatever is left. I did not rerun it with other settings. The run is saved at /home/swabisan/dev/notes/critic-test/runs/20261216-025830-.critic-qwen3.5_9b.json. A diff this size may be more than this model can review within its output budget, which is worth knowing for the protocol.
 
 ## For main
-<Builder: SPEC changes you want, follow-up slices, anything you noticed outside this slice.>
+- **SPEC, Art direction:** once the owner picks the energy color, replace "The energy color is picked at the playtest of the slice that builds this" with the pick. The losing palette (`dusk-mint`, or cyan in `dusk`) comes out of `PALETTES` before the merge: I can do that here once the owner says which.
+- **SPEC, Art direction, a wording question:** "Everything a side does takes that side's color: … shots …" sits beside "the weapon kinds take … their shots in flight". The build follows the code that was here: projectiles (trails, tracers, beams, marks) are in their kind's color, and what a side does round them (shields, point defense, Tackle nets, blocked hits) is in the side's color. An explosion's fire is in the color of whoever caused it: orange when you destroy them, violet when they destroy you. The SPEC line could say so.
+- **Slice 07:** the icons are `kindIcon(g, kind, x, y, size, color, alpha, down)` in `src/client/icons.ts`, and the scene's `icon()` helper wraps it. Its pointer to `shotList` is out of date: the YOUR SHOTS text list became one line per shot (`shotLine`) with a kind icon. Incoming marks now have a lifecycle (`unlaunched` → `launchMark`, `landing` → `takeLanding`) that ties them to the launch and landing effects; a redesign of `drawShotMark` can keep it, and only how a mark looks needs to change.
+- **A bug from before this slice:** the enemy's Redraw banner ("ENEMY · Redraw: a new hand") never shows. The driver sends the `redraw` event with the `committed` step, and the scene plays effects only for `resolved`. A small fix for whichever slice touches the encounter flow next: handle `redraw` in the `committed` branch of `onEvent`, as `commitRejected` is.
+- **Possible follow-up:** your shots in flight are still the YOUR SHOTS list, not marks on the grid. Slice 07 already covers where they go.
