@@ -307,6 +307,15 @@ export const UI_TIMING = {
   floatMs: 900, // a damage number rising and fading
   bannerMs: 1400, // what the enemy revealed, shown across the viewport
   shakeMs: 220, // the view shaking when you are hit
+  // Motion in the viewport that never stops.
+  ambient: {
+    starDrift: 5, // pixels a second the nearest stars drift; farther ones drift slower
+    twinkleMs: 2800, // one twinkle of a bright star
+    bobMs: 3600, // one bob of the enemy ship, up and back down
+    pulseMs: 1800, // one pulse running out along the active band's line
+    staticStepMs: 90, // sensor static moves on a step this often
+    staticCrawl: 36, // pixels a second sensor static crawls sideways
+  },
 };
 
 /**

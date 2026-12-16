@@ -68,11 +68,41 @@ const SHIP_AT = [
   { y: 176, scale: 0.75 },
   { y: 258, scale: 1.25 },
 ] as const;
-/** The starfield behind the viewport: how many stars, the share drawn large and bright, and its fixed seed. */
-const STARS = { count: 160, brightShare: 0.07, seed: 1977 };
+/**
+ * The starfield behind the viewport: how many stars, the share drawn large and bright, and its
+ * fixed seed. Each star drifts at a share of UI_TIMING.ambient.starDrift by its depth, from
+ * `farthest` to 1 (the bright ones are the nearest), wrapping round inside the viewport.
+ */
+const STARS = { count: 160, brightShare: 0.07, seed: 1977, farthest: 0.25 };
+/** Where the viewport has text (the HUD, the band labels, their hand), stars stay faint, so none reads as punctuation. */
+const STAR_QUIET = { top: 58, right: 180, fade: 30 };
+/** How far the enemy ship bobs and rolls at full size, in pixels and degrees: it shrinks with the ship at Long. */
+const BOB = { px: 4, rollDeg: 1.2 };
 const halfWidth = (y: number) => ((y - HORIZON) / (GRID_BOTTOM - HORIZON)) * RAIL_SPREAD;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** 0 → 1 → 0 once every `ms`, smoothly. */
+const wave = (now: number, ms: number, phase = 0) => 0.5 - 0.5 * Math.cos(((now / ms + phase) % 1) * Math.PI * 2);
+
+interface Star {
+  x: number; // where it started, before drifting
+  y: number;
+  r: number;
+  alpha: number;
+  color: number;
+  depth: number; // its share of the drift speed
+  bright: boolean;
+  phase: number; // where in its twinkle it starts
+}
+
+/** A patch of sensor static, redrawn as it crawls. Its Graphics lives in `layer`, so the next render replaces it. */
+interface StaticPatch {
+  g: Phaser.GameObjects.Graphics;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 interface Focusable {
   id: string;
@@ -94,9 +124,16 @@ interface ShotMark {
 }
 
 export class EncounterScene extends Phaser.Scene {
-  private backdrop!: Phaser.GameObjects.Container; // space and its stars, under everything: redrawn when the palette changes
+  private backdrop!: Phaser.GameObjects.Container; // space, under everything: redrawn when the palette changes
+  private starfield!: Phaser.GameObjects.Graphics; // the stars, redrawn every frame as they drift
+  private stars: Star[] = [];
   private layer!: Phaser.GameObjects.Container; // redrawn on every change
-  private ship!: Phaser.GameObjects.Container; // the enemy silhouette: kept, so it can slide between bands
+  private ambient!: Phaser.GameObjects.Graphics; // the active band's pulse, redrawn every frame
+  private activeBand: { y: number; color: string } | null = null; // set by each render
+  private statics: StaticPatch[] = []; // the static in `layer`, set by each render
+  private staticStep = -1;
+  private ship!: Phaser.GameObjects.Container; // the enemy: kept, so it can slide between bands
+  private shipBody!: Phaser.GameObjects.Container; // inside `ship`: the silhouette, bobbing on its own
   private shotLayer!: Phaser.GameObjects.Container;
   private fx!: Phaser.GameObjects.Container; // effects that play once and remove themselves
   private overlay!: Phaser.GameObjects.Container; // the result box and the focus ring, over everything
@@ -129,9 +166,13 @@ export class EncounterScene extends Phaser.Scene {
 
   create() {
     this.backdrop = this.add.container(0, 0).setDepth(-1);
+    this.starfield = this.add.graphics().setDepth(-1);
     this.drawBackdrop();
     this.layer = this.add.container(0, 0).setDepth(0);
+    this.ambient = this.add.graphics().setDepth(0.5);
     this.ship = this.add.container(CX, SHIP_AT[0].y).setDepth(1);
+    this.shipBody = this.add.container(0, 0);
+    this.ship.add(this.shipBody);
     this.shotLayer = this.add.container(0, 0).setDepth(2);
     this.fx = this.add.container(0, 0).setDepth(3);
     this.overlay = this.add.container(0, 0).setDepth(4);
@@ -184,7 +225,7 @@ export class EncounterScene extends Phaser.Scene {
 
   private resetViewport() {
     this.tweens.killTweensOf(this.ship);
-    this.ship.removeAll(true);
+    this.shipBody.removeAll(true);
     this.ship.setPosition(CX, SHIP_AT[0].y).setScale(SHIP_AT[0].scale).setAlpha(1).setVisible(true);
     this.shipLook = '';
     this.shipRange = null;
@@ -388,8 +429,8 @@ export class EncounterScene extends Phaser.Scene {
   // ── Drawing ───────────────────────────────────────────────────────
 
   /**
-   * Space out of the cockpit: the viewport's fill and a starfield in the palette's star colors.
-   * The stars come from a fixed seed, so they stay put between palettes and encounters.
+   * Space out of the cockpit: the viewport's fill, and a starfield in the palette's star colors.
+   * The stars come from a fixed seed, so they are the same between palettes and encounters.
    */
   private drawBackdrop() {
     this.backdrop.removeAll(true);
@@ -397,17 +438,81 @@ export class EncounterScene extends Phaser.Scene {
     this.backdrop.add(g);
     g.fillStyle(hex(P.space));
     g.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h);
-    if (!P.stars.length) return;
     const rng = mulberry32(STARS.seed);
-    // Where the viewport has text (the HUD, the band labels, their hand), stars stay faint, so none reads as punctuation.
-    const nearText = (x: number, y: number) => y < 58 || y > GRID_BOTTOM || x > VIEW.x + VIEW.w - 180;
-    for (let i = 0; i < STARS.count; i++) {
-      const x = VIEW.x + rng() * VIEW.w;
-      const y = VIEW.y + rng() * VIEW.h;
-      const faint = nearText(x, y);
-      const bright = rng() < STARS.brightShare && !faint;
-      g.fillStyle(hex(pick(P.stars, rng)), bright ? 0.7 + rng() * 0.3 : (0.15 + rng() * 0.45) * (faint ? 0.5 : 1));
-      g.fillCircle(x, y, bright ? 1.2 + rng() * 0.8 : 0.5 + rng() * 0.6);
+    this.stars = !P.stars.length
+      ? []
+      : Array.from({ length: STARS.count }, () => {
+          const bright = rng() < STARS.brightShare;
+          const depth = bright ? 1 : STARS.farthest + rng() * (0.7 - STARS.farthest);
+          return {
+            x: VIEW.x + rng() * VIEW.w,
+            y: VIEW.y + rng() * VIEW.h,
+            r: bright ? 1.2 + rng() * 0.8 : 0.5 + rng() * 0.6,
+            alpha: bright ? 0.7 + rng() * 0.3 : 0.15 + rng() * 0.45,
+            color: hex(pick(P.stars, rng)),
+            depth,
+            bright,
+            phase: rng(),
+          };
+        });
+    this.drawStars(this.time.now);
+  }
+
+  /** The stars where their drift has taken them, wrapping round inside the viewport. */
+  private drawStars(now: number) {
+    const g = this.starfield;
+    g.clear();
+    const left = VIEW.x + 3;
+    const span = VIEW.w - 6;
+    const drift = (now / 1000) * UI_TIMING.ambient.starDrift;
+    const quietX = VIEW.x + VIEW.w - STAR_QUIET.right;
+    for (const s of this.stars) {
+      const x = left + ((((s.x - left - drift * s.depth) % span) + span) % span);
+      // 1 in the open, 0 where the viewport has text: there a star dims to half and shrinks to a plain dot.
+      const open = s.y < STAR_QUIET.top || s.y > GRID_BOTTOM ? 0 : Math.min(1, Math.max(0, (quietX - x) / STAR_QUIET.fade));
+      const twinkle = s.bright ? 0.75 + 0.25 * wave(now, UI_TIMING.ambient.twinkleMs, s.phase) : 1;
+      const r = s.bright ? 0.8 + (s.r - 0.8) * open : s.r;
+      g.fillStyle(s.color, s.alpha * twinkle * (0.5 + 0.5 * open));
+      g.fillCircle(x, s.y, r);
+    }
+  }
+
+  /** Motion that never stops: drifting stars, the bobbing ship, the active band's pulse and crawling static. */
+  update() {
+    const now = this.time.now;
+    const a = UI_TIMING.ambient;
+    this.drawStars(now);
+    this.shipBody.y = (wave(now, a.bobMs) - 0.5) * 2 * BOB.px;
+    this.shipBody.angle = (wave(now, a.bobMs * 1.618, 0.3) - 0.5) * 2 * BOB.rollDeg;
+    this.drawPulse(now);
+    const step = Math.floor(now / a.staticStepMs);
+    if (step !== this.staticStep) {
+      this.staticStep = step;
+      for (const patch of this.statics) this.drawStatic(patch, now);
+    }
+  }
+
+  /** The active band's line breathes, and a ping runs out from the middle to the rails. */
+  private drawPulse(now: number) {
+    const g = this.ambient;
+    g.clear();
+    const band = this.activeBand;
+    if (!band) return;
+    const color = hex(band.color);
+    const hw = halfWidth(band.y);
+    const breath = wave(now, UI_TIMING.ambient.pulseMs);
+    g.lineStyle(7, color, 0.06 + 0.1 * breath);
+    g.lineBetween(CX - hw, band.y, CX + hw, band.y);
+    const p = (now % UI_TIMING.ambient.pulseMs) / UI_TIMING.ambient.pulseMs;
+    const reach = hw * Math.sin((p * Math.PI) / 2);
+    const len = 46 * (1 - p * 0.5);
+    for (const side of [-1, 1]) {
+      const head = CX + side * reach;
+      const tail = CX + side * Math.max(0, reach - len);
+      g.lineStyle(5, color, 0.22 * (1 - p));
+      g.lineBetween(tail, band.y, head, band.y);
+      g.lineStyle(2, hex(P.bright), 0.85 * (1 - p));
+      g.lineBetween(CX + side * Math.max(0, reach - len * 0.35), band.y, head, band.y);
     }
   }
 
@@ -415,6 +520,8 @@ export class EncounterScene extends Phaser.Scene {
     this.layer.removeAll(true);
     this.overlay.removeAll(true);
     this.focusables = [];
+    this.statics = [];
+    this.activeBand = null;
     this.cameras.main.setBackgroundColor(P.page);
     const v = this.view;
     if (!v) return;
@@ -454,6 +561,7 @@ export class EncounterScene extends Phaser.Scene {
       const color = kind ? P.kind[kind] : P.bright;
       g.lineStyle(on ? 2 : 1, on ? hex(color) : mix(P.space, color, 0.35));
       g.lineBetween(CX - halfWidth(y), y, CX + halfWidth(y), y);
+      if (on) this.activeBand = { y, color };
       const [name, detail] = bandLabel(r as RangeIndex);
       const t = this.label(0, y - 30, name, 13, on ? color : P.dim);
       t.setX(VIEW.x + VIEW.w - 10 - t.width);
@@ -503,8 +611,8 @@ export class EncounterScene extends Phaser.Scene {
     const hull = v.enemy.hullClass;
     const look = `${hull}:${P.enemy}`;
     if (look !== this.shipLook) {
-      this.ship.removeAll(true);
-      this.ship.add(silhouette(this, hull, P.enemy));
+      this.shipBody.removeAll(true);
+      this.shipBody.add(silhouette(this, hull, P.enemy));
       this.shipLook = look;
     }
     const at = SHIP_AT[v.range];
@@ -1053,23 +1161,44 @@ export class EncounterScene extends Phaser.Scene {
     });
   }
 
-  /** Hidden information: sensor static. The pattern depends only on position, so it does not flicker. */
+  /** Hidden information: sensor static, crawling (update() redraws it). Its caption sits on top. */
   private staticBlock(x: number, y: number, w: number, h: number, caption?: string) {
-    const g = this.graphics();
+    const patch = { g: this.graphics(), x, y, w, h };
+    this.statics.push(patch);
+    this.drawStatic(patch, this.time.now);
+    if (caption) this.label(x + 8, y + h / 2 - 9, caption, 12, P.dim, undefined, P.panel);
+  }
+
+  /**
+   * One patch of static at a moment: rows of dashes, each row's pattern fixed by its place and
+   * sliding sideways at its own speed and direction, with a brighter scan line rolling down.
+   */
+  private drawStatic({ g, x, y, w, h }: StaticPatch, now: number) {
+    g.clear();
     g.fillStyle(hex(P.static));
     g.fillRect(x, y, w, h);
-    g.lineStyle(1, hex(P.staticLine));
     let seed = (x * 7919 + y * 104729) & 0x7fffffff;
     const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const t = now / 1000;
+    const inner = w - 4; // the pattern repeats across the patch's inside, so it wraps without a seam
+    const scan = y + ((t * UI_TIMING.ambient.staticCrawl * 1.5) % (h + 24)) - 12;
     for (let yy = y + 2; yy < y + h - 1; yy += 3) {
-      let xx = x + 2 + rnd() * 12;
-      while (xx < x + w - 4) {
+      const speed = (0.4 + rnd() * 0.9) * (rnd() < 0.5 ? -1 : 1);
+      const shift = (((t * UI_TIMING.ambient.staticCrawl * speed) % inner) + inner) % inner;
+      const lit = Math.max(0, 1 - Math.abs(yy - scan) / 10);
+      g.lineStyle(1, lit > 0 ? mix(P.staticLine, P.dim, lit * 0.45) : hex(P.staticLine));
+      let at = rnd() * 12;
+      while (at < inner) {
         const len = 3 + rnd() * 18;
-        g.lineBetween(xx, yy, Math.min(x + w - 2, xx + len), yy);
-        xx += len + 4 + rnd() * 16;
+        const gap = 4 + rnd() * 16;
+        // A dash, slid along and wrapped round: it may come out in two pieces.
+        const a = (at + shift) % inner;
+        const b = a + Math.min(len, inner - at);
+        g.lineBetween(x + 2 + a, yy, x + 2 + Math.min(b, inner), yy);
+        if (b > inner) g.lineBetween(x + 2, yy, x + 2 + (b - inner), yy);
+        at += len + gap;
       }
     }
-    if (caption) this.label(x + 8, y + h / 2 - 9, caption, 12, P.dim, undefined, P.panel);
   }
 
   private card(
