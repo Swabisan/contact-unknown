@@ -79,6 +79,8 @@ export type HullClassId = 'corvette' | 'frigate' | 'monitor';
 
 export interface HullDef {
   name: string;
+  /** Its role in a sentence or two: how it means to fight (WIKI.md). */
+  about: string;
   hull: number;
   /** Always in the deck. */
   core: CardId[];
@@ -87,24 +89,23 @@ export interface HullDef {
 }
 
 export const HULLS: Record<HullClassId, HullDef> = {
-  // A brawler: rushes to Close, pins the enemy there, and burns it.
   corvette: {
     name: 'Corvette',
+    about: 'A brawler: rushes to Close, pins the enemy there, and burns it.',
     hull: 12,
     core: ['laser', 'laser', 'lance', 'afterburner', 'tractor', 'deflector'],
     pool: { laser: 2, lance: 2, scrambler: 1, web: 1, evasive: 1, afterburner: 1, lock: 2, deflector: 1, autocannon: 1, jammer: 1, pointDefense: 1 },
   },
-  // Mixed: kinetic at Medium, with Tackle, a missile, and lasers for a brawler that gets past.
   frigate: {
     name: 'Frigate',
+    about: 'Mixed: kinetic guns at Medium, with Tackle, a missile, and lasers for a brawler that gets past.',
     hull: 16,
     core: ['railgun', 'railgun', 'autocannon', 'swarm', 'web', 'laser'],
     pool: { railgun: 1, autocannon: 2, swarm: 1, torpedo: 1, laser: 2, scrambler: 1, evasive: 1, deflector: 2, pointDefense: 1, jammer: 1, lock: 1, scan: 1 },
   },
-  // A missile boat: stays at Long and lands its volleys two turns out. It holds Long with Thrust,
-  // so a brawler with an Afterburner can still reach it.
   monitor: {
     name: 'Monitor',
+    about: 'A missile boat: stays at Long and lands its volleys two turns out. It holds Long with Thrust, so a brawler with an Afterburner can still reach it.',
     hull: 12,
     core: ['torpedo', 'torpedo', 'swarm', 'swarm', 'pointDefense', 'deflector'],
     pool: { torpedo: 1, swarm: 1, aegis: 2, deflector: 1, pointDefense: 1, reverse: 1, stationKeep: 1, scan: 1, jammer: 1, railgun: 1 },

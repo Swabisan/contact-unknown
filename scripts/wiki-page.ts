@@ -1,0 +1,210 @@
+/**
+ * The wiki: every game object in src/data/tuning.ts on one reference page, WIKI.md.
+ * `npm run wiki` (scripts/wiki.mjs) writes it; tests/wiki.test.ts fails when WIKI.md
+ * no longer matches tuning.ts, so it stays current as the numbers change.
+ *
+ * Everything on the page comes from tuning.ts and the rules code that reads it (damage at
+ * each range, card text), and the captain numbers are described by their comments in
+ * tuning.ts, so nothing here repeats a number or a description.
+ */
+import {
+  CAPTAINS,
+  CARDS,
+  CARD_ORDER,
+  HULLS,
+  PERSONAS,
+  RANGE_NAMES,
+  TUNING,
+  WEAPON_KINDS,
+  type CaptainId,
+  type CardDef,
+  type CardId,
+  type CardType,
+  type HullClassId,
+  type PersonaId,
+  type RangeIndex,
+  type WeaponKind,
+} from '../src/data/tuning';
+import { bestRange, damageAt, flightOf } from '../src/rules/cards';
+import { cardText } from '../src/rules/describe';
+
+const RANGES: RangeIndex[] = [0, 1, 2];
+const HULL_IDS = Object.keys(HULLS) as HullClassId[];
+const PERSONA_IDS = Object.keys(PERSONAS) as PersonaId[];
+const CAPTAIN_IDS = Object.keys(CAPTAINS) as CaptainId[];
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+const pct = (x: number) => `${Math.round(100 * x)}%`;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const anchor = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+const row = (cells: (string | number)[]) => `| ${cells.join(' | ')} |`;
+const table = (head: string[], rows: (string | number)[][]) => [row(head), row(head.map(() => '---')), ...rows.map(row)].join('\n');
+
+/** When a shot lands, in words. */
+const lands = (flight: number) => (flight === 0 ? 'at once' : `${plural(flight, 'turn')} later`);
+
+/** The counter cards for a weapon kind: the cards whose stat stops that kind's shots (encounter.ts, shieldPhase). */
+const COUNTER_STAT: Partial<Record<WeaponKind, keyof CardDef>> = { missile: 'intercept', kinetic: 'dodge' };
+function countersOf(kind: WeaponKind): string {
+  const stat = COUNTER_STAT[kind];
+  const cards = stat ? CARD_ORDER.filter((id) => CARDS[id][stat]).map((id) => CARDS[id].name) : [];
+  return [...cards, 'shields'].join(', ');
+}
+
+/** Where a card is found: hull classes that always carry it (core) or may draw it (pool, with its weight). */
+function foundIn(id: CardId): string {
+  const places = HULL_IDS.flatMap((h) => {
+    const core = HULLS[h].core.filter((c) => c === id).length;
+    const weight = HULLS[h].pool[id];
+    const parts = [core ? `core ×${core}` : '', weight ? `pool ${weight}` : ''].filter(Boolean);
+    return parts.length ? [`${HULLS[h].name} (${parts.join(', ')})`] : [];
+  });
+  return places.join(', ') || 'no hull class';
+}
+
+/** The comment after each number in the CaptainDef interface: what the number means. */
+function captainNotes(tuningSource: string): Record<string, string> {
+  const body = /export interface CaptainDef \{([\s\S]*?)\n\}/.exec(tuningSource)?.[1] ?? '';
+  return Object.fromEntries([...body.matchAll(/^\s+(\w+): number; \/\/ (.+)$/gm)].map((m) => [m[1], m[2]]));
+}
+
+function cardSection(type: CardType, title: string, intro: string): string {
+  const ids = CARD_ORDER.filter((id) => CARDS[id].type === type);
+  const rows = ids.map((id) => [`**${CARDS[id].name}**`, CARDS[id].cost, cardText(CARDS[id]), foundIn(id)]);
+  return [`### ${title}`, intro, table(['Card', 'Cost', 'Text', 'Found in'], rows)].filter(Boolean).join('\n\n');
+}
+
+function weaponSection(): string {
+  const ids = CARD_ORDER.filter((id) => CARDS[id].type === 'weapon');
+  const rows = ids.map((id) => {
+    const c = CARDS[id];
+    const best = bestRange(c);
+    return [
+      `**${c.name}**`,
+      c.kind!,
+      c.cost,
+      ...RANGES.map((r) => (r === best ? `**${damageAt(c, r)}**` : damageAt(c, r) || '–')),
+      lands(flightOf(c)),
+      (damageAt(c, best) / Math.max(1, c.cost)).toFixed(1),
+      foundIn(id),
+    ];
+  });
+  return [
+    '### Weapons',
+    'Damage at each range, before Target Lock; the bold number is the range where it hits hardest. Per energy: its best damage for each point of energy it costs.',
+    table(['Card', 'Kind', 'Cost', ...RANGE_NAMES, 'Lands', 'Per energy', 'Found in'], rows),
+  ].join('\n\n');
+}
+
+function hullSection(id: HullClassId): string {
+  const h = HULLS[id];
+  const count = (cards: CardId[]) => {
+    const n = new Map<CardId, number>();
+    for (const c of cards) n.set(c, (n.get(c) ?? 0) + 1);
+    return CARD_ORDER.filter((c) => n.has(c)).map((c) => `${CARDS[c].name}${n.get(c)! > 1 ? ` ×${n.get(c)}` : ''}`);
+  };
+  const pool = CARD_ORDER.filter((c) => h.pool[c]);
+  const weight = sum(pool.map((c) => h.pool[c]!));
+  const drawn = Math.max(0, TUNING.deckSize - h.core.length);
+  const coreGuns = (r: RangeIndex) => sum(h.core.map((c) => damageAt(CARDS[c], r)));
+  return [
+    `### ${h.name}`,
+    h.about,
+    [
+      `- **Hull:** ${h.hull}`,
+      `- **Core** (always in the deck): ${count(h.core).join(', ')}`,
+      `- **Pool:** the other ${plural(drawn, 'card')} of its ${TUNING.deckSize}-card deck are drawn from these, by weight (no more than ${TUNING.maxCopies} of a card in all): ` +
+        pool.map((c) => `${CARDS[c].name} ${h.pool[c]} (${pct(h.pool[c]! / weight)})`).join(', '),
+      `- **Core weapons together deal:** ${RANGES.map((r) => `${coreGuns(r)} at ${RANGE_NAMES[r]}`).join(', ')}`,
+    ].join('\n'),
+  ].join('\n\n');
+}
+
+export function wiki(tuningSource: string): string {
+  const notes = captainNotes(tuningSource);
+  const params = Object.keys(CAPTAINS[CAPTAIN_IDS[0]]).filter((k) => typeof CAPTAINS[CAPTAIN_IDS[0]][k as keyof (typeof CAPTAINS)['reckless']] === 'number');
+  const R = TUNING.reveal;
+  const shows: [number, string][] = [
+    [R.hullClass, 'their hull class'],
+    [R.deckList, 'their deck list'],
+    [R.hand, 'their hand'],
+    [R.pilot, 'who the pilot is'],
+    [R.energy, 'their stored energy'],
+  ];
+  const levelRows = Array.from({ length: R.max - R.min + 1 }, (_, i) => R.min + i).map((level) => {
+    const at = RANGES.filter((r) => R.byRange[r] === level).map((r) => RANGE_NAMES[r]);
+    const below = RANGES.filter((r) => R.byRange[r] === level - 1).map((r) => RANGE_NAMES[r]);
+    const reached = at.length ? at.join(', ') : below.length ? `${below.join(', ')}, with an Active Scan` : 'Active Scans';
+    return [level, reached, shows.filter(([l]) => l === level).map(([, s]) => s).join(', ')];
+  });
+
+  const sections = [
+    '# Contact: Unknown wiki',
+    'Every ship, persona, card and weapon in the game, with its numbers from `src/data/tuning.ts`. ' +
+      'This page is generated: run `npm run wiki` after changing tuning.ts, and don\'t edit it by hand (`tests/wiki.test.ts` fails when it falls behind). ' +
+      'SPEC.md has the design and the reasons behind it.',
+    '- [Rules at a glance](#rules-at-a-glance)\n- [Weapon kinds](#weapon-kinds)\n- [Cards](#cards)\n- [Hull classes](#hull-classes)\n- [NPC personas](#npc-personas)\n- [Captains](#captains)',
+
+    '## Rules at a glance',
+    [
+      `- **Turn:** both ships draw back to ${TUNING.handSize} cards and gain ${TUNING.energyPerTurn} energy (unspent energy carries over, up to ${TUNING.energyMax}), then commit face-down; both commits resolve together: disengage, maneuvers, sensors, shields, weapons.`,
+      `- **Decks:** ${TUNING.deckSize} cards, no more than ${TUNING.maxCopies} of one card: the hull class's core, the rest drawn from its pool.`,
+      `- **Range:** ${RANGE_NAMES.join(', ')}. Encounters start at ${RANGE_NAMES[TUNING.startRange]}. Both ships' moves add up.`,
+    ].join('\n'),
+    '### Base actions',
+    'Always available, whatever the hand holds.',
+    table(
+      ['Action', 'Cost', 'Effect'],
+      [
+        ['**Thrust**', `${TUNING.thrust.cost} energy`, `Move ${plural(TUNING.thrust.move, 'range band')} in or out.`],
+        ['**Brace**', `${TUNING.brace.cost} energy`, `Block ${TUNING.brace.shield} damage this turn.`],
+        ['**Redraw**', `${TUNING.redraw.cost} energy`, 'Draw a whole new hand, then discard the old one. Once a turn, while committing.'],
+        [
+          '**Disengage**',
+          `${RANGES.map((r) => `${TUNING.disengage.toll[r]} hull at ${RANGE_NAMES[r]}`).join(', ')}`,
+          `Leave before anything else resolves, escaping the shots in flight; the enemy wins. Allowed from Long to ${RANGE_NAMES[TUNING.disengage.closest]}; refused if the toll would take the last hull or a Scrambler holds the ship.`,
+        ],
+      ],
+    ),
+    '### Sensors',
+    'Range sets how deep your sensors see; an Active Scan sees one level deeper next turn, and an enemy Jammer one level less.',
+    table(['Level', 'Reached at', 'Shows'], levelRows),
+
+    '## Weapon kinds',
+    'A weapon\'s kind sets its damage at each range (a share of the card\'s damage, rounded, at least 1; Target Lock adds after) and when its shot lands. Shots in flight are seen by both ships.',
+    table(
+      ['Kind', 'Hits hardest at', ...RANGE_NAMES, 'Lands', 'Stopped by'],
+      WEAPON_KINDS.map((k) => {
+        const w = TUNING.weapons[k];
+        const best = RANGES.reduce((b, r) => (w.bands[r] > w.bands[b] ? r : b), RANGES[0]);
+        return [`**${k}**`, RANGE_NAMES[best], ...RANGES.map((r) => (w.bands[r] ? pct(w.bands[r]) : 'can\'t fire')), lands(w.flight), countersOf(k)];
+      }),
+    ),
+
+    '## Cards',
+    `Card text fills in each card's numbers. Found in: the hull classes that always carry the card (core) or may draw it (pool, with its weight).`,
+    weaponSection(),
+    cardSection('maneuver', 'Maneuvers', 'Resolve first, so they set the range the weapons fire at.'),
+    cardSection('sensor', 'Sensors', 'Resolve second.'),
+    cardSection('shield', 'Shields', 'Resolve third, against the shots that land this turn.'),
+    cardSection('tackle', 'Tackle', `Fire with the weapons, at ${TUNING.tackle.ranges.map((r) => RANGE_NAMES[r]).join(' and ')}, and land at once; the effect holds the enemy next turn. A Jammer breaks it.`),
+
+    '## Hull classes',
+    `Every encounter picks each NPC's hull class at random. ${HULL_IDS.map((h) => `[${HULLS[h].name}](#${anchor(HULLS[h].name)})`).join(', ')}.`,
+    ...HULL_IDS.map(hullSection),
+
+    '## NPC personas',
+    'Each NPC pilot is a persona: a name the sensors reveal at Close, a line on its habits (shown in the log then), and the captain it flies by. Any persona flies any hull class; every encounter picks both at random.',
+    table(
+      ['Persona', 'Captain', 'Habits'],
+      PERSONA_IDS.map((p) => [`**${PERSONAS[p].name}**`, `[${CAPTAINS[PERSONAS[p].captain].name}](#captains)`, PERSONAS[p].blurb]),
+    ),
+
+    '## Captains',
+    'A captain is a playstyle: the numbers the AI decides by. It scores every commit it can afford, and most numbers are what something is worth to it, in points of damage dealt.',
+    table(
+      ['Number', ...CAPTAIN_IDS.map((c) => CAPTAINS[c].name), 'What it means'],
+      params.map((k) => [`\`${k}\``, ...CAPTAIN_IDS.map((c) => CAPTAINS[c][k as keyof (typeof CAPTAINS)[CaptainId]]), notes[k] ?? '']),
+    ),
+  ];
+  return sections.join('\n\n') + '\n';
+}

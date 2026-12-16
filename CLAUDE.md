@@ -1,6 +1,6 @@
 # Contact: Unknown (leading name)
 
-5-day solo game jam, started 2026-12-14. [SPEC.md](SPEC.md) is the source of truth; [LATER.md](LATER.md) lists features cut from the jam.
+5-day solo game jam, started 2026-12-14. [SPEC.md](SPEC.md) is the source of truth; [LATER.md](LATER.md) lists features cut from the jam; [WIKI.md](WIKI.md) lists every ship, persona, card and weapon with its numbers, generated from tuning.ts.
 
 ## Spec summary
 
@@ -27,6 +27,7 @@ Phaser 4 + TypeScript + Vite; Vitest for tests. Node 24.
 - `scripts/progression-mc.mjs`: a Monte Carlo of the redesign's run progression (hull, escalation, tolls, loot, extraction), in plain Node with none of `src/`. Its numbers are design hypotheses and a player model, so they stay in the script; the chosen ones move to tuning.ts when the redesign is built. SPEC's Open items record its results.
 - `scripts/weapons-sim.ts`: weapon band experiments. It runs the AI-vs-AI sim (`simulate`'s `onEncounter` hook) under candidate layouts of `TUNING.weapons[kind].bands` and compares fight length, endings, wins by hull class, and where each kind fires and how much hull damage it deals. `scripts/weapons.mjs` runs it. The layouts are design candidates, so they stay in the script; the chosen one moves to tuning.ts.
 - `scripts/roster-sim.ts`: the roster report behind `npm run roster` (`scripts/roster.mjs` runs it). It counts the AI-vs-AI sim by hull class and persona, and reads each persona's habits (moves, guards, weapons fired off-band, energy spent, runs) from the events. Config changes given on the command line are undone after the run.
+- `scripts/wiki-page.ts`: writes WIKI.md from tuning.ts (`scripts/wiki.mjs` runs it): the rules at a glance, weapon kinds, every card with where it is found, hull classes, personas and captains. Descriptions come from the data (`HullDef.about`, persona blurbs, card text) and the captain numbers' comments in tuning.ts, so the page repeats nothing by hand.
 - `tests/`: rules tests, event tests, a save-and-reload test for the encounter state, a 500-game AI-vs-AI simulation that prints balance stats, and a check that the panel can find and save every number in tuning.ts. `fixtures.ts` builds encounters by hand for the rules tests. The tests read card numbers from `CARDS`, so tuning does not break them.
 
 Moves come from a `Controller` (local player, AI, later remote). The rules never know which kind it is. Screens draw only from a `PlayerView`, never from the full state.
@@ -40,13 +41,14 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 - `npm run typecheck`
 - `npm run economy`: economy sources and sinks, and a 10-minute good-vs-bad player simulation. Rerun after changing tuning.ts.
 - `npm run progression -- <mode>`: the redesign's progression Monte Carlo (`calibrate`, `clock`, `length`, `escalation`, `rewards`; no mode runs all, about a minute).
+- `npm run wiki`: rewrite WIKI.md from tuning.ts.
 - `npm run roster`: each hull class's and persona's score (wins plus half the fights nobody won; 50% is even), the hull-vs-hull matchups, each persona's habits and each persona on each hull, over 2000 seeded AI fights. Give config changes to compare them with tuning.ts: `-- HULLS.corvette.hull=14 HULLS.corvette.pool.scrambler=2 HULLS.corvette.core=laser,lance --fights 4000`.
 - `npm run weapons`: compare tuning.ts's weapon bands with each candidate layout over the same seeded AI fights. Name layouts to run only those, or give `kind=L,M,C` (`-- missile=1,0.5,0 --fights 1000`) to try a change.
 - `npm run package`: build, then write `release/contact-unknown-<version>.zip` for itch.io.
 
 ## Rules for working here
 
-1. **Every tunable number lives in `src/data/tuning.ts`**: speeds, costs, timers, spawn rates, card stats, AI values. No other file holds a gameplay or timing number. Write them as plain literals (`damage: 3`), so the dev panel can save them; `tests/devTuning.test.ts` fails otherwise.
+1. **Every tunable number lives in `src/data/tuning.ts`**: speeds, costs, timers, spawn rates, card stats, AI values. No other file holds a gameplay or timing number. Write them as plain literals (`damage: 3`), so the dev panel can save them; `tests/devTuning.test.ts` fails otherwise. After changing tuning.ts, run `npm run wiki` and commit WIKI.md with it; `tests/wiki.test.ts` fails until they match.
 2. **One feature per commit.**
 3. **Never add a feature listed in LATER.md without asking first.**
 4. Keep `src/rules/` free of Phaser and DOM code.

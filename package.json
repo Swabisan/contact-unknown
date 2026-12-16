@@ -13,7 +13,8 @@
     "economy": "node scripts/economy.mjs",
     "progression": "node scripts/progression-mc.mjs",
     "weapons": "node scripts/weapons.mjs",
-    "roster": "node scripts/roster.mjs"
+    "roster": "node scripts/roster.mjs",
+    "wiki": "node scripts/wiki.mjs"
   },
   "dependencies": {
     "phaser": "^4.3.0"
