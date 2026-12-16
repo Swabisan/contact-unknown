@@ -1,5 +1,5 @@
 ---
-status: building
+status: review
 branch: slice/09-automatic-worktrees
 worktree: .worktrees/09-automatic-worktrees
 port: 5182
@@ -57,7 +57,53 @@ Today that can't happen. In a session on the main checkout the sandbox mounts `.
 - **This slice starts by hand:** until it's merged, the owner runs `npm run slice:start -- 09` in a terminal.
 
 ## Hand-back
-<Builder: what changed, how to see it, the evidence, the critic's findings.>
+
+**What changed** (one commit each):
+- `npm run dev` takes its port from its folder (`vite.config.ts`): 5173 + NN in `.worktrees/NN-slug`, strict; 5173 in the main checkout. README, CLAUDE.md and `slice:start`'s message now say "run `npm run dev` in the worktree".
+- **Outside the slice's letter, flagged:** in every worktree, Vite's file watcher watched nothing, because `**/.worktrees/**` matched the worktree's own path. No reload after an edit or a dev-panel save, in slice 02's worktree too. It now ignores only the checkout's own `.worktrees/`. It's one line in the config this slice was changing anyway, and it matters as soon as `npm run dev` in a worktree is the way to play.
+- `scripts/slice-worktrees.py`, the hook, with `scripts/slice_worktrees_test.py` (`npm run slice:test`). It does what the Done-when lists, plus three things:
+  - **Config check.** It refuses a repo whose `.git/config` holds anything but plain settings (`SAFE_CONFIG`), since one `core.fsmonitor` or `filter.*.smudge` key would run a session's code outside the sandbox. This sandbox already makes `.git/config` and `.git/hooks` read-only, but a session started above the repo (in `~/dev`, say) may not get that protection.
+  - **Its own cleanliness check.** It never runs git with a worktree's own git files: a builder can write its `.git/worktrees/NN/` folder, and git's own check before removal runs `git status` through it. So it checks the worktree from the main repository with a fresh index read from the branch, then removes it with `--force` only when nothing but empty placeholders would go.
+  - **No removal of unmerged work.** A slice marked `merged` whose branch isn't merged into HEAD keeps its worktree and branch.
+- `slice.mjs` probes the git folder's `worktrees/` before changing anything. In a terminal it does every step, as before. In the sandbox it commits what it can, says the hook does the rest, and names the terminal command for when no note from the hook follows. Run again in a terminal, `start` finishes a `building` slice whose worktree is missing, and `merge` finishes a `merged` slice whose worktree or branch remains. Branch, worktree and port now come from the filename, as in the hook.
+- README: Starting, Building (the builder installs first), Merging, a new section "The worktree hook" (what it does, what it may do, its log, installing it), and This project (the mirror in `~/dev/machine`). CLAUDE.md: layout, run lines and rule 7.
+
+**How to see it:**
+- `npm run dev` in this worktree serves on http://localhost:5182/ with no flags. Edit a file and the page reloads.
+- The hook can only run once you've installed it (README, The worktree hook: test, install, register, then mirror into `~/dev/machine/home/`). Sessions can't write `~/.local/bin` or `~/.claude/settings.json`, so I haven't seen it run under Claude Code. Merging this slice is a good first run; see For main.
+
+**Evidence** (in this sandbox, and throwaway repos under `$TMPDIR`):
+- Port: no flags gave `Local: http://localhost:5182/`, and `curl` got 200. With 5182 held by another listener: `Error: Port 5182 is already in use`.
+- Watcher: before the fix, 0 folders watched and no event when `src/client/main.ts` changed. After it, 14 folders watched and the change reported. A checkout's own `.worktrees/` still gives 0 events.
+- The probe in this real sandbox: writing to `/home/swabisan/dev/contact-unknown/.git/worktrees` fails with `EROFS`.
+- Hook tests: 21 pass, all from a temp path with a space in it. They cover:
+  - making a worktree on `building`, with the note and the log line; nothing on `draft`; reusing an existing branch; a second run that says nothing;
+  - removal on `merged`, with empty placeholders and an ignored `node_modules` present; a worktree folder already gone;
+  - kept: real untracked files, uncommitted changes, `merged` on an unmerged branch;
+  - refused: a symlinked `.worktrees`, a worktree folder linked outside the repo (to start, and swapped in after a merge), a bad filename, a header naming other paths, config with `core.fsmonitor` and a smudge filter (the planted command never runs);
+  - repo hooks never run, with a control showing plain git runs them; `--open` calls a fake `code`;
+  - silent on other commands, in a builder's worktree and in a repo without `slices/`.
+- Guard checks: I removed each of eight guards in turn (config check, hooks off, untracked check, diff check, merged-branch check, symlink check, filename check, header names), and each time its test failed.
+- `slice.mjs` flows in throwaway repos, where `chmod 555 .git/worktrees` stands in for the sandbox:
+  - (A) a sandboxed start commits `building` and names the hook; then the hook made `.worktrees/05-thing` on `slice/05-thing`.
+  - (B) a sandboxed merge fast-forwards and commits `merged`; then the hook removed the worktree (which held a placeholder `.bashrc`) and the branch.
+  - (C, D) without the hook, the same command in a terminal finished the start and the merge; a third run refused with a clear message.
+  - (E) a full terminal run, start to merge, works as before.
+  - (F) real untracked files keep the worktree until they're moved, then a rerun finishes.
+- Cost on Bash calls it ignores: 37 ms each, against 12 ms for bare Python startup.
+- `npm run typecheck`, `npm test` (67 tests) and `npm run build` pass, after rebasing onto main (`bf69444`).
+- Not observed: the hook under Claude Code itself, and `--open` with real VS Code (`code` from a hook's environment is still untried).
+
+**Critic** (qwen3.5:9b, 4 findings, none fixed as stated):
+- [high] Worktree-list parsing breaks on spaces or wants tabs: rejected. With `-z`, each field is `key value`, split at the first space, and git uses no tabs there. To show it, every hook test now runs from a path with a space (`616f0f7`).
+- [medium] `/usr/bin/git` is hardcoded: rejected. The slice asks for a fixed git and environment, so PATH can't choose what runs unsandboxed. For portability, the README now says where to change it (`616f0f7`).
+- [medium] `registered` could return a malformed entry: rejected. It rests on the parsing claim, and a missing field leads to a refusal, never a removal.
+- [medium] `findSlice` picks the first of two files sharing a number: rejected. That code predates this slice and the diff doesn't touch it, and `slice:list` hands out unique numbers.
 
 ## For main
-<Builder: SPEC changes you want, follow-up slices, anything you noticed outside this slice.>
+- **Install the hook before merging this slice.** This is the owner's step: `npm run slice:test`, then `install -m 755 scripts/slice-worktrees.py ~/.local/bin/slice-worktrees` from this worktree. Register it in `~/.claude/settings.json` with the JSON in the slice's Pointers, mirror both into `~/dev/machine/home/`, and open a new main session, since sessions read their hooks when they start.
+- **Merging this slice with main's old `slice.mjs`.** `npm run slice:merge -- 09` runs main's copy, the old one. In the sandbox it fast-forwards, commits `merged`, then stops with an error at `git worktree remove`. With the hook installed, the hook removes the worktree and branch right after; that's the first real run, and `~/.local/state/slice-worktrees.log` shows it. Without the hook, run the same command in a terminal.
+- **SPEC:** no changes.
+- **HANDOFF:** the coordinator's commands no longer include handing `slice:start` to the owner.
+- **Follow-up, if the threat model asks:** the hook checks folders just before each git command, so a session racing it could still swap `.worktrees` for a symlink in between. Closing that needs fd-anchored file operations instead of `git worktree add`/`remove` on a path. It seems more than a jam needs; say if you want a slice.
+- **To try:** `--open` on the hook's command, to see whether `code` reaches VS Code from a hook's environment. The `.vscode/tasks.json` dev-server idea is still yours to decide. Note that VS Code's workspace trust is what stands between an opened worktree and its tasks either way.
