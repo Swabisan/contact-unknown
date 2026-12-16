@@ -7,7 +7,7 @@ import { CAPTAINS, type HullClassId } from '../data/tuning';
 import { runEncounter } from '../rules/driver';
 import { newEncounter, rollBuild } from '../rules/encounter';
 import { mulberry32, pick } from '../rules/rng';
-import { SIDES } from '../rules/types';
+import { SIDES, type Encounter, type Result } from '../rules/types';
 import { Captain } from './captain';
 
 export interface WinCount {
@@ -30,8 +30,16 @@ export interface SimTally {
   byCaptain: Record<string, WinCount>;
 }
 
-/** Seeds 1 to `encounters`, so the same numbers always give the same result. */
-export async function simulate(encounters = 500, maxTurns = 60): Promise<SimTally> {
+/**
+ * Seeds 1 to `encounters`, so the same numbers always give the same result.
+ * `onEncounter` sees each encounter when it ends (result null: it ran out of turns), for
+ * tallies of its own from the events.
+ */
+export async function simulate(
+  encounters = 500,
+  maxTurns = 60,
+  onEncounter?: (e: Encounter, result: Result | null) => void,
+): Promise<SimTally> {
   const t: SimTally = {
     encounters,
     finished: 0,
@@ -58,6 +66,7 @@ export async function simulate(encounters = 500, maxTurns = 60): Promise<SimTall
     const captains = Object.values(CAPTAINS);
     const sides: [Captain, Captain] = [new Captain(pick(captains, rng), rng), new Captain(pick(captains, rng), rng)];
     const result = await runEncounter(e, sides, rng, { maxTurns });
+    onEncounter?.(e, result);
     if (!result) {
       t.unfinished++;
       continue;

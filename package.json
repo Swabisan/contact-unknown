@@ -11,7 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "economy": "node scripts/economy.mjs",
-    "progression": "node scripts/progression-mc.mjs"
+    "progression": "node scripts/progression-mc.mjs",
+    "weapons": "node scripts/weapons.mjs"
   },
   "dependencies": {
     "phaser": "^4.3.0"

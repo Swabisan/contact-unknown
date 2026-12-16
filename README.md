@@ -35,6 +35,7 @@ Open the local URL that Vite prints. To watch two AI captains play each other, a
 | `npm run typecheck` | Typechecks without building. |
 | `npm run economy` | Lists the economy's sources and sinks, then simulates a good and a bad player for 10 minutes each, 200 times. Add `-- --minutes 20 --sessions 400 --show 3` to change the length, the count, or whose timeline it prints. |
 | `npm run progression` | Runs a Monte Carlo of the redesigned run progression: hull, escalation, disengage tolls, loot and extraction. Add `-- clock` (or `calibrate`, `length`, `escalation`, `rewards`) to run one study. |
+| `npm run weapons` | Compares weapon band layouts (the damage each weapon kind deals at Long, Medium and Close) over the same 500 seeded AI-vs-AI fights: fight length, how fights end, wins by hull class, and where each kind fires. Add `-- two-band falloff` to run some layouts, `-- missile=1,0.5,0` to try a change to tuning.ts, or `--fights 1000`. |
 
 To see the simulation's balance summary, run:
 
