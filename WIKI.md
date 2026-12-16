@@ -72,7 +72,7 @@ Resolve first, so they set the range the weapons fire at.
 | --- | --- | --- | --- |
 | **Afterburner** | 1 | Close 2 range bands. | Corvette (core ×1, pool 1) |
 | **Hard Reverse** | 1 | Open 2 range bands. | Monitor (pool 1) |
-| **Evasive Roll** | 1 | Dodge the 1 hardest kinetic shot landing on you this turn. | Corvette (pool 1), Frigate (pool 1), Interdictor (pool 1), Ironclad (pool 1) |
+| **Evasive Roll** | 1 | Dodge the 1 hardest kinetic shot landing on you this turn. | Corvette (core ×1, pool 1), Frigate (pool 1), Interdictor (pool 1), Ironclad (pool 1) |
 | **Station Keep** | 1 | Nobody changes range this turn, even by Tractor. | Monitor (pool 1), Interdictor (pool 1), Ironclad (pool 1) |
 
 ### Sensors
@@ -91,7 +91,7 @@ Resolve third, against the shots that land this turn.
 
 | Card | Cost | Text | Found in |
 | --- | --- | --- | --- |
-| **Deflector** | 1 | Block 3 damage this turn. | Corvette (core ×1, pool 1), Frigate (pool 2), Monitor (core ×1, pool 1), Interdictor (pool 2), Ironclad (core ×1, pool 2) |
+| **Deflector** | 1 | Block 3 damage this turn. | Corvette (pool 1), Frigate (pool 2), Monitor (core ×1, pool 1), Interdictor (pool 2), Ironclad (core ×1, pool 2) |
 | **Aegis Screen** | 2 | Block 6 damage this turn. | Monitor (pool 2), Ironclad (core ×1, pool 1) |
 | **Point Defense** | 1 | Destroy the 1 hardest missile landing on you this turn. | Corvette (pool 1), Frigate (pool 1), Monitor (core ×1, pool 1), Ironclad (core ×1, pool 1) |
 
@@ -114,7 +114,7 @@ Every encounter picks each NPC's hull class at random. [Corvette](#corvette), [F
 A brawler: rushes to Close, pins the enemy there, and burns it.
 
 - **Hull:** 12
-- **Core** (always in the deck): Afterburner, Deflector, Pulse Laser ×2, Siege Lance, Tractor
+- **Core** (always in the deck): Afterburner, Evasive Roll, Pulse Laser ×2, Siege Lance, Tractor
 - **Pool:** the other 6 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Afterburner 1 (7%), Evasive Roll 1 (7%), Target Lock 2 (14%), Jammer 1 (7%), Deflector 1 (7%), Point Defense 1 (7%), Autocannon 1 (7%), Pulse Laser 2 (14%), Siege Lance 2 (14%), Web 1 (7%), Scrambler 1 (7%)
 - **Core weapons together deal:** 4 at Long, 7 at Medium, 12 at Close
 
@@ -122,7 +122,7 @@ A brawler: rushes to Close, pins the enemy there, and burns it.
 
 Mixed: kinetic guns at Medium, with Tackle, a missile, and lasers for a brawler that gets past.
 
-- **Hull:** 16
+- **Hull:** 14
 - **Core** (always in the deck): Swarm Missile, Autocannon, Railgun ×2, Pulse Laser, Web
 - **Pool:** the other 6 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Evasive Roll 1 (7%), Active Scan 1 (7%), Target Lock 1 (7%), Jammer 1 (7%), Deflector 2 (13%), Point Defense 1 (7%), Swarm Missile 1 (7%), Torpedo 1 (7%), Autocannon 2 (13%), Railgun 1 (7%), Pulse Laser 2 (13%), Scrambler 1 (7%)
 - **Core weapons together deal:** 15 at Long, 22 at Medium, 14 at Close
@@ -131,7 +131,7 @@ Mixed: kinetic guns at Medium, with Tackle, a missile, and lasers for a brawler 
 
 A missile boat: stays at Long and lands its volleys two turns out. It holds Long with Thrust, so a brawler with an Afterburner can still reach it.
 
-- **Hull:** 12
+- **Hull:** 14
 - **Core** (always in the deck): Deflector, Point Defense, Swarm Missile ×2, Torpedo ×2
 - **Pool:** the other 6 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Hard Reverse 1 (9%), Station Keep 1 (9%), Active Scan 1 (9%), Jammer 1 (9%), Deflector 1 (9%), Aegis Screen 2 (18%), Point Defense 1 (9%), Swarm Missile 1 (9%), Torpedo 1 (9%), Railgun 1 (9%)
 - **Core weapons together deal:** 26 at Long, 14 at Medium, 6 at Close

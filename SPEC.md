@@ -305,7 +305,18 @@ Reconnecting after a disconnect, skill-based matchmaking, accounts, chat, specta
   | Neighbor half: own 1, ½ one off, none two off | 4.6 | 53% | 32% | 15% | 35 / 51 / 41% | 24/34/43 |
   | **Steep falloff: own 1, ½ one off, ¼ two off** | 4.6 | 56% | 33% | 16% | 34 / 48 / 44% | 29/29/41 |
 
-  The first three are this item's options (their fractions were chosen for the experiment); the last two came from the first runs. Steep falloff is the only layout where no weapon is useless anywhere and fights still end across all three bands; with falloff, fights stay at Long, and two-band makes Medium the brawl band and sinks the Monitor. Every layout that lets more of the hand fire shortens fights and raises how often both ships die together. To follow up: the Corvette lost its Close-range edge (43% to 34% of wins), and the AI's captains were tuned for one band per kind. These are AI fights; a player may find what the AI misses.
+  The first three are this item's options (their fractions were chosen for the experiment); the last two came from the first runs. Steep falloff is the only layout where no weapon is useless anywhere and fights still end across all three bands; with falloff, fights stay at Long, and two-band makes Medium the brawl band and sinks the Monitor. Every layout that lets more of the hand fire shortens fights and raises how often both ships die together. The Corvette's fall to 34% of wins was mostly how this table counts: a fight where both ships die is a loss for both, and the Corvette is in many of those. Scored with them as half a win, it was even overall and lost only to the Frigate (Roster, below). The AI's captains were tuned for one band per kind. These are AI fights; a player may find what the AI misses.
+- **Roster: built 2026-12-16,** five hull classes and three personas (WIKI.md lists them), balanced with `npm run roster` over 4000 seeded AI-vs-AI fights. A score is wins plus half the fights nobody won, so 50% is even. Before the retune: Corvette 48%, Frigate 61%, Monitor 39%, with the Corvette at 34% against the Frigate. The retune: Frigate hull 16 to 14, Monitor 12 to 14, and the Corvette's core Deflector became an Evasive Roll, which took its Frigate matchup from 45% to 51% and its Monitor matchup from 62% to 54%. After:
+
+  | Hull class | Hull | Score | Worst matchup | Best matchup |
+  |---|---|---|---|---|
+  | Corvette | 12 | 50% | 48% v Interdictor | 54% v Monitor |
+  | Frigate | 14 | 49% | 43% v Ironclad | 58% v Interdictor |
+  | Monitor | 14 | 50% | 46% v Corvette | 54% v Frigate |
+  | Interdictor | 15 | 47% | 42% v Frigate, Ironclad | 52% v Corvette, Monitor |
+  | Ironclad | 13 | 54% | 49% v Monitor | 58% v Interdictor |
+
+  Fights last 5.5 turns, 51% of them 4–6; 30% end in a disengage (target about 25%) and 11% with both destroyed. Personas: Kesh Marrow (reckless) 46%, Ilse Quorne (cagey) 52%, Tamsin Rook (patient) 52%, and some suit a hull better than others (Rook on the Ironclad 61%, Marrow on it 41%). A hull-18 tank was tried first: it won 77% and made fights last 6–7 turns. These are AI fights at class hull; the run's hull scale is not modeled.
 - **Discarding: built 2026-12-15 as the Redraw** (Base actions): a clogged hand is an obstacle to play around, and a redraw trades the whole hand for energy. Its cost (2) is a first guess.
 - **Outside playtest (2026-12-15), observed by the owner:** the screen was too small: the player needed browser magnification in the itch.io embed. They didn't realize they could spend all their energy in one turn, and played one card at a time. Both call for a readability and onboarding pass.
 - **Card details on screen: planned (2026-12-15),** from the first playtest by the owner: a player can't tell what an enemy card does (what is a Siege Lance?). Tooltips, or a detail panel, on hover and keyboard focus for every card shown: your hand, their hand, their deck list, the deck inspector, and the cards named in the log.
