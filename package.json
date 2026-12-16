@@ -17,7 +17,8 @@
     "wiki": "node scripts/wiki.mjs",
     "slice:list": "node scripts/slice.mjs list",
     "slice:start": "node scripts/slice.mjs start",
-    "slice:merge": "node scripts/slice.mjs merge"
+    "slice:merge": "node scripts/slice.mjs merge",
+    "slice:test": "python3 scripts/slice_worktrees_test.py"
   },
   "dependencies": {
     "phaser": "^4.3.0"

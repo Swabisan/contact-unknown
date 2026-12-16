@@ -101,6 +101,41 @@ Then a main session applies **For main**: SPEC changes as their own commit, foll
 
 To drop a slice (the owner's call): `git worktree remove --force .worktrees/NN-slug`, `git branch -D slice/NN-slug`, and set its status to `dropped` on main.
 
+## The worktree hook
+
+A sandboxed session can't make or remove a worktree: Claude Code's sandbox mounts the git folder's `worktrees/` read-only, so `git worktree add` and `git worktree remove` fail there. Hooks run outside the sandbox, so `scripts/slice-worktrees.py`, a Claude Code hook, does those two steps for it.
+
+**What it does.** After a Bash call that runs `slice:start` or `slice:merge` (or `scripts/slice.mjs start|merge`) in a repo's main checkout that has `slices/`, it brings every slice in line with its status as committed on HEAD:
+
+- a `building` slice gets its worktree, `.worktrees/NN-slug`, on branch `slice/NN-slug` (new from HEAD, unless the branch exists);
+- a `merged` slice loses its worktree and its branch.
+
+Any other status, `dropped` included, is left to the owner. Claude gets a note beside the call's result saying what the hook did. On every other Bash call, in builder sessions (linked worktrees) and in repos without `slices/`, it exits at once and says nothing.
+
+**What it may do.** It runs unsandboxed on a session's say-so, so it trusts nothing a session can write beyond a slice number and a filename:
+
+- Names come only from filenames matching `^\d{2}-[a-z0-9-]+\.md$` in `git ls-tree HEAD slices/`, never from a slice's header.
+- It refuses when `.worktrees`, or the folder it would make or remove, is a symlink or resolves outside the repo.
+- It changes things only with `git worktree add`, `git worktree remove` and `git branch -d`: never `-D`, npm, or any code from the repo.
+- It removes a merged slice's worktree only when the branch is merged into HEAD and nothing would be lost: the files match the branch, and nothing untracked is there but the sandbox's empty placeholders. Ignored files (`node_modules`, `dist`) go with it, as with git's own check. The hook makes that check itself, from the main repository, because git's own check runs git with the worktree's git files, which its builder can write. Only then does it pass `--force`, which by then can drop nothing but placeholders. Otherwise it leaves the worktree, and the branch, for the owner.
+- git runs as `/usr/bin/git` in a fixed environment, with no system or global config, `core.hooksPath=/dev/null` and `core.fsmonitor=false`. It runs only when the repo's own `.git/config` holds plain settings (`SAFE_CONFIG` in the hook), since a key such as `core.fsmonitor`, a filter or an include could make git run a program.
+
+**What it reports.** It appends each action and refusal to `~/.local/state/slice-worktrees.log`, with the time, repo, slice, git command and result. A refusal or failure also reaches Claude (exit 2, stderr) and leaves things as they were. Running the same slice command again in a terminal finishes the job.
+
+**Installing it.** What runs is an installed copy, out of every session's reach, so no session can change the code that runs outside the sandbox; installing a new version is the owner's review step. It needs only the system Python and git.
+
+1. Run its tests: `npm run slice:test` (throwaway repos, standard library only).
+2. Install it: `install -m 755 scripts/slice-worktrees.py ~/.local/bin/slice-worktrees`.
+3. Register it, once, in `~/.claude/settings.json`; sessions started afterwards pick it up:
+
+   ```json
+   {"hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "$HOME/.local/bin/slice-worktrees", "timeout": 60}]}]}}
+   ```
+
+   Add `--open` to the command to have it also open each new worktree in a VS Code window (`code --new-window`). That hasn't been tried from a hook yet; when it fails, the hook's note says so and names the folder anyway.
+
+Without the hook, a sandboxed `slice:start` or `slice:merge` says what it left undone, and the same command in a terminal finishes it.
+
 ## Running in parallel
 
 Any number of slices may build at once. They will conflict, mostly in the files every change touches. That's what the worktrees are for: each conflict is sorted out in a worktree at rebase time, by the builder that knows its change, never on main.
@@ -123,3 +158,4 @@ Untracked (`.git/info/exclude`) and main-only; builders never see it. It is the 
 - `.worktrees/` is in .gitignore, and vite.config.ts keeps the dev server's file watcher and Vitest out of it.
 - Empty dotfiles in a checkout's root (.bashrc, .vscode and so on) are sandbox placeholders: never stage them. slice:merge removes a worktree that holds only those.
 - Shared tooling owned by main: screenshots of the running game (not built yet: slice 01).
+- The worktree hook's installed copy, `~/.local/bin/slice-worktrees`, and its registration in `~/.claude/settings.json` (command `/home/swabisan/.local/bin/slice-worktrees`) are mirrored in `~/dev/machine/home/`, which `bootstrap.sh` copies into place. Update the mirror whenever you install a new version.
