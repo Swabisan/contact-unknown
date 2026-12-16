@@ -1,7 +1,9 @@
 ---
-status: draft
+status: folded into 10
 ---
 # Encounters string together into a run
+
+**Folded into slices 10 and 11** (2026-12-16, the owner's call): a design pass on main split it into [10](10-run-state.md), the run's state, flow and starting numbers, and [11](11-run-screens.md), its title, loot, jump and destroyed screens. This file stays as the record.
 
 **From:** HANDOFF's next list, item 4; SPEC, Run, Goal, How you lose and Progression.
 

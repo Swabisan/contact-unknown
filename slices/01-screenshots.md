@@ -21,4 +21,5 @@ Any session, a builder showing its slice working or a session on main, gets scre
 - The recipe that worked (HANDOFF, Verify): headless Firefox over WebDriver BiDi, driven with Node's built-in WebSocket (`firefox --headless --remote-debugging-port`); a throwaway HOME and profile; `MOZ_DISABLE_CONTENT_SANDBOX=1`; a seeded `Math.random`; Vite and Firefox started in the same sandboxed command. It needed no new npm dependency.
 - `?watch` runs AI against AI and picks hull classes at random; a seed pins them.
 - No image tools are installed. To look at several shots together, lay them out in an HTML page and screenshot that.
-- Open: whether it starts its own Vite or uses a dev server already running on the slice's port.
+- Settled by the sandbox (slices/README.md, Building): each sandboxed command has its own network, so a dev server the owner runs is out of reach. The script starts its own Vite and Firefox in the one command and stops both. Firefox 162 is at /usr/bin/firefox.
+- Builders of slices 04, 06, 10 and 11 are building at the same time and will want it: keep it small and land it early.
