@@ -40,6 +40,7 @@ export function ship(over: Partial<Ship> = {}): Ship {
     revealMod: 0,
     tackle: { ...NO_TACKLE },
     ...over,
+    startHp: over.startHp ?? over.hp ?? 18, // the fight starts at the hull the test gives
   };
 }
 

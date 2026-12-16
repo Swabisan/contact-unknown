@@ -38,10 +38,20 @@ export interface Build {
   cards: CardId[];
 }
 
-/** One side of an encounter: the ship's build and who flies it. */
+/** A ship's hull at the start of an encounter: what it has left, and the most it can hold. */
+export interface Hull {
+  hp: number;
+  maxHp: number;
+}
+
+/**
+ * One side of an encounter: the ship's build and who flies it, and its hull if not its class's
+ * full hull: a run carries hull from fight to fight (src/rules/run.ts).
+ */
 export interface Combatant {
   build: Build;
   pilot: Pilot;
+  hull?: Hull;
 }
 
 export const EMPTY_COMMIT: Commit = { cards: [], thrust: 0, brace: false, disengage: false };
@@ -77,12 +87,15 @@ export function rollNpc(rng: Rng, choice: { hullClass?: HullClassId; persona?: P
   return { build, pilot: { kind: 'npc', persona } };
 }
 
-export function newShip(build: Build, rng: Rng): Ship {
-  const hull = HULLS[build.hullClass].hull;
+/** A ship at the start of an encounter: its hull class's full hull, unless `hull` says otherwise. */
+export function newShip(build: Build, rng: Rng, hull?: Hull): Ship {
+  const full = HULLS[build.hullClass].hull;
+  const { hp, maxHp } = hull ?? { hp: full, maxHp: full };
   return {
     hullClass: build.hullClass,
-    hp: hull,
-    maxHp: hull,
+    hp,
+    maxHp,
+    startHp: hp,
     energy: 0,
     deck: shuffle([...build.cards], rng),
     hand: [],
@@ -101,7 +114,7 @@ export function newEncounter(sides: [Combatant, Combatant], rng: SeededRng): Enc
     turn: 0,
     range: TUNING.startRange,
     phase: 'commit',
-    ships: [newShip(sides[0].build, rng), newShip(sides[1].build, rng)],
+    ships: [newShip(sides[0].build, rng, sides[0].hull), newShip(sides[1].build, rng, sides[1].hull)],
     pilots: [{ ...sides[0].pilot }, { ...sides[1].pilot }],
     identified: [false, false],
     commits: [null, null],

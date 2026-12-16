@@ -51,6 +51,18 @@ describe('builds', () => {
     }
     expect(seen.size).toBe(Object.keys(HULLS).length * Object.keys(PERSONAS).length);
   });
+
+  it('a ship starts at its class hull, or at the hull its side brings, and both views show where it started', () => {
+    const rng = mulberry32(4);
+    const corvette = rollBuild(rng, 'corvette');
+    const e = newEncounter([{ ...human(corvette), hull: { hp: 20, maxHp: 36 } }, npc(rollBuild(rng, 'monitor'))], rng);
+    expect(e.ships[0]).toMatchObject({ hp: 20, maxHp: 36, startHp: 20 });
+    const full = HULLS.monitor.hull;
+    expect(e.ships[1]).toMatchObject({ hp: full, maxHp: full, startHp: full });
+    e.ships[0].hp = 15; // hit during the fight
+    expect(viewFor(e, 0).me).toMatchObject({ hp: 15, maxHp: 36, startHp: 20 });
+    expect(viewFor(e, 1).enemy).toMatchObject({ hp: 15, maxHp: 36, startHp: 20 });
+  });
 });
 
 describe('turn start', () => {

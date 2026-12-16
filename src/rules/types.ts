@@ -33,6 +33,8 @@ export interface Ship {
   hullClass: HullClassId;
   hp: number;
   maxHp: number;
+  /** Hull at the start of this encounter. In a run a ship starts a fight below its max, so damage taken this fight is startHp − hp. */
+  startHp: number;
   energy: number;
   deck: CardId[]; // draw pile; the top is the end of the array
   hand: CardId[];
@@ -193,6 +195,8 @@ export interface PlayerView {
     hullClass: HullClassId;
     hp: number;
     maxHp: number;
+    /** Hull at the start of this encounter (Ship.startHp). */
+    startHp: number;
     energy: number;
     hand: CardId[];
     build: CardId[];
@@ -212,6 +216,8 @@ export interface PlayerView {
     pilot: Pilot | null;
     hp: number;
     maxHp: number;
+    /** Hull at the start of this encounter: public, like their hull. */
+    startHp: number;
     handCount: number;
     deckList: CardId[] | null;
     hand: CardId[] | null;

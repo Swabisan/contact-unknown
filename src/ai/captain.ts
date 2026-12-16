@@ -160,7 +160,8 @@ export class Captain implements Controller {
    * Run when the shots landing this turn would destroy it, past what its hand can stop, or
    * when it has fewer than runHorizon turns of hull left and the enemy would destroy it
    * `courage` times faster than it destroys them. Each side's damage per turn is what it has
-   * dealt so far this encounter, with priorTurns turns of its read of the deck.
+   * dealt so far this encounter (from the hull each ship started it with, not its max: in a
+   * run, ships start fights hurt), with priorTurns turns of its read of the deck.
    */
   private shouldRun(v: PlayerView): boolean {
     if (v.disengage.blocked) return false;
@@ -173,8 +174,8 @@ export class Captain implements Controller {
     const played = v.turn - 1;
     const rate = (dealt: number, read: number) => Math.max(0.5, (dealt + d.priorTurns * read) / (played + d.priorTurns));
     const deck = enemyDeck(v);
-    const theirs = rate(v.me.maxHp - v.me.hp, damagePerTurn(deck.cards, deck.size)) * noise;
-    const mine = rate(v.enemy.maxHp - v.enemy.hp, damagePerTurn(v.me.build));
+    const theirs = rate(v.me.startHp - v.me.hp, damagePerTurn(deck.cards, deck.size)) * noise;
+    const mine = rate(v.enemy.startHp - v.enemy.hp, damagePerTurn(v.me.build));
     const myLife = (v.me.hp - inFlight) / theirs;
     const theirLife = Math.max(0, v.enemy.hp - sum(v.outgoing.map((s) => s.damage))) / mine;
     return myLife < d.runHorizon && theirLife > d.courage * myLife;
@@ -235,7 +236,7 @@ export class Captain implements Controller {
     const countered =
       hardest(missiles, sum(defs.map((x) => x.intercept ?? 0))) + hardest(kinetic, sum(defs.map((x) => x.dodge ?? 0)));
     const shield = (c.brace ? TUNING.brace.shield : 0) + sum(defs.map((x) => x.shield ?? 0));
-    const hurt = v.me.hp < v.me.maxHp * d.hurtBelow;
+    const hurt = v.me.hp < v.me.startHp * d.hurtBelow;
     const guardWorth = d.guardWorth + (hurt ? d.hurtGuardBonus : 0);
     const outgoingNow = sum(v.outgoing.filter((s) => s.landsIn === 0).map((s) => s.damage));
 
