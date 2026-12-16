@@ -8,7 +8,7 @@
  * habits (where it heads, when it shields, when it banks, when it runs) are tells a player can learn.
  */
 import { CARDS, HULLS, TUNING, type CaptainDef, type CardId, type RangeIndex } from '../data/tuning';
-import { firesAt } from '../rules/cards';
+import { damageAt, firesAt, landsAtOnce } from '../rules/cards';
 import type { CommitAnswer, Controller } from '../rules/driver';
 import { EMPTY_COMMIT, commitCost, validateCommit } from '../rules/encounter';
 import type { Rng } from '../rules/rng';
@@ -22,8 +22,8 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const TYPICAL_ENERGY = (TUNING.energyPerTurn + TUNING.energyMax) / 2;
 
 /** Total weapon damage these cards fire at range r. */
-function damageAt(cards: readonly CardId[], r: RangeIndex): number {
-  return sum(cards.map((id) => CARDS[id]).filter((c) => c.type === 'weapon' && firesAt(c, r)).map((c) => c.damage!));
+function deckDamageAt(cards: readonly CardId[], r: RangeIndex): number {
+  return sum(cards.map((id) => damageAt(CARDS[id], r)));
 }
 
 /** The range where this build's weapons hit hardest, counting closeBias damage per band closer. */
@@ -31,7 +31,7 @@ export function preferredRange(build: CardId[], closeBias: number): RangeIndex {
   let best: RangeIndex = 0;
   let bestScore = -Infinity;
   for (const r of RANGES) {
-    const score = damageAt(build, r) + closeBias * r;
+    const score = deckDamageAt(build, r) + closeBias * r;
     if (score > bestScore) [best, bestScore] = [r, score];
   }
   return best;
@@ -40,18 +40,19 @@ export function preferredRange(build: CardId[], closeBias: number): RangeIndex {
 /**
  * A rough guess at what a deck fires in one turn when the hand is hidden: its best
  * weapons at `range` for `energy`, scaled by the share of the deck a hand holds.
+ * With `atOnce`, only weapons whose shots land the turn they fire.
  */
-function expectedVolley(deck: readonly CardId[], range: RangeIndex, energy: number, deckSize = deck.length): number {
+function expectedVolley(deck: readonly CardId[], range: RangeIndex, energy: number, deckSize = deck.length, atOnce = false): number {
   const guns = deck
     .map((id) => CARDS[id])
-    .filter((c) => c.type === 'weapon' && firesAt(c, range))
-    .sort((a, b) => b.damage! / Math.max(1, b.cost) - a.damage! / Math.max(1, a.cost));
+    .filter((c) => firesAt(c, range) && c.type === 'weapon' && (!atOnce || landsAtOnce(c)))
+    .sort((a, b) => damageAt(b, range) / Math.max(1, b.cost) - damageAt(a, range) / Math.max(1, a.cost));
   let left = energy;
   let damage = 0;
   for (const g of guns) {
     if (g.cost > left) continue;
     left -= g.cost;
-    damage += g.damage!;
+    damage += damageAt(g, range);
   }
   return damage * Math.min(1, TUNING.handSize / Math.max(1, deckSize));
 }
@@ -77,7 +78,7 @@ function targetRange(v: PlayerView, d: CaptainDef): RangeIndex {
   let best = v.range;
   let bestScore = -Infinity;
   for (const r of RANGES) {
-    const score = maxVolley(v.me.hand, r, v.me.energy) + d.planAhead * share * damageAt(v.me.build, r) + d.closeBias * r;
+    const score = maxVolley(v.me.hand, r, v.me.energy) + d.planAhead * share * deckDamageAt(v.me.build, r) + d.closeBias * r;
     if (score > bestScore) [best, bestScore] = [r, score];
   }
   return best;
@@ -93,7 +94,7 @@ function enemyTarget(v: PlayerView): RangeIndex {
   let bestScore = -Infinity;
   for (const r of RANGES) {
     const hand = v.enemy.hand ? maxVolley(v.enemy.hand, r, v.enemy.energy ?? TUNING.energyMax) : 0;
-    const score = hand + damageAt(deck.cards, r) * (TUNING.handSize / deck.size);
+    const score = hand + deckDamageAt(deck.cards, r) * (TUNING.handSize / deck.size);
     if (score > bestScore) [best, bestScore] = [r, score];
   }
   return best;
@@ -237,15 +238,13 @@ export class Captain implements Controller {
     const atRange = (r: RangeIndex) => {
       // Attack: what it launches there, and whether what lands this turn finishes them.
       const guns = defs.filter((x) => x.type === 'weapon' && firesAt(x, r));
-      const attack = sum(guns.map((g) => g.damage! + lock));
-      const landsNow = outgoingNow + sum(guns.filter((g) => TUNING.weapons[g.kind!].flight === 0).map((g) => g.damage! + lock));
+      const attack = sum(guns.map((g) => damageAt(g, r) + lock));
+      const landsNow = outgoingNow + sum(guns.filter(landsAtOnce).map((g) => damageAt(g, r) + lock));
       const finish = landsNow >= v.enemy.hp ? d.finishWorth : 0;
-      // Guard: what counters and shields stop of the shots landing now, and of an energy volley it expects there.
-      const energyFear = !TUNING.weapons.energy.ranges.includes(r)
-        ? 0
-        : v.enemy.hand
-          ? maxVolley(v.enemy.hand, r, v.enemy.energy ?? TUNING.energyMax)
-          : d.closeFear * expectedVolley(enemyDeck(v).cards, r, v.enemy.energy ?? TYPICAL_ENERGY, enemyDeck(v).size);
+      // Guard: what counters and shields stop of the shots landing now, and of a volley it expects there that lands at once.
+      const energyFear = v.enemy.hand
+        ? maxVolley(v.enemy.hand, r, v.enemy.energy ?? TUNING.energyMax, true)
+        : d.closeFear * expectedVolley(enemyDeck(v).cards, r, v.enemy.energy ?? TYPICAL_ENERGY, enemyDeck(v).size, true);
       const blocked = countered + Math.min(shield, sum(landing.map((s) => s.damage)) - countered + energyFear);
       // Range: ending away from where it heads costs; Station Keep there also holds the enemy.
       const range = -d.rangeWorth * Math.abs(r - target) + (anchored && r === target ? d.rangeWorth / 2 : 0);

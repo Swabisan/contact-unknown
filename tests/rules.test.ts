@@ -12,12 +12,15 @@ import {
   startTurn,
   validateCommit,
 } from '../src/rules/encounter';
+import { damageAt } from '../src/rules/cards';
 import { cardText } from '../src/rules/describe';
 import { mulberry32 } from '../src/rules/rng';
 import { maxVolley } from '../src/rules/threat';
-import type { PlayerView } from '../src/rules/types';
+import type { Encounter, PlayerView } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
-import { commit, encounter, exchange, nextTurn } from './fixtures';
+import { commit, encounter, exchange, nextTurn, pinBands } from './fixtures';
+
+pinBands();
 
 /** A card's damage, so the tests follow tuning.ts. */
 const dmg = (id: CardId) => CARDS[id].damage!;
@@ -137,20 +140,62 @@ describe('resolution order: maneuvers, sensors, shields, weapons', () => {
   });
 });
 
-describe('weapon timing', () => {
+describe('weapon bands', () => {
   const W = TUNING.weapons;
+  const launched = (e: Encounter) =>
+    e.events.flatMap((ev) => (ev.type === 'launched' ? [{ card: ev.card, damage: ev.damage }] : []));
 
-  it('each kind fires only at its own range', () => {
+  it('with one band per kind, each kind fires only at its own range, at full damage', () => {
     for (const r of [0, 1, 2] as RangeIndex[]) {
       const e = encounter(r, { hand: ['torpedo', 'railgun', 'laser'] }, {});
       exchange(e, { cards: [0, 1, 2] }, {});
-      const fired = e.events.filter((ev) => ev.type === 'launched').map((ev) => ev.type === 'launched' && ev.card);
-      expect(fired).toEqual([['torpedo'], ['railgun'], ['laser']][r]);
-      expect(W.missile.ranges).toEqual([0]);
-      expect(W.kinetic.ranges).toEqual([1]);
-      expect(W.energy.ranges).toEqual([2]);
+      const card = (['torpedo', 'railgun', 'laser'] as const)[r];
+      expect(launched(e)).toEqual([{ card, damage: dmg(card) }]);
+      expect(e.events.filter((ev) => ev.type === 'outOfRange')).toHaveLength(2);
     }
   });
+
+  it("a kind's band factor scales its damage, rounded and at least 1; 0 means it can't fire there", () => {
+    W.missile.bands = [1, 0.5, 0];
+    const e = encounter(1, { hand: ['torpedo', 'swarm'] }, {});
+    exchange(e, { cards: [0, 1] }, {});
+    const half = (id: CardId) => Math.max(1, Math.round(dmg(id) * 0.5));
+    expect(launched(e)).toEqual([
+      { card: 'torpedo', damage: half('torpedo') },
+      { card: 'swarm', damage: half('swarm') },
+    ]);
+    expect(damageAt(CARDS.torpedo, 1)).toBe(half('torpedo'));
+    expect(e.shots.map((s) => s.lands)).toEqual([1 + W.missile.flight, 1 + W.missile.flight]); // flight is the kind's, at any band
+
+    const f = encounter(2, { hand: ['torpedo'] }, {});
+    exchange(f, { cards: [0] }, {});
+    expect(launched(f)).toEqual([]);
+    expect(f.events).toContainEqual(expect.objectContaining({ type: 'outOfRange', card: 'torpedo', range: 2 }));
+    expect(f.ships[0].energy).toBe(6 - CARDS.torpedo.cost); // the energy is spent all the same
+
+    W.missile.bands = [1, 0.01, 0];
+    expect(damageAt(CARDS.swarm, 1)).toBe(1);
+  });
+
+  it('Target Lock adds after the band scaling', () => {
+    W.kinetic.bands = [0.5, 1, 0];
+    const e = encounter(0, { hand: ['railgun', 'lock'] }, {});
+    exchange(e, { cards: [0, 1] }, {});
+    expect(launched(e)).toEqual([{ card: 'railgun', damage: Math.round(dmg('railgun') * 0.5) + CARDS.lock.lock! }]);
+  });
+
+  it('the threat counts damage at the current band; atOnce counts only shots that land the turn they fire', () => {
+    W.kinetic.bands = [0, 1, 1];
+    W.energy.bands = [0, 0.5, 1];
+    const hand: CardId[] = ['railgun', 'lance'];
+    expect(maxVolley(hand, 1, 9)).toBe(dmg('railgun') + damageAt(CARDS.lance, 1));
+    expect(maxVolley(hand, 1, 9, true)).toBe(damageAt(CARDS.lance, 1));
+    expect(maxVolley(hand, 0, 9)).toBe(0);
+  });
+});
+
+describe('weapon timing', () => {
+  const W = TUNING.weapons;
 
   it('a missile lands two turns after launch, wherever the ships are by then', () => {
     const e = encounter(0, { hand: ['torpedo'] }, {});

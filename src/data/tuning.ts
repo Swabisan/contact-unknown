@@ -5,7 +5,7 @@
 
 export type CardType = 'maneuver' | 'sensor' | 'shield' | 'weapon' | 'tackle';
 
-/** A weapon's kind sets the ranges it fires at and how long its shots fly (TUNING.weapons). */
+/** A weapon's kind sets what it deals at each range and how long its shots fly (TUNING.weapons). */
 export type WeaponKind = 'missile' | 'kinetic' | 'energy';
 export const WEAPON_KINDS: readonly WeaponKind[] = ['missile', 'kinetic', 'energy'];
 
@@ -30,9 +30,9 @@ export interface CardDef {
   // shield
   shield?: number; // blocks this much damage landing on you this turn
   intercept?: number; // destroys this many missiles landing on you this turn, the hardest first
-  // weapon: fires at the ranges its kind allows; its shot lands after the kind's flight time
+  // weapon: fires where its kind's band factor is above 0; its shot lands after the kind's flight time
   kind?: WeaponKind;
-  damage?: number;
+  damage?: number; // at a band factor of 1
   // tackle: fires at TUNING.tackle.ranges and lands at once; its effect applies to the enemy next turn
   web?: number; // the enemy's Thrust costs this much more energy
   tractor?: number; // the enemy is pulled this many range bands closer
@@ -123,11 +123,15 @@ export const TUNING = {
     closest: 2, // the closest range band where disengaging is allowed: 0 Long, 1 Medium, 2 Close (anywhere)
   },
   thrust: { cost: 1, move: 1 },
-  /** Where each weapon kind fires, and how many turns after launch its shot lands (0: the same turn). */
+  /**
+   * Each weapon kind's rules for the range bands. `bands` scales the card's damage at
+   * Long, Medium and Close: 1 full, 0.5 half (rounded, at least 1), 0 can't fire there.
+   * Target Lock adds after the scaling. `flight` is turns from launch to impact (0: the same turn).
+   */
   weapons: {
-    missile: { ranges: [0] as RangeIndex[], flight: 2 },
-    kinetic: { ranges: [1] as RangeIndex[], flight: 1 },
-    energy: { ranges: [2] as RangeIndex[], flight: 0 },
+    missile: { bands: [1, 0, 0], flight: 2 },
+    kinetic: { bands: [0, 1, 0], flight: 1 },
+    energy: { bands: [0, 0, 1], flight: 0 },
   },
   tackle: { ranges: [1, 2] as RangeIndex[] }, // where Tackle cards fire
   brace: { cost: 1, shield: 2 },
@@ -160,7 +164,7 @@ export interface CaptainDef {
   guardWorth: number; // per point of damage its shields, Point Defense and dodges stop
   hurtBelow: number; // counts as hurt below this share of max HP
   hurtGuardBonus: number; // added to guardWorth while hurt
-  closeFear: number; // share of the enemy's Close-range volley it expects this turn, when it ends at Close and cannot see their hand
+  closeFear: number; // share of the enemy's volley that lands at once (energy weapons: Close by default) it expects where it ends, when it cannot see their hand
   bankWorth: number; // per point of energy it carries into next turn (energy the cap would waste is worth nothing)
   finishWorth: number; // for a commit whose shots landing this turn would destroy the enemy
   tackleWorth: number; // for landing a Scrambler; a Web counts half, a Tractor counts it when it wants them closer

@@ -8,7 +8,9 @@ import { applyCommits, newEncounter, rollBuild } from '../src/rules/encounter';
 import { mulberry32 } from '../src/rules/rng';
 import type { Encounter, EventType, GameEvent } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
-import { commit, encounter, exchange, nextTurn } from './fixtures';
+import { commit, encounter, exchange, nextTurn, pinBands } from './fixtures';
+
+pinBands();
 
 const ofType = <T extends EventType>(e: Encounter, type: T) =>
   e.events.filter((ev): ev is Extract<GameEvent, { type: T }> => ev.type === type);

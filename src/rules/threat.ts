@@ -1,12 +1,13 @@
 /** How much damage a set of cards could deal: shared by the threat number and the AI. */
 import { CARDS, type CardId, type RangeIndex } from '../data/tuning';
-import { firesAt } from './cards';
+import { damageAt, landsAtOnce } from './cards';
 
 /**
  * The most weapon damage these cards could fire at `range` for at most `energy`,
- * counting a Target Lock if one fits. Tries every subset, so keep `cards` to a hand.
+ * counting a Target Lock if one fits. With `atOnce`, only weapons whose shots land the
+ * turn they fire count. Tries every subset, so keep `cards` to a hand.
  */
-export function maxVolley(cards: readonly CardId[], range: RangeIndex, energy: number): number {
+export function maxVolley(cards: readonly CardId[], range: RangeIndex, energy: number, atOnce = false): number {
   const defs = cards.map((id) => CARDS[id]);
   let best = 0;
   for (let mask = 1; mask < 1 << defs.length; mask++) {
@@ -18,8 +19,9 @@ export function maxVolley(cards: readonly CardId[], range: RangeIndex, energy: n
       if (!(mask & (1 << i))) continue;
       const c = defs[i];
       cost += c.cost;
-      if (c.type === 'weapon' && firesAt(c, range)) {
-        damage += c.damage!;
+      const d = atOnce && !landsAtOnce(c) ? 0 : damageAt(c, range);
+      if (d > 0) {
+        damage += d;
         guns++;
       }
       lock += c.lock ?? 0;

@@ -1,7 +1,25 @@
 /** Hand-built encounters for the rules tests. */
-import type { RangeIndex } from '../src/data/tuning';
+import { afterEach, beforeEach } from 'vitest';
+import { TUNING, WEAPON_KINDS, type RangeIndex, type WeaponKind } from '../src/data/tuning';
 import { NO_TACKLE, applyCommits, resolveTurn } from '../src/rules/encounter';
 import type { Commit, Encounter, Ship } from '../src/rules/types';
+
+/** The layout the rules tests are written against: each weapon kind fires in one band only, at full damage. */
+export const ONE_BAND: Record<WeaponKind, number[]> = { missile: [1, 0, 0], kinetic: [0, 1, 0], energy: [0, 0, 1] };
+
+/**
+ * Give every test in the calling file these weapon bands, and put tuning.ts's back after
+ * each, so band experiments in tuning.ts don't break tests about other rules.
+ */
+export function pinBands(bands: Record<WeaponKind, number[]> = ONE_BAND) {
+  const saved = WEAPON_KINDS.map((k) => TUNING.weapons[k].bands);
+  beforeEach(() => {
+    for (const k of WEAPON_KINDS) TUNING.weapons[k].bands = [...bands[k]];
+  });
+  afterEach(() => {
+    WEAPON_KINDS.forEach((k, i) => (TUNING.weapons[k].bands = saved[i]));
+  });
+}
 
 export function ship(over: Partial<Ship> = {}): Ship {
   return {

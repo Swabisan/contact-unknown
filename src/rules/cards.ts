@@ -1,18 +1,39 @@
-/** What a card does by its type: where it fires and when its shot lands. */
+/** What a card does by its type: where it fires, what it deals there, and when its shot lands. */
 import { TUNING, type CardDef, type RangeIndex } from '../data/tuning';
 
-/** The ranges a weapon or Tackle card fires at; none for other cards. */
-export function rangesOf(c: CardDef): readonly RangeIndex[] {
-  if (c.type === 'weapon') return TUNING.weapons[c.kind!].ranges;
-  if (c.type === 'tackle') return TUNING.tackle.ranges;
-  return [];
+const RANGES: readonly RangeIndex[] = [0, 1, 2];
+
+/** How hard a weapon or Tackle card works at `range`: a weapon's kind scales its damage there (0: it can't fire). */
+export function bandFactor(c: CardDef, range: RangeIndex): number {
+  if (c.type === 'weapon') return TUNING.weapons[c.kind!].bands[range] ?? 0;
+  if (c.type === 'tackle') return TUNING.tackle.ranges.includes(range) ? 1 : 0;
+  return 0;
 }
 
 export function firesAt(c: CardDef, range: RangeIndex): boolean {
-  return rangesOf(c).includes(range);
+  return bandFactor(c, range) > 0;
+}
+
+/** The ranges a weapon or Tackle card fires at; none for other cards. */
+export function rangesOf(c: CardDef): RangeIndex[] {
+  return RANGES.filter((r) => firesAt(c, r));
+}
+
+/**
+ * The damage a weapon's shot carries when fired at `range`, before Target Lock: its card
+ * damage times its kind's band factor, rounded, and at least 1 where it fires. 0 elsewhere.
+ */
+export function damageAt(c: CardDef, range: RangeIndex): number {
+  if (c.type !== 'weapon' || !firesAt(c, range)) return 0;
+  return Math.max(1, Math.round(c.damage! * bandFactor(c, range)));
 }
 
 /** Turns from launch until a weapon's shot lands: 0 lands the turn it fires. */
 export function flightOf(c: CardDef): number {
   return c.type === 'weapon' ? TUNING.weapons[c.kind!].flight : 0;
+}
+
+/** A weapon whose shot lands the turn it fires, so no counter or warning can meet it. */
+export function landsAtOnce(c: CardDef): boolean {
+  return c.type === 'weapon' && flightOf(c) === 0;
 }

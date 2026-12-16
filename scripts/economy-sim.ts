@@ -17,6 +17,7 @@ import {
   CARDS,
   HULLS,
   RANGE_NAMES,
+  WEAPON_KINDS,
   TUNING,
   UI_TIMING,
   type CardDef,
@@ -24,7 +25,7 @@ import {
   type HullClassId,
   type RangeIndex,
 } from '../src/data/tuning';
-import { firesAt } from '../src/rules/cards';
+import { damageAt, firesAt } from '../src/rules/cards';
 import { runEncounter, type Controller } from '../src/rules/driver';
 import { EMPTY_COMMIT, buildList, commitCost, newEncounter, rollBuild, validateCommit } from '../src/rules/encounter';
 import { mulberry32, pick, shuffle, type Rng } from '../src/rules/rng';
@@ -58,6 +59,8 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const clampRange = (r: number): RangeIndex => Math.max(0, Math.min(2, r)) as RangeIndex;
 const RANGES: RangeIndex[] = [0, 1, 2];
 const fires = (c: CardDef, r: RangeIndex) => c.type === 'weapon' && firesAt(c, r);
+/** Some weapon kind fires at r and lands the same turn (energy weapons, at Close by default). */
+const instantAt = (r: RangeIndex) => WEAPON_KINDS.some((k) => TUNING.weapons[k].flight === 0 && TUNING.weapons[k].bands[r] > 0);
 const WEAPONS = Object.values(CARDS).filter((c) => c.type === 'weapon');
 const AVG_HIT = sum(WEAPONS.map((c) => c.damage!)) / WEAPONS.length;
 const DMG_PER_ENERGY = Math.max(...WEAPONS.map((c) => c.damage! / Math.max(1, c.cost)));
@@ -75,7 +78,7 @@ const spendOf = (p: Played) =>
 /** The most damage these cards can deal at range r with this much energy: best damage per energy first, then a lock if it fits. */
 function bestVolley(cards: CardId[], r: RangeIndex, energy: number) {
   const defs = cards.map((id) => CARDS[id]);
-  const guns = defs.filter((c) => fires(c, r)).sort((a, b) => b.damage! / Math.max(0.5, b.cost) - a.damage! / Math.max(0.5, a.cost));
+  const guns = defs.filter((c) => fires(c, r)).sort((a, b) => damageAt(b, r) / Math.max(0.5, b.cost) - damageAt(a, r) / Math.max(0.5, a.cost));
   let left = energy;
   let damage = 0;
   let missile = 0;
@@ -83,8 +86,8 @@ function bestVolley(cards: CardId[], r: RangeIndex, energy: number) {
   for (const g of guns) {
     if (g.cost > left) continue;
     left -= g.cost;
-    damage += g.damage!;
-    if (g.kind === 'missile') missile += g.damage!;
+    damage += damageAt(g, r);
+    if (g.kind === 'missile') missile += damageAt(g, r);
     n++;
   }
   const lock = defs.find((c) => (c.lock ?? 0) > 0);
@@ -164,7 +167,7 @@ class GoodPlayer implements Controller {
     const cost = commitCost(v.me.hand, c, v.me.tackle);
     const r = defs.some((d) => d.anchor) ? v.range : clampRange(v.range + moveOf(defs, c.thrust) + this.drift);
     const lock = sum(defs.map((d) => d.lock ?? 0));
-    const out = sum(defs.filter((d) => fires(d, r)).map((d) => d.damage! + lock));
+    const out = sum(defs.filter((d) => fires(d, r)).map((d) => damageAt(d, r) + lock));
     const shield = (c.brace ? TUNING.brace.shield : 0) + sum(defs.map((d) => d.shield ?? 0));
     const dodge = sum(defs.map((d) => d.dodge ?? 0));
     const pd = sum(defs.map((d) => d.intercept ?? 0));
@@ -184,14 +187,14 @@ class GoodPlayer implements Controller {
   }
 
   /**
-   * Whether the shots landing this turn, plus the energy volley it can see or bound at Close,
+   * Whether the shots landing this turn, plus the energy volley it can see or bound where one fires,
    * would destroy it through what commit `c` blocks. Disengaging resolves first, so it escapes them.
    */
   private wouldDie(v: PlayerView, c: Commit): boolean {
     const defs = c.cards.map((i) => CARDS[v.me.hand[i]]);
     const landing = v.incoming.filter((s) => s.landsIn === 0);
     const r = defs.some((d) => d.anchor) ? v.range : clampRange(v.range + moveOf(defs, c.thrust) + this.drift);
-    const energyVolley = r === 2 ? (v.enemy.threat ?? Math.min(this.threat.damage[r], this.enemyEnergy * DMG_PER_ENERGY)) : 0;
+    const energyVolley = instantAt(r) ? (v.enemy.threat ?? Math.min(this.threat.damage[r], this.enemyEnergy * DMG_PER_ENERGY)) : 0;
     const shield = (c.brace ? TUNING.brace.shield : 0) + sum(defs.map((d) => d.shield ?? 0));
     const stopped = (kind: string, n: number) =>
       sum(landing.filter((s) => CARDS[s.card].kind === kind).map((s) => s.damage).sort((a, b) => b - a).slice(0, n));
@@ -469,7 +472,8 @@ function economyLines(): string[] {
     .map((c) => `${c.name} ${c.shield ? c.shield : c.dodge ? `dodges ${c.dodge} kinetic` : `stops ${c.intercept} missile`} (${e(c.cost)})`);
   const weapons = WEAPONS.map((c) => {
     const w = TUNING.weapons[c.kind!];
-    return `${c.name} ${c.damage} (${e(c.cost)}, ${c.kind} at ${w.ranges.map((r) => RANGE_NAMES[r][0]).join('')}, lands +${w.flight})`;
+    const at = RANGES.filter((r) => firesAt(c, r)).map((r) => `${RANGE_NAMES[r][0]}${damageAt(c, r)}`);
+    return `${c.name} ${c.damage} (${e(c.cost)}, ${c.kind} at ${at.join(' ')}, lands +${w.flight})`;
   });
   const lock = cards.find((c) => c.lock);
   const scan = cards.find((c) => c.scan);

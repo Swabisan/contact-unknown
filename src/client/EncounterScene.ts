@@ -20,7 +20,7 @@ import {
   type HullClassId,
   type RangeIndex,
 } from '../data/tuning';
-import { rangesOf } from '../rules/cards';
+import { damageAt, firesAt, rangesOf } from '../rules/cards';
 import { cardText, describePlayed } from '../rules/describe';
 import { runEncounter } from '../rules/driver';
 import { commitCost, newEncounter, rollBuild, validateCommit } from '../rules/encounter';
@@ -568,7 +568,7 @@ export class EncounterScene extends Phaser.Scene {
       const picked = !!p && this.picked.has(i);
       const dim = !!p && !picked && (this.disengaging || CARDS[id].cost > me.energy - spend);
       const fires = rangesOf(CARDS[id]).length > 0;
-      const tag = picked ? 'COMMIT' : fires && !rangesOf(CARDS[id]).includes(v.range) ? 'not here' : '';
+      const tag = picked ? 'COMMIT' : fires && !firesAt(CARDS[id], v.range) ? 'not here' : '';
       const r = this.card(id, x, picked ? y0 - 12 : y0, cardW, cardH, { picked, tag, dim, key: String(i + 1) });
       if (p) this.clickable(r, `card:${i}`, () => this.toggleCard(i));
     });
@@ -1047,10 +1047,12 @@ export class EncounterScene extends Phaser.Scene {
     this.label(x + 8, y + 22, c.name, 15, o.dim ? TXT.off : TXT.bright, w - 16);
     this.label(x + 8, y + 42, kindLine(id), 11, TXT.dim);
     this.label(x + 8, y + 60, cardText(c), 12, o.dim ? TXT.off : TXT.normal, w - 16);
-    const ranges = rangesOf(c);
-    if (ranges.length) {
+    // The bands it fires at, bright; a weapon's damage at each one follows its letter.
+    if (rangesOf(c).length) {
       ['L', 'M', 'C'].forEach((letter, ri) => {
-        this.label(x + 8 + ri * 18, y + h - 21, letter, 13, ranges.includes(ri as RangeIndex) ? TXT.bright : TXT.off);
+        const r = ri as RangeIndex;
+        const text = c.type === 'weapon' && firesAt(c, r) ? `${letter}${damageAt(c, r)}` : letter;
+        this.label(x + 8 + ri * 30, y + h - 21, text, 13, firesAt(c, r) ? TXT.bright : TXT.off);
       });
     }
     if (o.tag) {
@@ -1070,9 +1072,12 @@ export class EncounterScene extends Phaser.Scene {
 
 type PipState = 'full' | 'spend' | 'empty';
 
-/** A band's grid label: its name, then what fires there and the price of running there. */
+/** A band's grid label: its name, then what fires there (at less than full damage: how much) and the price of running there. */
 function bandLabel(r: RangeIndex): [string, string] {
-  const kinds: string[] = WEAPON_KINDS.filter((k) => TUNING.weapons[k].ranges.includes(r));
+  const kinds: string[] = WEAPON_KINDS.filter((k) => TUNING.weapons[k].bands[r] > 0).map((k) => {
+    const f = TUNING.weapons[k].bands[r];
+    return f === 1 ? k : `${k} ${Math.round(f * 100)}%`;
+  });
   if (TUNING.tackle.ranges.includes(r)) kinds.push('tackle');
   const run = r > TUNING.disengage.closest ? 'no run' : `run −${TUNING.disengage.toll[r]}`;
   return [RANGE_NAMES[r].toUpperCase(), `${kinds.join(', ')} · ${run}`];
