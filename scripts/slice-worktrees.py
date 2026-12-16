@@ -144,10 +144,14 @@ def status_of(text):
 
 
 def is_empty(path):
-    """An empty file, or a folder of empty things: what the sandbox leaves where it mounted a placeholder."""
+    """An empty file, or a folder of empty things: what the sandbox leaves where it mounted a placeholder.
+
+    Inside a sandbox a placeholder file shows as /dev/null, a character device that no session could
+    make itself (that takes mknod's privilege), so an empty one counts too.
+    """
     try:
         info = os.lstat(path)
-        if stat.S_ISREG(info.st_mode):
+        if stat.S_ISREG(info.st_mode) or stat.S_ISCHR(info.st_mode):
             return info.st_size == 0
         if stat.S_ISDIR(info.st_mode):
             return all(is_empty(os.path.join(path, name)) for name in os.listdir(path))
