@@ -922,9 +922,9 @@ export class EncounterScene extends Phaser.Scene {
       }[v.disengage.blocked ?? 'none'];
       const runState = this.disengaging ? 'on' : v.disengage.blocked ? 'off' : 'idle';
       this.button('btn:disengage', 564, by, 168, runLabel, runState, () => this.toggleDisengage());
-      this.button('btn:primary', 738, by, 198, this.disengaging ? 'DISENGAGE  Space' : 'COMMIT  Space', 'main', () =>
-        this.primary(),
-      );
+      // Commit, with the energy the drafted commit leaves you: what you could still spend.
+      const left = this.disengaging ? undefined : `${me.energy - spend} energy left`;
+      this.button('btn:primary', 738, by, 198, this.disengaging ? 'DISENGAGE  Space' : 'COMMIT  Space', 'main', () => this.primary(), 44, 15, left);
     }
   }
 
@@ -940,7 +940,21 @@ export class EncounterScene extends Phaser.Scene {
     const warn = landing.length ? `  ${landing.reduce((a, s) => a + s.damage, 0)} damage lands this turn.` : '';
     if (this.disengaging)
       return `TURN ${v.turn} · DISENGAGE: you leave before anything else resolves, paying ${v.disengage.toll} hull. Space commits; D takes it back.`;
-    return `TURN ${v.turn} · Pick cards (1–5) and actions, or D to disengage, then Space.${warn}`;
+    return `TURN ${v.turn} · Play every card your energy covers, then Space.${warn}${this.wasteText(v)}`;
+  }
+
+  /**
+   * A warning when the drafted commit leaves energy the cap will take next turn while a card in
+   * hand could still spend it; '' otherwise. Energy kept back under the cap is a choice, not waste.
+   */
+  private wasteText(v: PlayerView): string {
+    const me = v.me;
+    const draft = this.draft();
+    const left = me.energy - commitCost(me.hand, draft, me.tackle);
+    const lost = left + TUNING.energyPerTurn - TUNING.energyMax;
+    if (lost <= 0) return '';
+    const playable = me.hand.some((_, i) => !this.picked.has(i) && !validateCommit(me, { ...draft, cards: [...this.picked, i] }, v.disengage.blocked));
+    return playable ? `  ${lost} energy will be wasted.` : '';
   }
 
   private drawLog(v: PlayerView) {
@@ -1641,7 +1655,8 @@ export class EncounterScene extends Phaser.Scene {
     });
   }
 
-  private button(id: string, x: number, y: number, w: number, text: string, state: ButtonState, act: () => void, h = 44, size = 15) {
+  /** A button. `sub`: a second, smaller line under its label. */
+  private button(id: string, x: number, y: number, w: number, text: string, state: ButtonState, act: () => void, h = 44, size = 15, sub?: string) {
     const look = {
       idle: { fill: hex(P.button), edge: hex(P.buttonEdge), line: 1, text: P.bright },
       on: { fill: hex(P.you), edge: hex(P.you), line: 1, text: P.ink },
@@ -1650,7 +1665,12 @@ export class EncounterScene extends Phaser.Scene {
     }[state];
     const r = this.rect(x, y, w, h, look.fill, look.edge, look.line);
     const t = this.label(0, 0, text, size, look.text);
-    t.setPosition(x + (w - t.width) / 2, y + (h - t.height) / 2);
+    if (sub) {
+      const s = this.label(0, 0, sub, 12, look.text);
+      const top = y + (h - t.height - s.height) / 2;
+      t.setPosition(x + (w - t.width) / 2, top);
+      s.setPosition(x + (w - s.width) / 2, top + t.height).setAlpha(0.8);
+    } else t.setPosition(x + (w - t.width) / 2, y + (h - t.height) / 2);
     if (state !== 'off') this.clickable(r, id, act);
   }
 
