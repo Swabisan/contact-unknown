@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, resolve } from 'node:path';
+import { basename, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { configDefaults } from 'vitest/config';
@@ -60,6 +60,7 @@ export default defineConfig({
   base: './',
   plugins: [saveTuning()],
   // Slice worktrees live in .worktrees/ (slices/README.md): main's dev server and tests leave them alone.
-  server: { ...devPort(), watch: { ignored: ['**/.worktrees/**'] } },
+  // Only this checkout's own .worktrees/: a worktree's path runs through main's, and a glob would ignore every file in it.
+  server: { ...devPort(), watch: { ignored: [(path: string) => path.startsWith(resolve(root, '.worktrees') + sep)] } },
   test: { exclude: [...configDefaults.exclude, '.worktrees/**'] },
 });
