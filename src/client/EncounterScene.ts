@@ -287,20 +287,20 @@ export class EncounterScene extends Phaser.Scene {
     this.render();
   }
 
-  /** R: reroll the hand. It happens at once: the rules draw a new hand, and the prompt comes back with it. */
-  private useReroll() {
+  /** R: redraw the hand. It happens at once: the rules draw a new hand, and the prompt comes back with it. */
+  private useRedraw() {
     const p = this.pending;
     const v = this.view;
     if (!p || !v) return;
-    const rr = v.me.reroll;
+    const rr = v.me.redraw;
     if (rr.used || v.me.energy < rr.cost) {
-      this.flash = rr.used ? 'You can reroll once a turn.' : `A reroll costs ${rr.cost} energy.`;
+      this.flash = rr.used ? 'You can redraw once a turn.' : `A redraw costs ${rr.cost} energy.`;
       this.render();
       return;
     }
     this.pending = null;
-    this.sfx.play('reroll');
-    p.resolve({ reroll: true });
+    this.sfx.play('redraw');
+    p.resolve({ redraw: true });
   }
 
   /** Space: commit, or start a new encounter. */
@@ -348,7 +348,7 @@ export class EncounterScene extends Phaser.Scene {
       case 'd':
         return this.toggleDisengage();
       case 'r':
-        return this.useReroll();
+        return this.useRedraw();
       case 'q':
         return this.setThrust(-1);
       case 'e':
@@ -589,10 +589,10 @@ export class EncounterScene extends Phaser.Scene {
       this.button('btn:brace', 272, by, 118, `BRACE +${TUNING.brace.shield}  B`, this.brace ? 'on' : 'idle', () =>
         this.toggleBrace(),
       );
-      const rr = me.reroll;
-      const rerollOpen = !rr.used && me.energy >= rr.cost && !this.disengaging;
-      this.button('btn:reroll', 396, by, 162, rr.used ? 'REROLL used' : `REROLL ${'●'.repeat(rr.cost)}  R`, rerollOpen ? 'idle' : 'off', () =>
-        this.useReroll(),
+      const rr = me.redraw;
+      const redrawOpen = !rr.used && me.energy >= rr.cost && !this.disengaging;
+      this.button('btn:redraw', 396, by, 162, rr.used ? 'REDRAW used' : `REDRAW ${'●'.repeat(rr.cost)}  R`, redrawOpen ? 'idle' : 'off', () =>
+        this.useRedraw(),
       );
       const runLabel = {
         range: 'NO DISENGAGE',
@@ -743,8 +743,8 @@ export class EncounterScene extends Phaser.Scene {
       case 'rangeChanged':
         this.sfx.play('move');
         return true;
-      case 'reroll':
-        if (ev.side !== me) this.banner('ENEMY · Reroll: a new hand');
+      case 'redraw':
+        if (ev.side !== me) this.banner('ENEMY · Redraw: a new hand');
         return false;
       case 'pulled':
         this.float(CX, ev.side === me ? 330 : shipY() - 40, ev.side === me ? 'TRACTOR PULLS YOU IN' : 'PULLED IN');

@@ -86,7 +86,7 @@ export function newEncounter(builds: [Build, Build], rng: SeededRng, pilots: [Pi
     pilots,
     identified: [false, false],
     commits: [null, null],
-    rerollUsed: [false, false],
+    redrawUsed: [false, false],
     shots: [],
     lastReveal: null,
     events: [],
@@ -119,7 +119,7 @@ export function startTurn(e: Encounter, rng: Rng) {
   e.turn++;
   e.phase = 'commit';
   e.commits = [null, null];
-  e.rerollUsed = [false, false];
+  e.redrawUsed = [false, false];
   for (const ship of e.ships) {
     ship.energy = Math.min(TUNING.energyMax, ship.energy + TUNING.energyPerTurn);
     draw(ship, rng);
@@ -127,29 +127,29 @@ export function startTurn(e: Encounter, rng: Rng) {
   emit(e, { type: 'turnStarted' });
 }
 
-/** Why ship `s` cannot reroll now, or null if it can. */
-export function rerollBlock(e: Encounter, s: Side): string | null {
+/** Why ship `s` cannot redraw now, or null if it can. */
+export function redrawBlock(e: Encounter, s: Side): string | null {
   if (e.phase !== 'commit') return 'only while committing';
-  if (e.rerollUsed[s]) return 'already used this turn';
-  if (e.ships[s].energy < TUNING.reroll.cost) return 'not enough energy';
+  if (e.redrawUsed[s]) return 'already used this turn';
+  if (e.ships[s].energy < TUNING.redraw.cost) return 'not enough energy';
   return null;
 }
 
 /**
- * The Reroll, a base action taken while committing: pay its energy, draw a whole new
+ * The Redraw, a base action taken while committing: pay its energy, draw a whole new
  * hand, then discard the old one, so the old cards cannot come straight back. Once a turn.
  * The ship then commits from its new hand. Returns whether it happened.
  */
-export function reroll(e: Encounter, s: Side, rng: Rng): boolean {
-  if (rerollBlock(e, s)) return false;
+export function redraw(e: Encounter, s: Side, rng: Rng): boolean {
+  if (redrawBlock(e, s)) return false;
   const ship = e.ships[s];
-  ship.energy -= TUNING.reroll.cost;
+  ship.energy -= TUNING.redraw.cost;
   const old = ship.hand;
   ship.hand = [];
   draw(ship, rng);
   ship.discard.push(...old);
-  e.rerollUsed[s] = true;
-  emit(e, { type: 'reroll', side: s, drawn: ship.hand.length });
+  e.redrawUsed[s] = true;
+  emit(e, { type: 'redraw', side: s, drawn: ship.hand.length });
   return true;
 }
 

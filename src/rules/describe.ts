@@ -39,8 +39,8 @@ export function describeEvent(ev: GameEvent): { actor: Side | null; text: string
       const left = ev.escaped ? ` and leaving ${plural(ev.escaped, 'shot')} behind` : '';
       return { actor: ev.side, text: `disengages${paid}${left}` };
     }
-    case 'reroll':
-      return { actor: ev.side, text: `Reroll: discards the hand and draws ${ev.drawn} new cards` };
+    case 'redraw':
+      return { actor: ev.side, text: `Redraw: discards the hand and draws ${ev.drawn} new cards` };
     case 'tackleBroken':
       return { actor: ev.side, text: 'Jammer breaks the Tackle' };
     case 'pulled':

@@ -3,23 +3,23 @@
  * A controller can be the local player, the AI, or later a remote player; the driver
  * treats them all the same and hands each one only its own view.
  */
-import { EMPTY_COMMIT, applyCommits, reroll, resolveTurn, startTurn } from './encounter';
+import { EMPTY_COMMIT, applyCommits, redraw, resolveTurn, startTurn } from './encounter';
 import type { SeededRng } from './rng';
 import { SIDES, type Commit, type Encounter, type GameEvent, type PlayerView, type Result, type Side } from './types';
 import { eventsFor, viewFor } from './view';
 
-/** An answer to the commit prompt: the commit, or a request to reroll the hand first. */
-export type CommitAnswer = Commit | { reroll: true };
+/** An answer to the commit prompt: the commit, or a request to redraw the hand first. */
+export type CommitAnswer = Commit | { redraw: true };
 
 /**
  * One prompt a turn: the commit, which may hold a disengage. A controller may answer it
- * with a reroll instead; it is then asked again, with its new hand in the view.
+ * with a redraw instead; it is then asked again, with its new hand in the view.
  */
 export interface Controller {
   commit(view: PlayerView): Promise<CommitAnswer>;
 }
 
-const isReroll = (a: CommitAnswer): a is { reroll: true } => 'reroll' in a && a.reroll === true;
+const isRedraw = (a: CommitAnswer): a is { redraw: true } => 'redraw' in a && a.redraw === true;
 
 /** Where the driver has got to in a turn. A screen paces itself by these. */
 export type Step = 'turnStart' | 'committed' | 'resolved' | 'over';
@@ -56,13 +56,13 @@ export async function runEncounter(
     startTurn(e, rng);
     await emit('turnStart');
 
-    // A second reroll request in one turn counts as committing nothing.
+    // A second redraw request in one turn counts as committing nothing.
     const commitFor = async (s: Side): Promise<Commit> => {
       const first = await controllers[s].commit(view(s));
-      if (!isReroll(first)) return first;
-      reroll(e, s, rng);
+      if (!isRedraw(first)) return first;
+      redraw(e, s, rng);
       const second = await controllers[s].commit(view(s));
-      return isReroll(second) ? { ...EMPTY_COMMIT } : second;
+      return isRedraw(second) ? { ...EMPTY_COMMIT } : second;
     };
     const commits = await Promise.all(SIDES.map(commitFor));
     applyCommits(e, commits as [Commit, Commit]);
