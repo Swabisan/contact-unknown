@@ -1,5 +1,9 @@
 ---
-status: draft
+status: building
+branch: slice/01-screenshots
+worktree: .worktrees/01-screenshots
+port: 5174
+started: 2026-12-16
 ---
 # Screenshots of the running game, on demand
 
