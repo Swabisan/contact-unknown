@@ -146,7 +146,7 @@ Any number of slices may build at once. They will conflict, mostly in the files 
 
 ## Statuses
 
-`draft` → `building` (slice:start) → `review` (the builder, on its branch) → `merged` (slice:merge), or `dropped`. `npm run slice:list` reads a building slice's status from its branch, so it shows `review` as soon as the builder commits it.
+`draft` → `building` (slice:start) → `review` (the builder, on its branch) → `merged` (slice:merge), or `dropped`. A draft whose work moved into another slice is `folded into NN`: the owner's call, like dropped, and its file stays as the record. `npm run slice:list` reads a building slice's status from its branch, so it shows `review` as soon as the builder commits it.
 
 ## HANDOFF.md
 

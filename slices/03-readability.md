@@ -1,7 +1,9 @@
 ---
-status: draft
+status: folded into 07
 ---
 # Readable in the itch.io embed, and clear that all your energy is yours to spend
+
+**Folded into slice 07** (2026-12-16, the owner's call): its Done-when and its open question are now part of [07](07-damage-time-range-icons.md), which already covered the band labels and the Scrambler's text. This file stays as the record.
 
 **From:** the first outside playtest (HANDOFF's next list, item 2), plus layout problems noted since.
 
