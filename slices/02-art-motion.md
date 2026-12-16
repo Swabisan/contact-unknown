@@ -45,7 +45,7 @@ It starts with the owner's correction to the palette: "the enemy is always hosti
 - **Timing:** timing numbers go in `UI_TIMING` in `src/data/tuning.ts` (moveMs, flashMs, floatMs, bannerMs, shakeMs, effectGapMs). Sizes that are only visual (star count, pixel offsets) stay in the client, as `STARS` does.
 - **Ships:** `silhouette(scene, hull, color)` draws the five hulls (corvette, frigate, monitor, interdictor, ironclad), plus a diamond when the hull is still unknown. At scale 1 a ship is about 200 wide; `SHIP_AT` scales it to 0.42 at Long, 0.75 at Medium and 1.25 at Close. It is redrawn when the hull or the color changes (`shipLook`).
 - **Icons:** `drawShotMark` draws the same triangle for every kind today. `card()`, `miniCard()`, the deck list (`countLines`) and `drawInspector` carry kind colors. Draw the icons as Graphics, not font characters.
-- **Seeing it:** `?watch` plays AI against AI with random hull classes. The shared screenshot script isn't built yet (slice 01), so leave the dev server running on your port and tell the owner what to look at.
+- **Seeing it:** `?watch` plays AI against AI with random hull classes, so every effect turns up without playing by hand. The shared screenshot script isn't built yet (slice 01). Hand back with what the owner should look at, and with the dev-server command for them to run (README, Handing back).
 - Sounds already play from the same events (`sfx.ts`). Leave them as they are.
 
 ## Hand-back
