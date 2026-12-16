@@ -14,7 +14,10 @@
     "progression": "node scripts/progression-mc.mjs",
     "weapons": "node scripts/weapons.mjs",
     "roster": "node scripts/roster.mjs",
-    "wiki": "node scripts/wiki.mjs"
+    "wiki": "node scripts/wiki.mjs",
+    "slice:list": "node scripts/slice.mjs list",
+    "slice:start": "node scripts/slice.mjs start",
+    "slice:merge": "node scripts/slice.mjs merge"
   },
   "dependencies": {
     "phaser": "^4.3.0"

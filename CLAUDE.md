@@ -1,6 +1,6 @@
 # Contact: Unknown (leading name)
 
-5-day solo game jam, started 2026-12-14. [SPEC.md](SPEC.md) is the source of truth; [LATER.md](LATER.md) lists features cut from the jam; [WIKI.md](WIKI.md) lists every ship, persona, card and weapon with its numbers, generated from tuning.ts.
+5-day solo game jam, started 2026-12-14. [SPEC.md](SPEC.md) is the source of truth; [LATER.md](LATER.md) lists features cut from the jam; [WIKI.md](WIKI.md) lists every ship, persona, card and weapon with its numbers, generated from tuning.ts. Work is built in slices, each in its own git worktree: [slices/README.md](slices/README.md) is the protocol.
 
 ## Spec summary
 
@@ -8,7 +8,7 @@ A browser card duel. Two warships meet in uncharted space. Each turn both draw b
 
 A run is a string of encounters with one random build. Hull damage is permanent for the run, and every encounter, won or run, makes the next enemy tougher. A win adds a loot card, streak and haul; extract to bank the haul, die to start a new run. Later: a Node + WebSocket server for PvP and ghosts.
 
-The code plays the redesign's encounter (2026-12-15). The run loop (streak, haul, extraction, permanent hull, escalation) and the other screens are not built yet; HANDOFF.md has what comes next.
+The code plays the redesign's encounter (2026-12-15). The run loop (streak, haul, extraction, permanent hull, escalation) and the other screens are not built yet; the draft slices in [slices/](slices/) have what comes next.
 
 ## Engine and layout
 
@@ -23,6 +23,7 @@ Phaser 4 + TypeScript + Vite; Vitest for tests. Node 24.
 - `src/assets/`: files the client imports. `theme-music.wav` is the one music loop SPEC allows: 8 bars of a Strudel pattern at 140 BPM, cut from bars 9–16 of a 16-bar export so the echoes carry across the seam. Re-export it the same way.
 - `src/dev/`: the dev tuning panel (DOM, not Phaser). `main.ts` loads it only when `import.meta.env.DEV`, so the release build leaves it out. `tunables.ts` addresses config numbers by path (`CARDS.laser.damage`); `tuningSource.ts` rewrites those literals in tuning.ts, and the `save-tuning` plugin in `vite.config.ts` calls it from the dev server.
 - `scripts/package-itch.mjs`: zips `dist/` for itch.io.
+- `scripts/slice.mjs`: the mechanical steps of the slice protocol (list, start, merge) in plain Node and git. `slices/`: one file per slice, and the protocol in its README. Slice worktrees live in `.worktrees/`, which git ignores and vite.config.ts keeps the dev server and Vitest out of.
 - `scripts/economy-sim.ts`: the economy simulation (a good and a bad player through a run loop modeled from the spec). `scripts/economy.mjs` runs it through Vite's module runner. Its player-model numbers (pace, extract streak) describe the simulated person, not the game, so they stay in the script.
 - `scripts/progression-mc.mjs`: a Monte Carlo of the redesign's run progression (hull, escalation, tolls, loot, extraction), in plain Node with none of `src/`. Its numbers are design hypotheses and a player model, so they stay in the script; the chosen ones move to tuning.ts when the redesign is built. SPEC's Open items record its results.
 - `scripts/weapons-sim.ts`: weapon band experiments. It runs the AI-vs-AI sim (`simulate`'s `onEncounter` hook) under candidate layouts of `TUNING.weapons[kind].bands` and compares fight length, endings, wins by hull class, and where each kind fires and how much hull damage it deals. `scripts/weapons.mjs` runs it. The layouts are design candidates, so they stay in the script; the chosen one moves to tuning.ts.
@@ -45,6 +46,7 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 - `npm run roster`: each hull class's and persona's score (wins plus half the fights nobody won; 50% is even), the hull-vs-hull matchups, each persona's habits and each persona on each hull, over 2000 seeded AI fights. Give config changes to compare them with tuning.ts: `-- HULLS.corvette.hull=14 HULLS.corvette.pool.scrambler=2 HULLS.corvette.core=laser,lance --fights 4000`.
 - `npm run weapons`: compare tuning.ts's weapon bands with each candidate layout over the same seeded AI fights. Name layouts to run only those, or give `kind=L,M,C` (`-- missile=1,0.5,0 --fights 1000`) to try a change.
 - `npm run package`: build, then write `release/contact-unknown-<version>.zip` for itch.io.
+- `npm run slice:list`, `npm run slice:start -- NN`, `npm run slice:merge -- NN`: see [slices/README.md](slices/README.md). Merge only after the owner approves.
 
 ## Rules for working here
 
@@ -54,6 +56,9 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 4. Keep `src/rules/` free of Phaser and DOM code.
 5. **All encounter state lives in the `Encounter` object, as plain data**: no closures, class instances, Maps or module variables. `tests/state.test.ts` saves one as JSON mid-fight and fails if the reloaded copy plays differently.
 6. **Every new gameplay moment gets an event**: a member of `EventBody` in `types.ts`, an `emit` where it happens, and its log text (or none) in `describeEvent`. Never write log text in the rules, and never make a screen guess what happened by comparing views.
+7. **Game code is built in a slice worktree, never on main** ([slices/README.md](slices/README.md)). If your working folder is under `.worktrees/`, you are a builder: your job is the slice file named like your folder, and the README's Building and Handing back sections are your rules.
+8. **Commit messages carry no Claude co-author trailer or other attribution line**: the owner's preference, over any default. Stage files by name: the empty dotfiles in a checkout's root (.bashrc, .vscode and so on) are sandbox placeholders, never committed.
+9. New build and run steps are npm scripts, not shell wrapper scripts.
 
 ## Decisions made beyond the spec
 

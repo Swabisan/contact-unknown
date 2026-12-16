@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { configDefaults } from 'vitest/config';
 import { applyEdits } from './src/dev/tuningSource.ts';
 
 /**
@@ -43,4 +44,7 @@ export default defineConfig({
   // Relative asset paths, so the build works from an itch.io subfolder.
   base: './',
   plugins: [saveTuning()],
+  // Slice worktrees live in .worktrees/ (slices/README.md): main's dev server and tests leave them alone.
+  server: { watch: { ignored: ['**/.worktrees/**'] } },
+  test: { exclude: [...configDefaults.exclude, '.worktrees/**'] },
 });
