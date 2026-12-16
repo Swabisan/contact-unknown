@@ -1,5 +1,5 @@
 /** What a card does by its type: where it fires, what it deals there, and when its shot lands. */
-import { TUNING, type CardDef, type RangeIndex } from '../data/tuning';
+import { TUNING, type CardDef, type RangeIndex, type WeaponKind } from '../data/tuning';
 
 const RANGES: readonly RangeIndex[] = [0, 1, 2];
 
@@ -41,4 +41,14 @@ export function flightOf(c: CardDef): number {
 /** A weapon whose shot lands the turn it fires, so no counter or warning can meet it. */
 export function landsAtOnce(c: CardDef): boolean {
   return c.type === 'weapon' && flightOf(c) === 0;
+}
+
+/**
+ * The weapon kind whose shots a card stops as they land, or null: Point Defense destroys
+ * missiles (`intercept`), Evasive Roll dodges kinetic shots (`dodge`).
+ */
+export function counters(c: CardDef): WeaponKind | null {
+  if (c.intercept) return 'missile';
+  if (c.dodge) return 'kinetic';
+  return null;
 }

@@ -16,12 +16,13 @@ import {
   TUNING,
   UI_TIMING,
   WEAPON_KINDS,
+  type CardDef,
   type CardId,
   type HullClassId,
   type RangeIndex,
   type WeaponKind,
 } from '../data/tuning';
-import { damageAt, firesAt, rangesOf } from '../rules/cards';
+import { bestRange, counters, damageAt, firesAt, flightOf, rangesOf } from '../rules/cards';
 import { cardText, describePilot, describePlayed } from '../rules/describe';
 import { runEncounter } from '../rules/driver';
 import { commitCost, newEncounter, rollBuild, rollNpc, validateCommit, type Combatant } from '../rules/encounter';
@@ -40,7 +41,7 @@ import {
 import { countCards } from '../rules/view';
 import { LocalController, type Pending } from './LocalController';
 import { Effects, bend, fixed, lerp, toward, type Anchor, type Point, type Tint } from './fx';
-import { kindIcon } from './icons';
+import { bandIcon, counterIcon, kindIcon, meter, runIcon, tackleIcon } from './icons';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { ShipArt, shipSpan } from './ships';
 import { Sfx } from './sfx';
@@ -78,7 +79,7 @@ const SHIP_AT = [
  */
 const STARS = { count: 160, brightShare: 0.07, seed: 1977, farthest: 0.25 };
 /** Where the viewport has text (the HUD, the band labels, their hand), stars stay faint, so none reads as punctuation. */
-const STAR_QUIET = { top: 58, right: 180, fade: 30 };
+const STAR_QUIET = { top: 58, right: 215, fade: 30 };
 /** How far the enemy ship bobs and rolls at full size, in pixels and degrees: it shrinks with the ship at Long. */
 const BOB = { px: 4, rollDeg: 1.2 };
 /** Your shield: an arc across the bottom of the canopy, centered below it. */
@@ -87,6 +88,21 @@ const CANOPY = { y: GRID_BOTTOM + 260, r: 330, from: Math.PI * 1.22, to: Math.PI
 const LAUNCHER: Record<WeaponKind, number> = { missile: 320, kinetic: 120, energy: 36 };
 /** A weapon dealing `heavyAt` or more is drawn as one heavy shot; a lighter one as a salvo of `count`. */
 const SALVO = { heavyAt: 6, count: 3 };
+/**
+ * Shots in flight on the grid: theirs right of center, yours left, each mark `w` wide, at `inset`
+ * plus `spread` of the grid's half-width from the center line, `below` under its line. Marks
+ * sharing a line stack in rows `rowGap` apart, two deep, then in columns `colGap` apart.
+ */
+const SHOT = { w: 72, inset: 50, spread: 0.35, below: 13, rowGap: 25, colGap: 96, rows: 2 };
+/**
+ * An incoming mark by turns until impact (this turn, next, the one after): its size, and how
+ * bright its backing disc and its icon are. It grows and brightens as it nears.
+ */
+const NEARING = [
+  { scale: 1.3, disc: 0.3, icon: 1 },
+  { scale: 1, disc: 0.18, icon: 0.9 },
+  { scale: 0.8, disc: 0.1, icon: 0.75 },
+] as const;
 const halfWidth = (y: number) => ((y - HORIZON) / (GRID_BOTTOM - HORIZON)) * RAIL_SPREAD;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -126,12 +142,18 @@ interface Focusable {
 /** 'main': the turn's main action (Commit), drawn in your color so the eye finds it. */
 type ButtonState = 'idle' | 'on' | 'off' | 'main';
 
-/** A shot in flight toward you, drawn on the grid: it steps one band nearer each turn. */
+/** A shot in flight, drawn on the grid: it steps one line nearer its target each turn. */
 interface ShotMark {
   obj: Phaser.GameObjects.Container;
   x: number; // where it sits on the grid
   y: number;
+  scale: number;
   card: CardId;
+  mine: boolean; // your shot, flying at the enemy
+  /** What it was drawn with: redrawn only when this changes. */
+  look: string;
+  /** The ring that pulses round a shot landing on you this turn, which update() beats; null on any other. */
+  halo: Phaser.GameObjects.Graphics | null;
 }
 
 type HitEvent = Extract<GameEvent, { type: 'hit' }>;
@@ -510,7 +532,10 @@ export class EncounterScene extends Phaser.Scene {
     }
   }
 
-  /** Every frame: the combat effects, and motion that never stops: drifting stars, the bobbing ship, the active band's pulse and crawling static. */
+  /**
+   * Every frame: the combat effects, and motion that never stops: drifting stars, the bobbing
+   * ship, the active band's pulse, crawling static, and the beat round a shot landing on you.
+   */
   update() {
     const now = this.time.now;
     const a = UI_TIMING.ambient;
@@ -521,6 +546,8 @@ export class EncounterScene extends Phaser.Scene {
     this.shipBody.angle = (wave(now, a.bobMs * 1.618, 0.3) - 0.5) * 2 * BOB.rollDeg;
     this.shipArt?.animate(now);
     this.drawPulse(now);
+    const beat = (now % a.landingMs) / a.landingMs;
+    for (const m of [...this.shots.values(), ...this.landing]) m.halo?.setScale(1 + 0.7 * beat).setAlpha(0.9 * (1 - beat));
     const step = Math.floor(now / a.staticStepMs);
     if (step !== this.staticStep) {
       this.staticStep = step;
@@ -590,20 +617,13 @@ export class EncounterScene extends Phaser.Scene {
       g.lineStyle(1, hex(P.grid));
       g.lineBetween(CX - halfWidth(y), y, CX + halfWidth(y), y);
     }
-    // Each band's line in the one range color, bright and pulsing where the ships are. The icon by
-    // its name is the weapon kind that hits hardest there.
+    // Each band's line in the one range color, bright and pulsing where the ships are.
     BAND_Y.forEach((y, r) => {
       const on = r === v.range;
-      const kind = bandKind(r as RangeIndex);
       g.lineStyle(on ? 2 : 1, on ? hex(P.range) : mix(P.space, P.range, 0.35));
       g.lineBetween(CX - halfWidth(y), y, CX + halfWidth(y), y);
       if (on) this.activeBand = { y, color: P.range };
-      const [name, detail] = bandLabel(r as RangeIndex);
-      const t = this.label(0, y - 30, name, 13, on ? P.bright : P.dim);
-      t.setX(VIEW.x + VIEW.w - 10 - t.width);
-      if (kind) this.icon(kind, t.x - 9, y - 22, 11, on ? P.kind[kind] : P.dim);
-      const d = this.label(0, y - 15, detail, 11, on ? P.text : P.dim);
-      d.setX(VIEW.x + VIEW.w - 10 - d.width);
+      this.bandLabel(r as RangeIndex, y, on);
     });
 
     // HUD: who it is, its hull, the threat, in the enemy's color: it is hostile from the first turn,
@@ -643,13 +663,38 @@ export class EncounterScene extends Phaser.Scene {
     this.label(690, 352, 'ENERGY', 12, e.energy === null ? P.dim : P.intel);
     if (e.energy === null) this.staticBlock(690, 370, 100, 22, undefined);
     else this.pips(690, 372, Array.from({ length: TUNING.energyMax }, (_, i) => (i < e.energy! ? 'full' : 'empty')), 6, them);
-    if (v.outgoing.length) {
-      this.label(800, 352, 'YOUR SHOTS', 11, P.you);
-      v.outgoing.forEach((shot, i) => {
-        const kind = CARDS[shot.card].kind;
-        if (kind) this.icon(kind, 805, 372 + i * 13, 9, P.kind[kind]);
-        this.label(814, 366 + i * 13, shotLine(shot), 11, P.you, 130);
-      });
+  }
+
+  /**
+   * A band's label, at the right end of its grid line: the band's icon and name, then how hard
+   * each weapon kind hits there (a meter, full in its own band), whether Tackle reaches it, and
+   * the hull a disengage costs there. Every row keeps the same slots, so the meters line up.
+   */
+  private bandLabel(r: RangeIndex, y: number, on: boolean) {
+    const right = VIEW.x + VIEW.w - 10;
+    const g = this.graphics();
+    const ink = (c: string) => (on ? hex(c) : mix(P.space, c, 0.5));
+    const name = this.label(0, y - 36, RANGE_NAMES[r].toUpperCase(), 13, on ? P.bright : P.dim);
+    name.setX(right - name.width);
+    bandIcon(g, r, right - name.width - 14, y - 28, 16, ink(on ? P.range : P.dim));
+
+    // The row, right to left: the toll, Tackle, then the kinds.
+    const cy = y - 12;
+    let x = right;
+    const run = r <= TUNING.disengage.closest;
+    if (run) {
+      const toll = this.label(0, cy - 8, `−${TUNING.disengage.toll[r]}`, 12, on ? P.text : P.dim);
+      toll.setX(right - toll.width);
+    }
+    x -= 18;
+    runIcon(g, x - 6, cy, 12, ink(P.text), 1, !run);
+    x -= 12 + 10;
+    if (TUNING.tackle.ranges.includes(r)) tackleIcon(g, x - 7, cy, 14, ink(P.text));
+    x -= 14 + 10;
+    for (const k of [...WEAPON_KINDS].reverse()) {
+      meter(g, x - 22, cy - 3, 22, 6, TUNING.weapons[k].bands[r], ink(P.kind[k]));
+      kindIcon(g, k, x - 22 - 9, cy, 11, ink(P.kind[k]));
+      x -= 22 + 3 + 11 + 9;
     }
   }
 
@@ -674,25 +719,39 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * Shots in flight toward you, on the grid line of the turn they land: two turns out on the
-   * Long line, one on Medium, this turn on Close. Waiting ones step one line nearer each turn.
-   * A new one waits unseen at the enemy ship until its launch effect sends it out (launchMark),
-   * and a landed one waits in place for its hit, intercept or dodge (takeLanding).
+   * Shots in flight, on the grid line of the turn they land. Theirs fall down the right half
+   * toward you, growing as they near: two turns out on the Long line, one on Medium, this turn on
+   * Close. Yours climb the left half toward the enemy and land from the Long line. Waiting ones
+   * step one line a turn. A new one waits unseen until its launch effect sends it out
+   * (launchMark), and a landed one waits in place for its hit, intercept or dodge (takeLanding,
+   * landOut).
    */
   private placeShots(v: PlayerView) {
-    const want = new Map<string, { shot: ShotView; x: number; y: number; lane: number }>();
-    const seen = new Map<string, number>();
-    const lanes = [0, 0, 0];
-    for (const shot of v.incoming) {
-      const base = `${shot.card}:${shot.damage}:${v.turn + shot.landsIn}`;
-      const n = (seen.get(base) ?? 0) + 1;
-      seen.set(base, n);
-      const line = 2 - Math.min(2, Math.max(0, shot.landsIn));
-      const y = BAND_Y[line];
-      const hw = halfWidth(y);
-      const lane = lanes[line]++;
-      want.set(`${base}#${n}`, { shot, x: CX + 50 + 0.3 * hw, y: y + lane * 30, lane });
-    }
+    type Want = { shot: ShotView; mine: boolean; lit: boolean; x: number; y: number; scale: number; look: string };
+    const want = new Map<string, Want>();
+    // Whether the ship a shot flies at holds the card that stops it: your hand, or theirs once your sensors show it.
+    const holds = (hand: CardId[] | null, kind: WeaponKind) => !!hand?.some((id) => counters(CARDS[id]) === kind);
+    const lay = (shots: ShotView[], mine: boolean) => {
+      const seen = new Map<string, number>();
+      const lanes = [0, 0, 0];
+      for (const shot of shots) {
+        const base = `${mine ? 'out' : 'in'}:${shot.card}:${shot.damage}:${v.turn + shot.landsIn}`;
+        const n = (seen.get(base) ?? 0) + 1;
+        seen.set(base, n);
+        const soon = Math.min(2, Math.max(0, shot.landsIn));
+        const line = mine ? soon : 2 - soon;
+        const lane = lanes[line]++;
+        const scale = mine ? 1 : NEARING[soon].scale;
+        const offset = SHOT.inset + SHOT.spread * halfWidth(BAND_Y[line]) + Math.floor(lane / SHOT.rows) * SHOT.colGap;
+        const x = mine ? CX - offset - SHOT.w * scale : CX + offset;
+        const y = BAND_Y[line] + SHOT.below + (lane % SHOT.rows) * SHOT.rowGap;
+        const lit = holds(mine ? v.enemy.hand : v.me.hand, CARDS[shot.card].kind!);
+        want.set(`${base}#${n}`, { shot, mine, lit, x, y, scale, look: `${paletteName()}:${shot.landsIn}:${lit}` });
+      }
+    };
+    lay(v.incoming, false);
+    lay(v.outgoing, true);
+
     for (const [key, mark] of this.shots) {
       if (want.has(key)) continue;
       this.shots.delete(key);
@@ -700,56 +759,73 @@ export class EncounterScene extends Phaser.Scene {
       this.landing.push(mark);
     }
     for (const [key, w] of want) {
-      const old = this.shots.get(key);
-      if (old) {
-        old.obj.removeAll(true);
-        drawShotMark(this, old.obj, w.shot);
-        if (old.x !== w.x || old.y !== w.y) {
-          this.tweens.add({ targets: old.obj, x: w.x, y: w.y, duration: UI_TIMING.moveMs, ease: 'Sine.easeInOut' });
-          old.x = w.x;
-          old.y = w.y;
-        }
-        continue;
+      let mark = this.shots.get(key);
+      if (!mark) {
+        const obj = this.add.container(this.ship.x, this.ship.y).setAlpha(0);
+        this.shotLayer.add(obj);
+        mark = { obj, x: w.x, y: w.y, scale: w.scale, card: w.shot.card, mine: w.mine, look: '', halo: null };
+        this.shots.set(key, mark);
+        this.unlaunched.push(mark);
       }
-      const obj = this.add.container(this.ship.x, this.ship.y).setAlpha(0);
-      drawShotMark(this, obj, w.shot);
-      this.shotLayer.add(obj);
-      const mark = { obj, x: w.x, y: w.y, card: w.shot.card };
-      this.shots.set(key, mark);
-      this.unlaunched.push(mark);
+      if (mark.look !== w.look) {
+        mark.obj.removeAll(true);
+        mark.halo = drawShotMark(this, mark.obj, w.shot, w.mine, w.lit);
+        mark.look = w.look;
+      }
+      if (mark.x === w.x && mark.y === w.y && mark.scale === w.scale) continue;
+      mark.x = w.x;
+      mark.y = w.y;
+      mark.scale = w.scale;
+      if (this.unlaunched.includes(mark)) continue; // its launch flies it to the new place
+      this.tweens.killTweensOf(mark.obj);
+      this.tweens.add({ targets: mark.obj, x: w.x, y: w.y, scale: w.scale, duration: UI_TIMING.moveMs, ease: 'Sine.easeInOut' });
     }
   }
 
-  /** Send out the mark waiting at the enemy ship for this card's launch; null if none waits. */
-  private launchMark(card: CardId): ShotMark | null {
-    const i = this.unlaunched.findIndex((m) => m.card === card);
+  /** Send out the mark waiting for this card's launch, theirs or yours (`mine`); null if none waits. */
+  private launchMark(card: CardId, mine = false): ShotMark | null {
+    const i = this.unlaunched.findIndex((m) => m.card === card && m.mine === mine);
     if (i < 0) return null;
     const [mark] = this.unlaunched.splice(i, 1);
     this.flyMark(mark);
     return mark;
   }
 
-  /** A mark flies out of the enemy ship to its place on the grid. */
+  /** A mark flies to its place on the grid: theirs out of the enemy ship, yours up from below the canopy. */
   private flyMark(m: ShotMark) {
     this.tweens.killTweensOf(m.obj);
-    m.obj.setPosition(this.ship.x, this.ship.y).setAlpha(1).setScale(0.4);
-    this.tweens.add({ targets: m.obj, x: m.x, y: m.y, scale: 1, duration: UI_TIMING.moveMs, ease: 'Sine.easeOut' });
+    const from = m.mine ? { x: m.x + (SHOT.w * m.scale) / 2, y: VIEW.y + VIEW.h } : { x: this.ship.x, y: this.ship.y };
+    m.obj.setPosition(from.x, from.y).setAlpha(1).setScale(0.4 * m.scale);
+    this.tweens.add({ targets: m.obj, x: m.x, y: m.y, scale: m.scale, duration: UI_TIMING.moveMs, ease: 'Sine.easeOut' });
   }
 
-  /** A landed mark no event called for (the shot escaped by a disengage, say) drops out of sight. */
+  /**
+   * A landed mark no event called for (the shot escaped by a disengage, say) goes out of sight:
+   * theirs drops past you, yours fades toward the horizon.
+   */
   private dropMark(m: ShotMark) {
-    this.tweens.add({ targets: m.obj, y: GRID_BOTTOM + 30, alpha: 0, scale: 1.6, duration: UI_TIMING.moveMs, onComplete: () => m.obj.destroy() });
+    const to = m.mine ? { y: HORIZON, scale: 0.4 * m.scale } : { y: GRID_BOTTOM + 30, scale: 1.6 * m.scale };
+    this.tweens.add({ targets: m.obj, ...to, alpha: 0, duration: UI_TIMING.moveMs, onComplete: () => m.obj.destroy() });
   }
 
   /** Take away the mark of a shot landing on you, and say where it was; null if it has none (energy lands the turn it fires). */
   private takeLanding(card: CardId): Point | null {
-    const i = this.landing.findIndex((m) => m.card === card);
+    const i = this.landing.findIndex((m) => !m.mine && m.card === card);
     if (i < 0) return null;
     const [mark] = this.landing.splice(i, 1);
     this.tweens.killTweensOf(mark.obj);
     const at = { x: mark.obj.x, y: mark.obj.y };
     mark.obj.destroy();
     return at;
+  }
+
+  /** Your shot lands: its mark fades where it waited on the Long line as the shot closes on the enemy. */
+  private landOut(card: CardId) {
+    const i = this.landing.findIndex((m) => m.mine && m.card === card);
+    if (i < 0) return;
+    const [mark] = this.landing.splice(i, 1);
+    this.tweens.killTweensOf(mark.obj);
+    this.tweens.add({ targets: mark.obj, alpha: 0, scale: 0.6 * mark.scale, duration: UI_TIMING.fx.arriveMs, onComplete: () => mark.obj.destroy() });
   }
 
   private drawPlayer(v: PlayerView) {
@@ -782,9 +858,7 @@ export class EncounterScene extends Phaser.Scene {
       const x = 24 + i * (cardW + 12);
       const picked = !!p && this.picked.has(i);
       const dim = !!p && !picked && (this.disengaging || CARDS[id].cost > me.energy - spend);
-      const fires = rangesOf(CARDS[id]).length > 0;
-      const tag = picked ? 'COMMIT' : fires && !firesAt(CARDS[id], v.range) ? 'not here' : '';
-      const r = this.card(id, x, picked ? y0 - 12 : y0, cardW, cardH, { picked, tag, dim, key: String(i + 1), range: v.range });
+      const r = this.card(id, x, picked ? y0 - 12 : y0, cardW, cardH, { picked, dim, key: String(i + 1), range: v.range });
       if (p) this.clickable(r, `card:${i}`, () => this.toggleCard(i));
     });
     if (me.hand.length === 0) this.label(24, y0 + 60, 'No cards in hand.', 15, P.dim);
@@ -1078,6 +1152,7 @@ export class EncounterScene extends Phaser.Scene {
     const kind = CARDS[card].kind!;
     const t = tint(P.kind[kind]);
     const f = UI_TIMING.fx;
+    this.launchMark(card, true);
     if (kind === 'energy') {
       const from = fixed(this.launcher(kind));
       this.effects.charge(from, { ...t, ms: f.chargeMs });
@@ -1138,6 +1213,7 @@ export class EncounterScene extends Phaser.Scene {
         strike();
       } else this.closeIn(kind, ev.card, this.takeLanding(ev.card), at, strike);
     } else {
+      this.landOut(ev.card);
       const spot = this.onShip(rand(-46, 46), rand(-12, 10));
       const strike = () => this.strikeThem(ev, spot, kind);
       if (kind === 'energy') {
@@ -1245,6 +1321,7 @@ export class EncounterScene extends Phaser.Scene {
         this.effects.tracer(this.launcher('kinetic'), fixed(end), { ...t, ms: f.arriveMs * 0.7, width: [1.6, 1], reach: 1, delay: f.arriveMs * 0.3 + (i * f.tracerGapMs) / 2 });
       }
     } else {
+      this.landOut(card);
       const stop = this.closeOn('missile', card, this.onShip(rand(-40, 40), 0), () => pop(stop(), stop().s), short);
       for (let i = 0; i < 3; i++) {
         const from = this.onShip(rand(-50, 50), rand(-10, 10))();
@@ -1264,6 +1341,7 @@ export class EncounterScene extends Phaser.Scene {
       const past = { x: CX + side * 430, y: VIEW.y + VIEW.h - 40 };
       this.closeIn('kinetic', card, from, past, () => say(CX + 160, GRID_BOTTOM - 20));
     } else {
+      this.landOut(card);
       this.tweens.killTweensOf(this.jink);
       this.tweens.add({ targets: this.jink, x: side * 34, duration: f.jinkMs, ease: 'Sine.easeOut', yoyo: true, hold: f.jinkMs / 2 });
       // Aimed where the ship was: beside it now, and on past.
@@ -1510,37 +1588,88 @@ export class EncounterScene extends Phaser.Scene {
     y: number,
     w: number,
     h: number,
-    o: { picked: boolean; tag: string; dim: boolean; key: string; range: RangeIndex },
+    o: { picked: boolean; dim: boolean; key: string; range: RangeIndex },
   ) {
     const c = CARDS[id];
-    // A weapon wears its kind's color: a stripe along the top, its kind line and the bands it fires at.
+    // A weapon wears its kind's color: a stripe along the top, its kind line and its damage where it hits hardest.
     const kind = kindColor(id);
+    const ink = (color: string) => (o.dim ? P.off : color);
     const fill = o.picked ? mix(P.card, P.you, 0.18) : hex(P.card);
     const edge = o.picked ? hex(P.you) : kind ? mix(P.card, kind, 0.55) : hex(P.cardEdge);
     const r = this.rect(x, y, w, h, fill, edge, o.picked ? 2 : 1);
     if (kind) this.rect(x + 1, y + 1, w - 2, 3, o.dim ? mix(P.card, kind, 0.35) : hex(kind));
-    this.label(x + 8, y + 5, o.key, 12, P.dim);
-    if (c.cost > 0) this.pips(x + w - 8 - (c.cost * 15 - 5), y + 7, Array(c.cost).fill('full'), 5, o.dim ? P.off : P.you);
-    else this.label(x + w - 20, y + 4, '0', 12, P.dim);
-    this.label(x + 8, y + 22, c.name, 15, o.dim ? P.off : P.bright, w - 16);
-    const kindName = c.kind;
-    if (kindName) this.icon(kindName, x + 12, y + 49, 11, o.dim ? P.off : P.kind[kindName]);
-    this.label(kindName ? x + 19 : x + 8, y + 42, kindLine(id), 11, o.dim ? P.off : (kind ?? P.dim));
-    this.label(x + 8, y + 60, cardText(c), 12, o.dim ? P.off : P.text, w - 16);
-    // The bands it fires at, with a weapon's damage at each after its letter: the band the ships are in lit.
-    if (rangesOf(c).length) {
-      ['L', 'M', 'C'].forEach((letter, ri) => {
-        const r = ri as RangeIndex;
-        const text = c.type === 'weapon' && firesAt(c, r) ? `${letter}${damageAt(c, r)}` : letter;
-        const color = !firesAt(c, r) ? P.off : r === o.range ? (kind ?? P.bright) : P.dim;
-        this.label(x + 8 + ri * 30, y + h - 21, text, 13, color);
-      });
+    this.label(x + 8, y + 6, o.key, 12, P.dim);
+    if (o.picked) this.label(x + 22, y + 7, 'COMMIT', 11, P.you);
+    if (c.cost > 0) this.pips(x + w - 8 - (c.cost * 15 - 5), y + 8, Array(c.cost).fill('full'), 5, ink(P.you));
+    else this.label(x + w - 20, y + 5, '0', 12, P.dim);
+    this.label(x + 8, y + 22, c.name, 15, ink(P.bright), w - 16);
+
+    // The type line: a weapon's kind and when its shot lands; any other card's type, with the
+    // kind of shot it stops (the same icons a shot in flight wears).
+    const g = this.graphics();
+    const lineY = y + 52;
+    const right = x + w - 16;
+    if (c.kind) {
+      kindIcon(g, c.kind, x + 14, lineY, 13, hex(ink(kind!)));
+      this.label(x + 25, lineY - 7, c.kind.toUpperCase(), 11, ink(kind!));
+      timeBadge(this, this.layer, right, lineY, flightOf(c), ink(kind!));
+    } else {
+      const tackle = c.type === 'tackle';
+      if (tackle) tackleIcon(g, x + 14, lineY, 13, hex(ink(P.text)));
+      this.label(tackle ? x + 25 : x + 8, lineY - 7, c.type.toUpperCase(), 11, ink(P.dim));
+      const stops = counters(c);
+      if (stops) {
+        counterIcon(g, stops, right - 8, lineY, 14, hex(ink(P.you)));
+        kindIcon(g, stops, right + 7, lineY, 10, hex(ink(P.kind[stops])), 1, true);
+      }
     }
-    if (o.tag) {
-      const t = this.label(0, y + h - 20, o.tag, 11, o.picked ? P.you : P.dim);
-      t.setX(x + w - 8 - t.width);
+
+    // A weapon's card is its band row; any other card keeps its text, with Tackle's row under it.
+    const fires = rangesOf(c).length > 0;
+    if (c.type === 'weapon') {
+      this.bandRow(c, x + 6, y + 72, w - 12, 48, o.range, o.dim);
+    } else {
+      const rowTop = y + h - 28;
+      const t = this.label(x + 8, y + 64, cardText(c), 12, ink(P.text), w - 16);
+      fitText(t, (fires ? rowTop - 3 : y + h - 6) - t.y);
+      if (fires) this.bandRow(c, x + 6, rowTop, w - 12, 22, o.range, o.dim);
     }
     return r;
+  }
+
+  /**
+   * Where a card works, one cell per band, Long to Close, under each band's icon: a weapon's
+   * damage there (its own band's number large), or Tackle's link where it reaches and a slash
+   * where it doesn't. The band the ships are in is boxed.
+   */
+  private bandRow(c: CardDef, x: number, top: number, w: number, h: number, range: RangeIndex, dim: boolean) {
+    const g = this.graphics();
+    const cw = w / 3;
+    const best = bestRange(c);
+    const ink = (color: string) => (dim ? P.off : color);
+    for (const r of [0, 1, 2] as RangeIndex[]) {
+      const cx = x + cw * (r + 0.5);
+      const here = r === range;
+      const fires = firesAt(c, r);
+      if (here) {
+        g.lineStyle(1.5, hex(ink(P.bright)));
+        g.strokeRoundedRect(x + cw * r + 2, top, cw - 4, h, 4);
+      }
+      const icon = hex(fires ? ink(here ? P.bright : P.dim) : P.off);
+      if (c.type === 'weapon') {
+        bandIcon(g, r, cx, top + 11, 16, icon);
+        const big = r === best;
+        const t = this.label(cx, top + h - 14, String(damageAt(c, r)), big ? 19 : 14, ink(big ? P.kind[c.kind!] : P.text));
+        t.setOrigin(0.5, 0.5);
+      } else {
+        bandIcon(g, r, cx - 8, top + h / 2, 14, icon);
+        if (fires) tackleIcon(g, cx + 9, top + h / 2, 13, hex(ink(P.text)));
+        else {
+          g.lineStyle(1.5, hex(P.off));
+          g.lineBetween(cx + 4, top + h / 2 + 5, cx + 13, top + h / 2 - 5);
+        }
+      }
+    }
   }
 
   /** One card of their hand, shown once your sensors reach it: framed in intel pink, striped in its kind's color. */
@@ -1573,35 +1702,12 @@ function kindColor(id: CardId): string | null {
   return kind ? P.kind[kind] : null;
 }
 
-/** The weapon kind that hits hardest at a band, whose icon its label wears; null if none fires there. */
-function bandKind(r: RangeIndex): WeaponKind | null {
-  let best: WeaponKind | null = null;
-  for (const k of WEAPON_KINDS) if (TUNING.weapons[k].bands[r] > (best ? TUNING.weapons[best].bands[r] : 0)) best = k;
-  return best;
-}
-
-/** A band's grid label: its name, then what fires there (at less than full damage: how much) and the price of running there. */
-function bandLabel(r: RangeIndex): [string, string] {
-  const kinds: string[] = WEAPON_KINDS.filter((k) => TUNING.weapons[k].bands[r] > 0).map((k) => {
-    const f = TUNING.weapons[k].bands[r];
-    return f === 1 ? k : `${k} ${Math.round(f * 100)}%`;
-  });
-  if (TUNING.tackle.ranges.includes(r)) kinds.push('tackle');
-  const run = r > TUNING.disengage.closest ? 'no run' : `run −${TUNING.disengage.toll[r]}`;
-  return [RANGE_NAMES[r].toUpperCase(), `${kinds.join(', ')} · ${run}`];
-}
-
 /** "KINETIC · lands in 1", "TACKLE", "SHIELD"… */
 function kindLine(id: CardId): string {
   const c = CARDS[id];
   if (c.type !== 'weapon') return c.type.toUpperCase();
   const flight = TUNING.weapons[c.kind!].flight;
   return `${c.kind!.toUpperCase()} · ${flight ? `lands in ${flight}` : 'hits at once'}`;
-}
-
-/** "Torpedo 9 in 1", "Railgun 7 now" */
-function shotLine(s: ShotView): string {
-  return `${CARDS[s.card].name} ${s.damage} ${s.landsIn ? `in ${s.landsIn}` : 'now'}`;
 }
 
 /** What Tackle is doing to a ship, or '' if none. */
@@ -1630,22 +1736,74 @@ function countLines(cards: CardId[]): { id: CardId; line: string }[] {
     .map(([id, n]) => ({ id, line: `${CARDS[id].name} ×${n}` }));
 }
 
-/** A shot marker: its weapon kind's icon pointing down at you, in the kind's color, its damage, and when it lands. */
-function drawShotMark(scene: Phaser.Scene, into: Phaser.GameObjects.Container, s: ShotView) {
+/**
+ * A shot in flight: its kind's icon pointing where it flies over a disc that brightens as it
+ * nears, its damage, the turns until it lands in a ring (solid on its landing turn), and the icon
+ * of the card that stops it, lit when the ship it flies at holds one. Drawn from (0, 0) rightward,
+ * about SHOT.w wide. Returns the ring that pulses round a shot landing on you this turn, for
+ * update() to beat, or null.
+ */
+function drawShotMark(scene: Phaser.Scene, into: Phaser.GameObjects.Container, s: ShotView, mine: boolean, lit: boolean) {
+  const kind = CARDS[s.card].kind!;
+  const color = P.kind[kind];
+  const soon = Math.min(2, Math.max(0, s.landsIn));
+  const urgent = soon === 0 && !mine;
+  const look = mine ? NEARING[1] : NEARING[soon];
+  let halo: Phaser.GameObjects.Graphics | null = null;
+  if (urgent) {
+    halo = scene.add.graphics({ x: 8, y: 0 });
+    halo.lineStyle(2, hex(P.bright));
+    halo.strokeCircle(0, 0, 11);
+    into.add(halo);
+  }
   const g = scene.add.graphics();
-  const now = s.landsIn === 0;
-  const color = kindColor(s.card) ?? P.bright;
-  g.fillStyle(hex(color), now ? 0.28 : 0.16);
-  g.fillCircle(0, 0, 13);
-  const kind = CARDS[s.card].kind;
-  if (kind) kindIcon(g, kind, 0, 0, 18, hex(color), now ? 1 : 0.85, true);
   into.add(g);
-  const t = scene.add.text(14, -14, `${CARDS[s.card].name} ${s.damage}\n${now ? 'IMPACT' : `${s.landsIn} turn${s.landsIn === 1 ? '' : 's'}`}`, {
+  g.fillStyle(hex(color), look.disc);
+  g.fillCircle(8, 0, 11);
+  kindIcon(g, kind, 8, 0, 15, hex(color), look.icon, !mine);
+  const t = scene.add.text(21, 0, String(s.damage), {
     fontFamily: FONT,
-    fontSize: '11px',
-    color: now ? P.bright : color,
+    fontSize: '15px',
+    color: urgent ? P.bright : color,
     stroke: P.page,
     strokeThickness: 3,
   });
+  t.setOrigin(0, 0.5);
   into.add(t);
+  const ring = 21 + t.width + 11;
+  timeBadge(scene, into, ring, 0, s.landsIn, urgent ? P.bright : color);
+  if (CARD_ORDER.some((id) => counters(CARDS[id]) === kind)) {
+    counterIcon(g, kind, ring + 20, 0, 14, hex(lit ? (mine ? P.enemy : P.you) : P.off));
+  }
+  return halo;
+}
+
+/**
+ * Turns until a shot lands: the number in a ring, or on the turn it lands (or for a weapon that
+ * lands the turn it fires) a solid disc with a "!".
+ */
+function timeBadge(scene: Phaser.Scene, into: Phaser.GameObjects.Container, x: number, y: number, turns: number, color: string, r = 8) {
+  const g = scene.add.graphics();
+  into.add(g);
+  const solid = turns <= 0;
+  if (solid) {
+    g.fillStyle(hex(color));
+    g.fillCircle(x, y, r + 0.5);
+  } else {
+    g.lineStyle(1.5, hex(color));
+    g.strokeCircle(x, y, r);
+  }
+  const t = scene.add.text(x, y, solid ? '!' : String(turns), {
+    fontFamily: FONT,
+    fontSize: `${Math.round(r * 1.4)}px`,
+    color: solid ? P.ink : color,
+  });
+  t.setOrigin(0.5, 0.5);
+  into.add(t);
+}
+
+/** Shrink a text's font until it is no taller than `maxH`, down to `min` pixels. */
+function fitText(t: Phaser.GameObjects.Text, maxH: number, min = 9) {
+  let size = parseInt(String(t.style.fontSize), 10);
+  while (t.height > maxH && size > min) t.setFontSize(--size);
 }

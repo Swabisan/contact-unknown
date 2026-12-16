@@ -53,6 +53,12 @@ One idea runs through all four. Damage, flight time and range are the numbers ea
 - Sizes that are only visual stay in the client; any new timing goes in `UI_TIMING` (CLAUDE.md rule 1).
 
 ## Hand-back
+**Decided with the owner (2026-12-16), before building:**
+- Your shots climb the left half of the grid toward the enemy, one line a turn, landing from the Long line: the mirror of incoming shots, which fall down the right half.
+- Imminence: turns until impact in a ring; an incoming shot grows and brightens a step each turn nearer, and on its landing turn the ring turns solid and the shot pulses.
+- Counters: every missile shows the Point Defense icon and every kinetic shot the Evasive Roll icon, dim, lit when that card is in the hand of the ship it flies at. The same icons sit on those two cards.
+- A first try on the hand cards, the band labels and the shots, for the owner to look at before the deck list, the inspector and their hand get the icons.
+
 <Builder: what changed, how to see it (port, seed, what to look at), the evidence, the critic's findings.>
 
 ## For main

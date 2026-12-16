@@ -313,6 +313,7 @@ export const UI_TIMING = {
     twinkleMs: 2800, // one twinkle of a bright star
     bobMs: 3600, // one bob of the enemy ship, up and back down
     pulseMs: 1800, // one pulse running out along the active band's line
+    landingMs: 520, // one beat of the pulse on a shot that lands on you this turn
     staticStepMs: 90, // sensor static moves on a step this often
     staticCrawl: 36, // pixels a second sensor static crawls sideways
     blinkMs: 1500, // the enemy's running lights blink, one side then the other
