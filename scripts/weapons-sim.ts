@@ -47,6 +47,8 @@ export const LAYOUTS: Record<string, { about: string; bands: Bands }> = {
 
 const RANGES: RangeIndex[] = [0, 1, 2];
 const HULL_IDS = Object.keys(HULLS) as HullClassId[];
+/** Column width for a hull class's name. */
+const HW = Math.max(...HULL_IDS.map((h) => h.length)) + 2;
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const pct = (n: number, of: number) => (of ? `${Math.round((100 * n) / of)}%` : '–');
 const pad = (s: string | number, n: number) => String(s).padEnd(n);
@@ -151,12 +153,12 @@ export async function main(options: { fights: number; args: string[] }) {
   console.log(`\nHow fights go (kill: a ship destroyed; both: both destroyed the same turn; wins by hull class: share of the fights that class was in)`);
   console.log(
     `  ${pad('layout', 13)} ${pad('turns', 6)} ${pad('4–6', 5)} ${pad('kill', 5)} ${pad('both', 5)} ${pad('run', 5)} ` +
-      HULL_IDS.map((h) => pad(HULLS[h].name.toLowerCase(), 9)).join('') +
+      HULL_IDS.map((h) => pad(HULLS[h].name.toLowerCase(), HW)).join('') +
       `${pad('ends L/M/C', 13)} misread dumped (per fight)`,
   );
   for (const { name, s } of results) {
     const t = s.tally;
-    const hullWins = HULL_IDS.map((h) => pad(pct(t.byHull[h]?.wins ?? 0, t.byHull[h]?.fights ?? 0), 9)).join('');
+    const hullWins = HULL_IDS.map((h) => pad(pct(t.byHull[h]?.wins ?? 0, t.byHull[h]?.fights ?? 0), HW)).join('');
     const ends = s.endRange.map((n) => Math.round((100 * n) / t.finished)).join('/');
     console.log(
       `  ${pad(name, 13)} ${pad((t.turns / t.finished).toFixed(1), 6)} ${pad(pct(s.turnsInTarget, t.finished), 5)} ` +
