@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/07-damage-time-range-icons
 worktree: .worktrees/07-damage-time-range-icons
 port: 5180
 started: 2026-12-16
+merged: 2026-12-16
 ---
 # Damage, timing and range read at a glance, in icons instead of prose
 
