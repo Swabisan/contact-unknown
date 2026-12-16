@@ -4,7 +4,7 @@
 
 **Name: leaning "Contact: Unknown"** (2026-12-14), not final. One web search found no game with that exact title, only several called "Contact". Avoid "Neutral Zone" (Star Trek) and "Knife Range" (too much of a reference).
 
-**Terms** (chosen 2026-12-14): in-fiction words replace the poker working terms. **Engage** replaces hold, **disengage** replaces fold, and a ship's **signature** (the energy it committed, as the enemy's sensors read it) replaces its bet. Stake is not needed. Poker remains an inspiration, but not the vocabulary.
+**Terms** (chosen 2026-12-14, revised 2026-12-15): in-fiction words replace the poker working terms. **Disengage** replaces fold. Engage (hold) and the **signature** (bet) were cut on 2026-12-15 with the one-prompt turn. Poker remains an inspiration, but not the vocabulary.
 
 ## Pitch
 
@@ -19,16 +19,36 @@ Two warships make contact in uncharted space. In this browser card duel, the mor
 
 ### Turn (every few seconds)
 
-1. **Draw and charge.** Your hand refills to 5. You gain 3 energy, which carries over between turns up to a cap of 6.
-2. **Commit.** Both ships choose face-down: cards, Thrust (in or out) and Brace. Each one costs energy.
-3. **Read the signatures.** Each ship's signature is shown: the energy it committed, plus any Decoy padding, but not the cards. Against a human, you also see the moment they lock in.
-4. **Engage or disengage,** chosen by both ships at the same time.
-   - **Disengage:** the encounter ends, and the ship that disengages pays a cost that rises as the range closes. It chooses cards from its hand to pay with, and the enemy loots those cards. The rest of the cost comes off max HP, which gives the enemy nothing. Lost max HP stays lost for the run.
-   - **Both disengage:** both ships pay, and nobody loots.
-   - **Both engage:** the cards are revealed and resolve in order: maneuvers, then sensors, then shields, then weapons.
-5. **Update the picture.** The new range and sensor results set what you'll see next turn.
+One prompt per turn. (2026-12-15: the first playtest found that engaging was nearly always the answer and that two prompts a turn dragged, so the engage step and the signature were cut.)
 
-Every turn you decide three things: how much to commit, whether to close in, and whether the enemy's signature is real.
+1. **Draw and charge.** Your hand refills to 5. You gain 3 energy, which carries over between turns up to a cap of 6.
+2. **Commit.** Both ships choose face-down: cards, Thrust (in or out), Brace, or Disengage. Against a human, you see the moment they lock in.
+3. **Reveal and resolve.** Both commits are revealed at once.
+   - **Disengage resolves first,** before anything else. The ship escapes, and the shots in flight toward it are left behind. Running gives up the reward, and the next encounter is tougher either way. It also costs more as range closes (decided 2026-12-15): a toll in hull, 1 at Long, 2 at Medium, 3 at Close, allowed at every range. A toll that would take your last hull is refused.
+   - **Both disengage:** both ships leave, and nobody wins.
+   - **Otherwise** everything resolves in order: maneuvers, then sensors, then shields, then weapons. Weapons fired this turn launch, and shots due this turn land.
+4. **Update the picture.** The new range, sensor results and shots in flight set what you'll see next turn.
+
+Every turn you decide three things: how to spend your energy, whether to close in, and whether to stay or run.
+
+### Weapons: time to impact
+
+A weapon's type sets where it fires and when it lands (2026-12-15):
+
+| Type | Fires at | Lands | Counter |
+|---|---|---|---|
+| Missile | Long | 2 turns later | Point Defense destroys it |
+| Kinetic | Medium | 1 turn later | Evasive Roll dodges it |
+| Energy | Close | the turn it fires | none; a shield, if you guess the turn |
+| Tackle | Medium and Close | the turn it fires; its effect applies next turn | a Jammer breaks it |
+
+- Warning time shrinks as range closes: at Long you see every shot two turns ahead, at Close you see none coming. Shots fired on the way in can land together: a missile fired at Long, a kinetic shot at Medium and an energy shot at Close all land on the same turn. Danger builds up: each turn you handle what is already coming at you as well as what fires now.
+- Range is checked at launch. A shot fired in range will land, whatever the range is when it arrives.
+- Slower weapons hit harder per point of energy, because the target sees them coming. Shields block any type, for the turn they're played.
+- **Tackle** hinders the enemy's movement. A disengage resolves before anything else, so a Tackle can't stop one the turn it lands; its effect applies the next turn. **Web** raises the energy cost of the enemy's Thrust. **Tractor** forces the enemy to move a range band (it pulls them closer). **Scrambler** stops the enemy's Thrust and maneuver cards, and its disengage (decided 2026-12-15). A Jammer breaks the Tackle on its own ship the turn it is played, but not together with a disengage, which drops the rest of the commit.
+- **Avoiding damage is a dilemma, not a problem.** Energy should not cover both dodging and attacking in the same turn. Moving out of a band costs energy, and takes your own weapons for that band out of reach too.
+- Shots in flight toward you are always fully visible: their damage and the turns until impact.
+- When either ship disengages, the encounter ends and every shot in flight is lost.
 
 ### Encounter (a minute or two)
 
@@ -41,48 +61,68 @@ Every turn you decide three things: how much to commit, whether to close in, and
 | 1 | Long | hull class |
 | 2 | Medium | deck list |
 | 3 | Close | their hand, and **the pilot's name**: a player's username, or an NPC persona |
-| 4 | Close + Active Scan | their face-down cards, before you engage or disengage |
+| 4 | Close + Active Scan | their stored energy: how much they can spend this turn |
 
   A scan raises your level by one for the next turn. Jammers lower the enemy's level. Once you've identified the pilot, you keep knowing who it is, even if your level drops later. Weapons fire only at certain ranges.
+- **Reading danger:** the enemy's silhouette shows its hull class. A **threat number** shows the most damage the enemy's known cards could launch this turn at the current range. It needs their hand (level 3), and at level 4 their energy caps it. Shots in flight are shown on their own (see Weapons).
+- **Target feel: short and lethal.** An encounter lasts 4–6 turns; most end by hull damage, and about 1 in 4 ends in a disengage. Tune the AI-vs-AI simulation toward this. (The 2026-12-15 sim before the redesign: about 10 turns, 88% ended in a disengage, 7% by hull damage. After it: 6.6 turns on average, median 6, 63% by hull damage, 37% in a disengage.)
 - **The encounter ends** in one of three ways:
   - A hull reaches 0. The winner picks 1 card from the loser's deck.
-  - One ship disengages. The other ship wins and takes the cards paid.
+  - One ship disengages. The other ship wins (what it gets is still open).
   - Both ships disengage.
 
 ### Run (a session)
 
 1. Roll a random build, plus your stash card if you have one.
 2. Fight an encounter.
-   - **Win:** take your loot. Your streak goes up by 1, your haul grows, and later enemies get tougher.
-   - **Disengage, or both disengage:** pay the cost. Your streak and haul stay the same.
+   - **Win:** take your loot, a card added to your deck. Your streak goes up by 1 and your haul grows.
+   - **Disengage, or both disengage:** no loot. Your streak and haul stay the same.
+   - Either way, the next enemy is tougher.
    - **Destroyed:** your build, haul and streak are gone. Go back to step 1.
 3. **Jump screen:** fight on (back to step 2), or extract. Extracting banks your haul as score and stashes 1 card for your next run, then you go back to step 1.
 
-**Cards** (about 15 unique): Maneuver, Sensor, Weapon, Shield, and Decoy. A Decoy is cheap and makes your signature look bigger; it's the bluff.
+**Attrition** (2026-12-15): hull damage is permanent for the run, and nothing repairs it. Your hull is the run's clock, so the question is how far, not whether. A player should know whether their build works by encounters 3–5.
 
-**Base actions** need no card. They cost energy and deal no damage:
-- **Thrust:** move one range band in or out.
-- **Brace:** gain a small shield.
-- **Disengage.**
+**Cards** (about 15 unique): Maneuver, Sensor, Shield, Weapon (missile, kinetic or energy) and Tackle (Web, Tractor, Scrambler). Decoys were cut on 2026-12-15 with the signature; new cards, including a cheap missile, take their place.
+
+**Base actions** need no card and deal no damage:
+- **Thrust** (costs energy): move one range band in or out.
+- **Brace** (costs energy): gain a small shield.
+- **Ready Room** (costs energy, 2 to start; added 2026-12-15): while committing, draw a whole new hand and discard the old one, then commit from the new hand. Once a turn. A clogged hand is an obstacle to play around, and this is how.
+- **Disengage** (no energy): leave the encounter and give up its reward. Its toll in hull rises as range closes: 1, 2, 3. The button shows the toll at the current range.
 
 ## Goal
 
 A run is a string of encounters played with one randomly rolled build.
 
-- **Win** by reducing the enemy hull to 0 (you pick 1 card from their deck) or by making them disengage (you take any cards they paid with). Your streak goes up by 1 and your **haul** grows. Your streak is your rank.
-- **Escalation:** each win gives later enemies more cards, more hull and a bigger haul. There are no stronger card tiers; progression is horizontal.
+- **Win** by reducing the enemy hull to 0 (you pick 1 card from their deck) or by making them disengage (what you get for that is still open). Your streak goes up by 1 and your **haul** grows. Your streak is your rank.
+- **Escalation:** every encounter, won or run, makes the next enemy tougher and its haul bigger, with new enemy patterns rather than more hull (see Progression). Progression is horizontal for now; card upgrades or rarity are being considered.
 - **Extract** from the jump screen between fights. Your haul is banked as score, you carry **one card** (the stash) into your next run, and the run ends. The stash holds one card, and the next extraction replaces it. The stash is a single on/off switch in the data file.
 - Your best score is saved in the browser.
 
 ## How you lose
 
-- Your hull reaches 0, or disengaging wears your max HP down to 0. Your build and haul are destroyed, your streak resets, and you roll a new random build.
+- Your hull reaches 0. Your build and haul are destroyed, your streak resets, and you roll a new random build. Hull damage carries through the run, and nothing repairs it.
 - Disengaging does not count as losing.
 - PvP uses the same rules: the winner loots and the loser rerolls.
 
+## Progression
+
+From the owner's progression worksheet (2026-12-15).
+
+- **Design rule:** problems have a solution; dilemmas are dramatic. Every way to avoid damage should cost something you also want.
+- **What getting further feels like:** *composition* (building a deck that works together, and timing launches so shots land together), *power* (big hits, and banked energy spent on one big turn) and *accumulation* (haul and streak rising while hull falls).
+- **What grows:**
+  - *Options* (horizontal): loot widens your deck. No card tiers yet.
+  - *Difficulty:* every encounter brings new enemy patterns rather than more hull, which would make every hit count for less. First pass: encounters 1–2 face single-type decks (a missile boat that stays at Long, a brawler that rushes to Close); 3–4 mixed decks and Tackle; 5 and on, combo decks, captains that bank energy for one big turn, and wolves whose silhouette doesn't match their build.
+  - *The deck:* it only grows, and its size is a strategy. A lean deck is a hard counter; a big one is a sluggish jack of all trades.
+- **Tensions:** swap to counter (the right move depends on range and what's in flight); push your luck (each fight pays more and risks everything gathered); attrition (no repair, so how far, not whether); extract or go deeper (the build is lost on death).
+- **Strategies:** combo, cards that together do far more than apart, such as Tackle with Close-range energy weapons, or shots timed to land together. The tech strategy (skip fights to get strong first) is cut: running gains nothing, and the next enemy is tougher anyway.
+- **Run length** is the rank. No repair caps how long a run can last.
+
 ## Controls
 
-Mouse or touch (Phaser pointer events), plus full keyboard control: **1–5** pick cards, **arrow keys/Tab** move focus, **Space** commits, **D** disengages. Every action works with both. Accessibility here means reaching players through the browser, not screen-reader support.
+Mouse or touch (Phaser pointer events), plus full keyboard control: **1–5** pick cards, **arrow keys/Tab** move focus, **Space** commits, **D** toggles Disengage in your commit, **R** uses the Ready Room, **I** opens the deck inspector, **M** mutes. Every action works with both. Accessibility here means reaching players through the browser, not screen-reader support.
 
 ## Platform and tech
 
@@ -98,32 +138,41 @@ Mouse or touch (Phaser pointer events), plus full keyboard control: **1–5** pi
 
 - **Queue:** if another human is waiting, it's live PvP. If no human joins within about 10 seconds, you fight a **ghost**: the AI flying a real player's saved build. Seed the ghosts with hand-made builds at launch.
 - **Hidden pilot:** nothing tells you whether a contact is a human or an NPC until Close range reveals the pilot's name. For a human, that's their username. For an NPC, it's one of a set of premade personas, whose presentation conveys that the pilot is an NPC. Ghosts imitate human lock-in timing, so the commit tell doesn't give them away. The loot and destroyed screens name the pilot only if the fight reached Close; disengage earlier and you never find out. Both sides are in the same position. The difference between an AI with readable habits and an unpredictable human is part of the risk.
-- **Turn timer** against humans, about 30 seconds. When it runs out, that ship commits nothing and engages.
+- **Turn timer** against humans, about 30 seconds. When it runs out, that ship commits nothing and stays in the fight.
 - **Disconnect:** the AI takes over the absent ship.
 - **Hosting:** a small VPS or hosting platform, not a home machine. The server needs TLS (wss://) because itch serves pages over HTTPS.
 
 ## AI
 
-One AI with adjustable values, giving two captains: **reckless** and **cagey**. It has to bluff some of the time (with Decoys) and play honestly some of the time, so its signature works as a tell you can learn to read.
+One AI with adjustable values, giving two captains: **reckless** and **cagey**. It reads the shots in flight and the threat it can see, and its habits (when it closes, shields and runs) are tells you can learn. Bluffing with Decoys was cut with the signature on 2026-12-15.
 
 ## Screen
 
-**Tactical-console look with PICO-8-style constraints:** art is drawn on a 320×180 grid and scaled up by whole numbers with no smoothing, using a 16-color palette and 8×8 icons. **Exception:** text is drawn at full screen resolution in a readable font, not on the art grid. Clean lines on dark space, one accent color per side, ship silhouettes, cards drawn as frames with an icon and text, and hidden information shown as sensor static. This is a starting point and may change.
+**Tactical-console look:** clean lines on dark space, one accent color per side, ship silhouettes, cards drawn as frames with an icon and text, and hidden information shown as sensor static. Text must be readable in the itch.io embed without browser zoom. (The PICO-8-style constraints, a 320×180 art grid, 16 colors and 8×8 icons, were dropped on 2026-12-15: in the first outside playtest the screen needed browser magnification on itch.io.)
+
+**Encounter screen** (redesigned 2026-12-15; the first playtest found the screen busy and hard to read, and the enemy panel and range strip went unused):
+
+- **Cockpit viewport** (top): the view out of your cockpit, with the enemy's silhouette as the focal point. A perspective grid recedes to a horizon. At Long the enemy sits small near the horizon; at Close it sits low and large. Each grid line is a range band, labeled with the weapon type that fires there and the price of running there. Shots in flight toward you move down the grid, one step per turn, until impact. A HUD shows the contact line (CONTACT: UNKNOWN until identified), hull class, enemy HP and the threat number. Revealed enemy information (deck list, hand, energy) sits in the viewport; hidden information shows as sensor static. Silhouettes start as shapes drawn in code, to be replaced with hand-drawn art.
+- **Your ship** (bottom): kept from the first build: HP, energy, hand, and the Thrust, Brace, Disengage and Commit buttons.
+- **Log** (right column): kept.
+- **Deck inspector:** an overlay with your full deck, your draw pile and your discard, grouped by card so the draw order stays hidden. Open it from your deck counter or with a key.
 
 ```
-┌──────────────────────────────────────────────┐
-│ ENEMY  [hull class] HP ████░░   sig: ●●●○    │
-│ revealed: [static][static][card][static]     │
-│──────────────────────────────────────────────│
-│   LONG ──────── MEDIUM ──────── CLOSE        │
-│        ▲you                ▲enemy            │
-│        disengage cost: 2 (card or max HP)    │
-│──────────────────────────────────────────────│
-│ YOU  HP ██████░  max -1   energy ●●●         │
-│ [card][card][card][card][card]               │
-│ [THRUST] [BRACE] [DISENGAGE]     [COMMIT]    │
-│ streak 3 · haul 450 · stash [card]           │
-└──────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────┬──────────┐
+│ CONTACT: UNKNOWN · FRIGATE    HP ████░ 16       │ LOG      │
+│ THREAT 7                                        │ T3 ...   │
+│ ─────────────── · ────────────── LONG  missile  │ T3 ...   │
+│               ╲    ◆    ╱                       │ T2 ...   │
+│ ──────────╲──────────────╱───── MEDIUM kinetic  │ T2 ...   │
+│      ╲   ▼ missile 5 · 1 turn ╱                 │ T1 ...   │
+│ ──╲────────────────────────────╱ CLOSE  energy  │          │
+│ their hand  ▒▒  ▒▒  ▒▒  ▒▒  ▒▒                  │          │
+├─────────────────────────────────────────────────┤          │
+│ YOU  HP ███████░░░ 11/14   energy ●●●○○○        │          │
+│ [card][card][card][card][card]    [deck]        │          │
+│ [◀OUT][IN▶][BRACE][DISENGAGE]  [COMMIT]         │          │
+│ streak 3 · haul 450 · stash [card]              │          │
+└─────────────────────────────────────────────────┴──────────┘
 ```
 
 **Five screens:** title and queue, encounter, loot (pick 1 of the enemy's cards), jump (fight on or extract), and destroyed (see your new build).
@@ -198,5 +247,52 @@ Reconnecting after a disconnect, skill-based matchmaking, accounts, chat, specta
 ## Open items
 
 - The name: "Contact: Unknown" is the leading candidate.
-- Starting numbers for energy, hand size, the disengage cost curve and hull values. They live in the data file and get tuned on day 5.
-- **Card balance overhaul.** In the AI-vs-AI simulation (`tests/sim.test.ts`, 2026-12-14), 439 of 500 fights ended with a ship disengaging, and only 34 by hull damage. The owner's first playtest agrees: the action cards need a major rework.
+- Starting numbers for energy, hand size and hull values. They live in the data file and get tuned on day 5. Progression numbers, below, proposes hull values for the redesign.
+- **Card balance overhaul.** In the AI-vs-AI simulation (`tests/sim.test.ts`, 2026-12-14), 439 of 500 fights ended with a ship disengaging, and only 34 by hull damage. The owner's first playtest agrees: the action cards need a major rework. The 2026-12-15 redesign (weapon timing, no Decoys) replaces the card list; tune it toward the target feel.
+- **Redesign from the first playtest (2026-12-15): built 2026-12-15, steps 1–5 below, one commit each.** Permanent hull and the Progression section are not in the code yet; they wait for the run loop.
+  1. One-prompt turn: Disengage joins the commit, priced by the rule chosen in the next item; the signature, engage step and Decoys go; level 4 shows energy.
+  2. Weapon timing, types by range, counters and Tackle, plus shots in flight in the player's view.
+  3. New card list, AI rework, and sim tuning toward short and lethal.
+  4. Cockpit viewport.
+  5. Deck inspector.
+
+  Permanent hull and escalation on every encounter belong with the run loop.
+- **How running gets costlier up close: decided 2026-12-15,** a toll of 1/2/3 hull at Long/Medium/Close, with disengaging allowed at every range (the owner first chose no disengaging at Close, then dropped it because it conflicts with Tackle, which already pins a ship there). `TUNING.disengage.closest` still switches to the other rule. The reasoning before the decision: a toll that rises with range, or ranges where disengaging isn't allowed. Tackle can add to either. Compare them in the tension model. The Monte Carlo (Progression numbers, below) found that a toll needs at least 1 hull at Long, and that no disengaging at Close is the only rule near the 25% target, at the price of many more destroyed runs.
+- **Tension model** (2026-12-15): a payoff model of stay-or-run by range, the turn's attack/evade/bank choice and the run's attrition, with presets for each disengage rule: https://claude.ai/artifact/NKiwYu9AzcTq12B51FJp2n (private to the owner). First findings:
+  - With evenly matched ships, every band is a game of chicken, and 70–90% of fights end in a disengage under every disengage rule. A fight to the death is a coin flip for the whole run, so fights start mainly when the win is worth a lot, when running is impossible, or when a ship misjudges the enemy (fog of war).
+  - A toll that rises with range moves the running earlier (to Long and Medium) without much lowering the total. No disengaging at Close makes Medium the point of no return, and gives more wins and more deaths per run.
+  - In the turn, painful hits plus a cheap, reliable evade stall fights (40+ turns). An evade that costs as much as an attack flips the turn to a 3.5-turn slugfest. There is little middle ground, so Web and Scrambler are strong levers.
+- **Progression numbers (Monte Carlo, 2026-12-15): candidates, not decided.** `npm run progression` (scripts/progression-mc.mjs) plays the redesign's fights turn by turn and strings them into runs. A fight has shots that land 2, 1 or 0 turns later by range, a toll or a no-disengage zone, enemy patterns (a missile boat and a brawler from encounter 1, a Tackle ship from 3, combo decks from 5), and reads of the enemy's strength that sharpen as range closes. A run has permanent hull, escalation, loot, and the extraction rule that banks the most haul. Its numbers are net damage per turn, not card stats. At today's card damage (2–5 a hit), its player hull is about twice today's hull classes (14–22).
+  - **The formula:** a won fight costs about *enemy hull × (enemy strength ÷ yours)²* of your hull. Strength counts twice, because it raises their damage and lengthens the time you need to kill them. In the simulations it held to within about a point.
+  - **Candidates:**
+
+    | Setting | Value |
+    |---|---|
+    | Player hull | 40 |
+    | Encounter-1 enemy | 10 hull, at 0.75 of a typical build's strength |
+    | Escalation | +8% enemy strength and +5% enemy hull each encounter, with new patterns at encounters 3 and 5 |
+    | Net damage a turn between equal ships | Long 1.6, Medium 2.2, Close 3.0 |
+    | Toll to run | 1 hull at Long, 2 at Medium, 3 at Close |
+    | Haul | 100 for the first win, ×1.3 for each after |
+
+    With these, a first fight lasts about 3 turns and costs about 3 hull (8% of the ship); a fight at encounter 5 lasts about 5 turns and costs about 15, with 25% ending in a disengage. The median run reaches rank 4 (2 to 6 between the 10th and 90th percentiles), and 7% are destroyed. The best extraction is at a streak of 10, or below 35% hull. A build's strength predicts its rank at 0.71 (rank correlation), and hull after encounter 3 at 0.82, so a player can tell whether a build works by encounters 3–5.
+  - **Findings:**
+    - Running must cost at least 1 hull at Long. If running there is free, an outclassed player can leave every fight, and 86% of runs that never extract reach the 40-encounter cap (in a study with hull 20). One hull of wear per jump also ends runs, but banks less.
+    - No disengaging at Close is the only rule that brings disengages near 25% at encounter 1 (20%), but it destroys 27% of runs, disengages fall to 2% by encounter 5, and hull after encounter 3 predicts rank at only 0.38: outcomes turn to luck. It still needs a price at Long, or runs stall. (This study used hull 20 and toll 0/1/3.)
+    - Escalation needs strength growth. Without it, the median run reaches rank 6, and the 90th percentile 11. Inflating enemy hull instead of adding patterns shortens runs by about one win. The model's patterns are crude, so what new patterns add needs a playtest.
+    - Loot power barely changes how far a run gets: the median rank is 4 with loot worth +0%, +2% or +5% a win, because escalation outpaces it. Rarity (a 25% chance of +15%) barely shows either. Loot works as options, not power.
+    - At encounter 1, 76% of fights end in a disengage, mostly weak enemies fleeing when nearly dead (counted as wins). Reaching 25% that early needs more stubborn AI captains, or a reason for them to stay.
+    - The formula is cheap to compute, so the jump screen could show "the next fight costs about X hull" beside your hull, to make the extract decision readable.
+  - These are model results. How ships decide to run is a rough rule, and it drives the disengage rates. Use them to compare designs, not as predictions.
+- **What a forced disengage pays the winner: decided 2026-12-15,** it counts as a win (streak +1) with nothing attached: no loot pick and no haul. Only a kill pays, which gives Tackle its purpose: pin them so they can't run. (Before the decision: the full win, or less than a kill. In the Monte Carlo, paying half cuts banked haul by 23% and doesn't change how far runs get.)
+- **Kiting is intended (decided 2026-12-15).** Both ships' moves add up, so a ship at its band can hold it by thrusting against a closer; the closer answers with an Afterburner, Tractor, Web or Scrambler.
+- **Weapon ranges: reopened 2026-12-15; the owner wants to experiment** with each weapon kind having its own rules for bands. One range per kind leaves missiles useless at Close and energy weapons useless at Long, and the owner doesn't like that. Flight time by kind (missile 2 turns, kinetic 1, energy at once) is not in question. Options to weigh: each kind fires everywhere but hits hardest in its own band; each kind covers two bands (missile Long and Medium, kinetic Medium and Close, energy Close and Medium); missiles can't arm at Close but energy weapons fire at any range with falloff.
+- **Discarding: built 2026-12-15 as the Ready Room** (Base actions): a clogged hand is an obstacle to play around, and the Ready Room trades the whole hand for energy. Its cost (2) is a first guess.
+- **Outside playtest (2026-12-15), observed by the owner:** the screen was too small: the player needed browser magnification in the itch.io embed. They didn't realize they could spend all their energy in one turn, and played one card at a time. Both call for a readability and onboarding pass.
+- **Card details on screen: planned (2026-12-15),** from the first playtest by the owner: a player can't tell what an enemy card does (what is a Siege Lance?). Tooltips, or a detail panel, on hover and keyboard focus for every card shown: your hand, their hand, their deck list, the deck inspector, and the cards named in the log.
+- **Tackle details: decided 2026-12-15.** A Scrambler also stops a disengage, and Tackle fires at Medium and Close.
+- **Expendable cards** (gear you're afraid to use): to investigate. Options: missiles as ammo that leave the deck once fired, overloading a card for a bigger effect that destroys it, or hull hits knocking cards out.
+- **Vertical progression:** card upgrades or rarity, so that rewards pay off. Not yet formed. It would replace "no stronger card tiers." In the Monte Carlo, upgrades bought with haul (100 for +10% strength, each 1.4× dearer) raise the median rank from 4 to 5 (90th percentile 6 to 9) but cut banked haul from 669 to 261. That's a dilemma only if banked haul is what players chase; if rank is the high score, upgrades are free power.
+- **Run-level hull: decided 2026-12-15, numbers to tune.** The player's hull is about 3× the hull class's (36–48); NPC contacts are on the same scale but arrive partly damaged, as if mid-run, so a contact's hull doesn't tell human from NPC; early encounters are easier, and later ones get tougher through patterns. Open, for playtesting: whether a maximum hull is needed at all, or hull is just a value. Background: the hull classes (12–16) are tuned for even duels. Played through the real rules with hull carried between fights (AI flying both ships, equal-strength enemies, no extraction, no escalation), runs are short: with class hull the median run survives 1 encounter, at ×2 hull 2, at ×3 hull (36–48) 3, and 21% reach encounter 5; at ×3 against enemies at ×0.75 hull, 4, with 37% reaching 5. The Monte Carlo's candidate (player 40, first enemy 10 hull and weaker) agrees. Bigger player hull than NPC hull makes the enemy hull bar a tell for human or NPC, which the hidden pilot needs to hide.
+- **Who plays together:** skill-based matching is undecided. The owner likes a wolf in sheep's clothing: a dangerous pilot who looks like any other contact until identified. One option: no skill matching, and the pilot's rank appears with their name at Close.
+- **Why nobody disengaged** in the first playtest: nothing carried between fights yet, fights weren't dangerous, and danger was hard to judge. The run loop, weapon timing and the threat number each answer one of these.

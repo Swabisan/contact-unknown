@@ -1,6 +1,6 @@
 # Contact: Unknown
 
-A browser card duel. Two warships make contact in uncharted space. Each turn both ships commit cards face-down, see only each other's energy signature, and then choose at the same time to engage or disengage. The closer the ships get, the more your sensors reveal about the enemy, and the more it costs to run.
+A browser card duel. Two warships make contact in uncharted space. Each turn both ships commit cards face-down, then both commits resolve together. Missiles fired from long range land two turns later, kinetic shots one turn later, and energy weapons at once, so you watch danger build up as the ships close. The closer the ships get, the more your sensors reveal about the enemy, and the more it costs to run.
 
 Made in a 5-day solo game jam that started on 2026-12-14. The name is a working title. Built with Phaser 4, TypeScript and Vite.
 
@@ -8,7 +8,7 @@ Made in a 5-day solo game jam that started on 2026-12-14. The name is a working 
 
 - **Playable:** single encounters against the AI.
 - **Not built yet:** the run loop (streak, haul, extraction), the loot, jump and destroyed screens, and multiplayer.
-- **Known issue:** the action cards need a balance overhaul. In the AI-vs-AI simulation, most fights end with a ship disengaging, and few end by hull damage.
+- **Balance:** in the AI-vs-AI simulation, fights last 6.6 turns on average and 37% end in a disengage; the target is 4–6 turns and about 1 in 4.
 
 ## Requirements
 
@@ -33,6 +33,8 @@ Open the local URL that Vite prints. To watch two AI captains play each other, a
 | `npm run package` | Builds, then zips the game for itch.io into `release/`. |
 | `npm test` | Runs the rules tests and a 500-game AI-vs-AI simulation. |
 | `npm run typecheck` | Typechecks without building. |
+| `npm run economy` | Lists the economy's sources and sinks, then simulates a good and a bad player for 10 minutes each, 200 times. Add `-- --minutes 20 --sessions 400 --show 3` to change the length, the count, or whose timeline it prints. |
+| `npm run progression` | Runs a Monte Carlo of the redesigned run progression: hull, escalation, disengage tolls, loot and extraction. Add `-- clock` (or `calibrate`, `length`, `escalation`, `rewards`) to run one study. |
 
 To see the simulation's balance summary, run:
 
@@ -54,12 +56,13 @@ Card text fills in its numbers from the card's stats (`'{damage} damage.'`), so 
 
 ## How to play
 
-1. **Draw and charge.** Your hand refills, and you gain energy. Unspent energy carries over, up to a cap.
-2. **Commit.** Choose cards and base actions (Thrust in or out, Brace) face-down. Each one costs energy. Each ship sees only the total energy the other committed: its signature. Decoys make a signature look bigger; they are the bluff.
-3. **Engage or disengage,** both ships at the same time. Disengaging ends the encounter. The ship that disengages pays a cost that rises as the range closes: in cards from its hand, which the enemy loots, or in max HP.
-4. **Resolve.** If both ships engage, the cards resolve in order: maneuvers, sensors, shields, weapons.
+1. **Draw and charge.** Your hand refills to 5, and you gain energy. Unspent energy carries over, up to a cap.
+2. **Commit** face-down: as many cards as your energy covers, Thrust (in or out) and Brace, or Disengage, which costs hull instead: 1 at Long, 2 at Medium, 3 at Close. Before committing you can use the Ready Room once: pay energy to swap your whole hand for a new one.
+3. **Resolve.** Both commits are revealed. A disengage resolves first: that ship leaves, the shots in flight toward it are lost, and the other ship wins. Otherwise everything resolves in order: maneuvers, sensors, shields, weapons.
 
-Range (Long, Medium, Close) decides which weapons can fire and what your sensors reveal: the enemy's hull class at Long, its deck list at Medium, and its hand and pilot at Close. An Active Scan at Close also shows the enemy's face-down cards.
+Each weapon fires at one range and lands after a delay: missiles at Long land 2 turns later, kinetic shots at Medium land next turn, and energy weapons at Close land at once. Shots in flight toward you show on the viewport's grid, stepping one band nearer each turn. Shields block anything landing the turn you play them, Point Defense destroys a missile, and Evasive Roll dodges a kinetic shot. Tackle cards (Web, Tractor, Scrambler) fire at Medium and Close and hold the enemy the next turn: Thrust costs more, they are pulled closer, or they cannot move or disengage. A Jammer breaks the Tackle on you.
+
+Range also decides what your sensors reveal: the enemy's hull class at Long, its deck list at Medium, and its hand and pilot at Close. An Active Scan at Close also shows the enemy's stored energy. Once their hand shows, the THREAT number is the most damage it could launch this turn.
 
 ### Controls
 
@@ -70,8 +73,11 @@ Everything works with a mouse, touch or the keyboard.
 | 1–5 | Pick or unpick a card |
 | Q / E | Thrust out / Thrust in |
 | B | Brace |
-| Space | Commit, engage, confirm a disengage payment, or start a new encounter |
-| D | Disengage (once both signatures are shown) |
+| Space | Commit, or start a new encounter |
+| D | Put Disengage in your commit, or take it back out |
+| R | Ready Room: pay energy to discard your hand and draw a new one, once a turn |
+| I | Open or close the deck inspector: your deck, hand, draw pile and discard, grouped by card |
+| M | Sound on or off |
 | Tab, arrow keys | Move focus |
 | Enter | Press the focused button |
 

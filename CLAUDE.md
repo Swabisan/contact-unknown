@@ -4,9 +4,11 @@
 
 ## Spec summary
 
-A browser card duel. Two warships meet in uncharted space. Each turn: both draw cards and gain energy, **commit** cards and base actions face-down (each side sees only the other's **signature**: the energy it committed), then **engage or disengage** at the same time. Disengaging ends the encounter: the ship that disengages pays cards (the enemy loots them) or max HP, and the cost rises as range closes. If both engage, cards resolve in order: maneuvers, sensors, shields, weapons. Range (Long, Medium, Close) sets what your sensors reveal and which weapons can fire. Decoys inflate the signature; they are the bluff.
+A browser card duel. Two warships meet in uncharted space. Each turn both draw back to 5 cards and gain energy, then **commit** cards and base actions (Thrust, Brace, Ready Room, Disengage) face-down in one prompt; both commits reveal and resolve together, in order: disengage, maneuvers, sensors, shields, weapons. A disengage escapes the shots in flight but gives up the win, and costs hull: 1 at Long, 2 at Medium, 3 at Close. A weapon's type sets where it fires and when it lands: missiles at Long land 2 turns later, kinetic at Medium next turn, energy at Close at once. Tackle (Web, Tractor, Scrambler) hinders movement; a Jammer breaks it. Range (Long, Medium, Close) also sets what your sensors reveal. Fights should be short and lethal: 4–6 turns, about 1 in 4 ending in a disengage.
 
-A run is a string of encounters with one random build: win to raise your streak and haul, extract to bank it, die to reroll. Later: a Node + WebSocket server for PvP and ghosts.
+A run is a string of encounters with one random build. Hull damage is permanent for the run, and every encounter, won or run, makes the next enemy tougher. A win adds a loot card, streak and haul; extract to bank the haul, die to reroll. Later: a Node + WebSocket server for PvP and ghosts.
+
+The code plays the redesign's encounter (2026-12-15). The run loop (streak, haul, extraction, permanent hull, escalation) and the other screens are not built yet; HANDOFF.md has what comes next.
 
 ## Engine and layout
 
@@ -14,13 +16,15 @@ Phaser 4 + TypeScript + Vite; Vitest for tests. Node 24.
 
 - `src/data/tuning.ts`: the config file. Every card stat and tuning number.
 - `src/rules/`: game rules in plain TypeScript. **No Phaser imports**; the server will reuse this code.
-  - `encounter.ts`: the state steps. `view.ts`: what one side may see. `driver.ts`: runs a turn by asking two controllers.
+  - `encounter.ts`: the state steps; `resolveTurn` runs one function per phase. `view.ts`: what one side may see. `driver.ts`: runs a turn by asking two controllers. `cards.ts`: where a card fires and when its shot lands. `threat.ts`: the most damage a hand can launch (the threat number, and the AI).
   - `types.ts`: `Encounter`, the whole state of an encounter as one plain object (its random stream included), and `GameEvent`, one typed event per gameplay moment (hit, dodge, destroyed, looted, identified...). The rules record events in `Encounter.events`; `describe.ts` writes the log from them; the driver's `onEvent` hook hands each step's new events to the screen for sound and animation.
-- `src/ai/captain.ts`: the AI controller. `src/ai/sim.ts`: the AI-vs-AI simulation, shared by the tests and the dev panel.
-- `src/client/`: Phaser screens. `LocalController.ts` turns player input into controller answers.
+- `src/ai/captain.ts`: the AI controller. It scores every commit it can afford; each `CaptainDef` number is what something is worth to it, in damage dealt. `src/ai/sim.ts`: the AI-vs-AI simulation, shared by the tests and the dev panel.
+- `src/client/`: Phaser screens. `EncounterScene.ts`: the cockpit viewport, your ship, the log and the deck inspector; it animates and plays sound from the driver's events. `sfx.ts`: sounds synthesized with Web Audio from `SOUNDS`. `LocalController.ts` turns player input into controller answers.
 - `src/dev/`: the dev tuning panel (DOM, not Phaser). `main.ts` loads it only when `import.meta.env.DEV`, so the release build leaves it out. `tunables.ts` addresses config numbers by path (`CARDS.laser.damage`); `tuningSource.ts` rewrites those literals in tuning.ts, and the `save-tuning` plugin in `vite.config.ts` calls it from the dev server.
 - `scripts/package-itch.mjs`: zips `dist/` for itch.io.
-- `tests/`: rules tests, event tests, a save-and-reload test for the encounter state, a 500-game AI-vs-AI simulation that prints balance stats, and a check that the panel can find and save every number in tuning.ts.
+- `scripts/economy-sim.ts`: the economy simulation (a good and a bad player through a run loop modeled from the spec). `scripts/economy.mjs` runs it through Vite's module runner. Its player-model numbers (pace, extract streak) describe the simulated person, not the game, so they stay in the script.
+- `scripts/progression-mc.mjs`: a Monte Carlo of the redesign's run progression (hull, escalation, tolls, loot, extraction), in plain Node with none of `src/`. Its numbers are design hypotheses and a player model, so they stay in the script; the chosen ones move to tuning.ts when the redesign is built. SPEC's Open items record its results.
+- `tests/`: rules tests, event tests, a save-and-reload test for the encounter state, a 500-game AI-vs-AI simulation that prints balance stats, and a check that the panel can find and save every number in tuning.ts. `fixtures.ts` builds encounters by hand for the rules tests. The tests read card numbers from `CARDS`, so tuning does not break them.
 
 Moves come from a `Controller` (local player, AI, later remote). The rules never know which kind it is. Screens draw only from a `PlayerView`, never from the full state.
 
@@ -31,6 +35,8 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 - `npm run build`, then `npm run preview -- --open`: build the game and open the built version in the browser.
 - `npm test`: rules tests and the simulation. `npx vitest run tests/sim.test.ts --silent=false` shows the balance line.
 - `npm run typecheck`
+- `npm run economy`: economy sources and sinks, and a 10-minute good-vs-bad player simulation. Rerun after changing tuning.ts.
+- `npm run progression -- <mode>`: the redesign's progression Monte Carlo (`calibrate`, `clock`, `length`, `escalation`, `rewards`; no mode runs all, about a minute).
 - `npm run package`: build, then write `release/contact-unknown-<version>.zip` for itch.io.
 
 ## Rules for working here
@@ -46,14 +52,19 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 
 - Thrust is two actions, in and out. Range is one shared distance, and both ships' moves add up.
 - Energy carries over: +3 per turn, capped at 6. The hand refills to 5 each turn.
-- You engage or disengage only after both signatures are shown. The cards that pay the disengage cost come from your hand, picked by the ship that disengages; the rest of the cost comes off max HP.
-- Reveal levels: 1 hull class (Long), 2 deck list (Medium), 3 hand (Close), 4 the enemy's face-down cards (Close plus Active Scan). Jammers lower the enemy's level.
+- Reveal levels: 1 hull class (Long), 2 deck list (Medium), 3 hand (Close), 4 the enemy's stored energy (Close plus Active Scan). Jammers lower the enemy's level.
+- Disengaging drops the rest of the commit and spends no energy. A toll that would take a ship's last hull is refused. `TUNING.disengage.closest` (2: anywhere) is the closest band where it is allowed, so the "no disengaging up close" rule is one number away.
+- Tackle lands during one resolution and holds the target the next turn (`Ship.tackle`, replaced each resolution, like `revealMod`). A Jammer breaks the Tackle on its own ship the turn it is played, so it can Thrust or play maneuvers that turn, but not disengage: a disengage drops the Jammer with the rest of the commit.
+- Point Defense and Evasive Roll each stop a count of shots (`intercept`, `dodge`): the hardest missiles or kinetic shots landing on their ship that turn.
+- The Ready Room happens at once, not at resolution: the controller answers the commit prompt with `{ readyRoom: true }`, the driver applies it and asks again with the new hand. It draws before discarding, so the old hand cannot come straight back. Once a turn; its use is public, its cards are not.
+- A shot's damage is fixed at launch, Target Lock included. The view numbers shots by turns until they land (`landsIn`, 0 = this turn).
+- The AI runs only when the shots landing this turn would destroy it, or when it is near death and losing the race, judged from the damage each side has dealt so far: a disengage escapes whatever is still in flight, so it waits for the last moment.
 - A win by hull damage does not yet pick a loot card; that waits for the loot screen.
 - Card text holds no numbers: `{stat}` fills in the card's stat and `{s:stat}` pluralizes (`cardText` in `src/rules/describe.ts`), so text stays true when the numbers change.
 - The pilot is identified once your reveal level reaches `TUNING.reveal.pilot` (3, the hand level), so a scan at Medium also identifies it. Once identified, it stays known for the rest of the encounter (`Encounter.identified`).
 
 ## Spec changes not yet applied
 
+- **Permanent hull and escalation** (SPEC, Run and Progression): they belong with the run loop, which has no state yet.
 - **Pilot names** (SPEC, Multiplayer): the reveal shows the pilot's name (a player's username, or an NPC persona's name) instead of HUMAN or GHOST.
-- **PICO-8-style look** (SPEC, Screen): art on a 320×180 grid scaled up by whole numbers, a 16-color palette, 8×8 icons; text at full resolution. Do it as its own commit. Which palette to use (PICO-8's 16 colors or another set) is still open.
 - **Ghost lock-in timing** (SPEC, Multiplayer): ghosts imitate a human's commit timing. Do it with the "enemy has committed" indicator in the multiplayer work; local play has no lock-in tell yet.
