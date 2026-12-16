@@ -148,9 +148,9 @@ export async function main(options: { fights: number; args: string[] }) {
   const results: { name: string; s: Stats }[] = [];
   for (const r of runs) results.push({ name: r.name, s: await measure(r.bands, options.fights) });
 
-  console.log(`\nHow fights go (wins by hull class: share of the fights that class was in)`);
+  console.log(`\nHow fights go (kill: a ship destroyed; both: both destroyed the same turn; wins by hull class: share of the fights that class was in)`);
   console.log(
-    `  ${pad('layout', 13)} ${pad('turns', 6)} ${pad('4–6', 5)} ${pad('kill', 5)} ${pad('run', 5)} ` +
+    `  ${pad('layout', 13)} ${pad('turns', 6)} ${pad('4–6', 5)} ${pad('kill', 5)} ${pad('both', 5)} ${pad('run', 5)} ` +
       HULL_IDS.map((h) => pad(HULLS[h].name.toLowerCase(), 9)).join('') +
       `${pad('ends L/M/C', 13)} misread dumped (per fight)`,
   );
@@ -160,7 +160,8 @@ export async function main(options: { fights: number; args: string[] }) {
     const ends = s.endRange.map((n) => Math.round((100 * n) / t.finished)).join('/');
     console.log(
       `  ${pad(name, 13)} ${pad((t.turns / t.finished).toFixed(1), 6)} ${pad(pct(s.turnsInTarget, t.finished), 5)} ` +
-        `${pad(pct(t.hull, t.finished), 5)} ${pad(pct(t.disengage + t.bothDisengage, t.finished), 5)} ${hullWins}` +
+        `${pad(pct(t.hull, t.finished), 5)} ${pad(pct(t.draws - t.bothDisengage, t.finished), 5)} ` +
+        `${pad(pct(t.disengage + t.bothDisengage, t.finished), 5)} ${hullWins}` +
         `${pad(ends, 13)} ${pad((s.misread / t.encounters).toFixed(2), 8)}${(s.dumped / t.encounters).toFixed(2)}` +
         (t.unfinished ? `  (${t.unfinished} unfinished)` : ''),
     );
