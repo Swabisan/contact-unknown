@@ -3,7 +3,9 @@
  * (SPEC, Screen). It draws only what the player's PlayerView contains, so the fog of war on
  * screen is the same one the rules enforce, and it animates and plays sound from the events
  * the driver hands over (GameEvent), never by comparing views.
- * Add ?watch to the URL to watch two AI captains play each other.
+ * Each fight is the next encounter of a run (src/rules/run.ts): the result box offers to fight on
+ * or extract, or a new run once yours is over. Add ?watch to the URL to watch two AI captains play
+ * each other, one encounter at a time, outside any run.
  */
 import * as Phaser from 'phaser';
 import { npcCaptain } from '../ai/captain';
@@ -25,12 +27,14 @@ import {
 import { bestRange, counters, damageAt, firesAt, flightOf, rangesOf } from '../rules/cards';
 import { cardText, describePilot, describePlayed } from '../rules/describe';
 import { runEncounter } from '../rules/driver';
-import { commitCost, newEncounter, rollBuild, rollNpc, validateCommit, type Combatant } from '../rules/encounter';
-import { mulberry32, pick } from '../rules/rng';
+import { commitCost, newEncounter, rollNpc, validateCommit } from '../rules/encounter';
+import { mulberry32, pick, rngFrom } from '../rules/rng';
+import { applyResult, banked, extract, newRun, nextEncounter, type Banked, type Run, type RunOutcome } from '../rules/run';
 import {
   other,
   type Commit,
   type DisengageBlock,
+  type Encounter,
   type GameEvent,
   type Pilot,
   type PlayerView,
@@ -39,6 +43,7 @@ import {
   type TackleEffect,
 } from '../rules/types';
 import { countCards } from '../rules/view';
+import { loadBanked, saveBanked } from './bankedStore';
 import { LocalController, type Pending } from './LocalController';
 import { Effects, bend, fixed, lerp, toward, type Anchor, type Point, type Tint } from './fx';
 import { bandIcon, counterIcon, kindIcon, meter, runIcon, tackleIcon } from './icons';
@@ -113,6 +118,7 @@ const BAND_GHOST = 0.2;
 const halfWidth = (y: number) => ((y - HORIZON) / (GRID_BOTTOM - HORIZON)) * RAIL_SPREAD;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /** 0 → 1 → 0 once every `ms`, smoothly. */
 const wave = (now: number, ms: number, phase = 0) => 0.5 - 0.5 * Math.cos(((now / ms + phase) % 1) * Math.PI * 2);
@@ -211,6 +217,9 @@ export class EncounterScene extends Phaser.Scene {
   private keyboardNav = false;
   private encounterId = 0;
   private readonly watch = new URLSearchParams(location.search).has('watch');
+  private run: Run | null = null; // the run this fight belongs to; none in ?watch
+  private outcome: RunOutcome | null = null; // what the fight just ended did to the run
+  private saved: Banked = loadBanked(); // the best score and stash, as last saved
 
   constructor() {
     super('encounter');
@@ -237,23 +246,41 @@ export class EncounterScene extends Phaser.Scene {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', unlock);
     });
+    this.run = null; // a restarted scene (the dev panel's New encounter) starts a new run
     this.startEncounter();
   }
 
   // ── Encounter flow ────────────────────────────────────────────────
 
+  /**
+   * The next fight: the run's next encounter, or the first of a new run when there is none or it
+   * has ended. In ?watch, two NPCs at class hull, outside any run.
+   */
   private startEncounter() {
     const id = ++this.encounterId;
     this.pending = null;
     this.view = null;
     this.resultReady = false;
+    this.outcome = null;
     this.resetDraft();
     this.resetViewport();
-    const rng = mulberry32((Math.random() * 2 ** 32) >>> 0);
-    const npc = this.watch ? rollNpc(rng) : null;
-    const you: Combatant = npc ?? { build: rollBuild(rng), pilot: { kind: 'human' } };
-    const them = rollNpc(rng);
-    const e = newEncounter([you, them], rng);
+    const seed = (Math.random() * 2 ** 32) >>> 0;
+    let e: Encounter;
+    let npc: ReturnType<typeof rollNpc> | null = null;
+    let them: ReturnType<typeof rollNpc>;
+    if (this.watch) {
+      const roll = mulberry32(seed);
+      npc = rollNpc(roll);
+      them = rollNpc(roll);
+      e = newEncounter([npc, them], roll);
+    } else {
+      if (this.run?.status !== 'jump') this.run = newRun(this.saved, seed);
+      const next = nextEncounter(this.run);
+      this.run = next.run;
+      e = next.encounter;
+      them = next.contact;
+    }
+    const rng = rngFrom(e.rng);
     const me = npc ? npcCaptain(npc.pilot.persona, rng) : new LocalController((p) => this.onPending(p));
     const enemy = npcCaptain(them.pilot.persona, rng);
 
@@ -261,7 +288,11 @@ export class EncounterScene extends Phaser.Scene {
       onEvent: async (step, view, events) => {
         if (id !== this.encounterId) return;
         this.view = view(0);
-        if (step === 'over') this.resultReady = true;
+        if (step === 'over') {
+          if (this.run?.status === 'fighting') ({ run: this.run, outcome: this.outcome } = applyResult(this.run, e, 0));
+          this.resultReady = true;
+          this.focusId = 'btn:primary';
+        }
         this.render();
         if (step === 'resolved') {
           await this.playEffects(events(0), id);
@@ -395,7 +426,7 @@ export class EncounterScene extends Phaser.Scene {
     p.resolve({ redraw: true });
   }
 
-  /** Space: commit, or start a new encounter. */
+  /** Space: commit; after a fight, fight on, or start a new run once yours is over. */
   private primary() {
     const p = this.pending;
     if (!p) {
@@ -406,6 +437,16 @@ export class EncounterScene extends Phaser.Scene {
     this.sfx.play('commit');
     p.resolve(this.draft());
     this.resetDraft();
+    this.render();
+  }
+
+  /** X, after a fight you survive: bank the haul and end the run. Space then starts a new one. */
+  private extractRun() {
+    if (this.pending || !this.view?.result || !this.resultReady || this.run?.status !== 'jump') return;
+    this.run = extract(this.run);
+    this.saved = banked(this.run);
+    saveBanked(this.saved);
+    this.focusId = 'btn:primary';
     this.render();
   }
 
@@ -449,6 +490,8 @@ export class EncounterScene extends Phaser.Scene {
         return this.focusables.find((f) => f.id === this.focusId)?.act();
       case 'd':
         return this.toggleDisengage();
+      case 'x':
+        return this.extractRun();
       case 'r':
         return this.useRedraw();
       case 'q':
@@ -894,15 +937,25 @@ export class EncounterScene extends Phaser.Scene {
     });
     if (me.hand.length === 0) this.label(24, y0 + 60, 'No cards in hand.', 15, P.dim);
 
+    // The run, right: encounter, streak, haul and best score. A warning, left, wraps short of it.
+    let room = PANEL.w - 24;
+    if (this.run && !this.watch) {
+      const r = this.run;
+      const t = this.label(0, top + 214, `ENCOUNTER ${r.encounter} · STREAK ${r.streak} · HAUL ${r.haul} · BEST ${r.best}`, 13, P.text);
+      t.setX(PANEL.x + PANEL.w - 12 - t.width);
+      room = t.x - 24 - 16;
+    }
     const held = tackleText(me.tackle);
     const when = v.phase === 'commit' ? 'this turn' : 'next turn';
-    if (this.flash) this.label(24, top + 214, this.flash, 13, P.bright);
-    else if (held) this.label(24, top + 214, `Tackle on you ${when}: ${held} (a Jammer breaks it)`, 13, P.enemy);
+    const warning = this.flash
+      ? this.label(24, top + 214, this.flash, 13, P.bright, room)
+      : held
+        ? this.label(24, top + 214, `Tackle on you ${when}: ${held} (a Jammer breaks it)`, 13, P.enemy, room)
+        : null;
+    if (warning && warning.height > 20) warning.setY(top + 236 - warning.height); // two lines: end above the buttons
 
     const by = top + 240;
-    if (v.result) {
-      if (!this.watch && this.resultReady) this.button('btn:primary', 700, by, 236, 'NEW ENCOUNTER  Space', 'main', () => this.primary());
-    } else if (p) {
+    if (p && !v.result) {
       const web = me.tackle.web ? ` +${me.tackle.web}` : '';
       this.button('btn:out', 24, by, 118, `◀ OUT${web}  Q`, this.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
       this.button('btn:in', 148, by, 118, `IN${web} ▶  E`, this.thrust === 1 ? 'on' : 'idle', () => this.setThrust(1));
@@ -931,7 +984,12 @@ export class EncounterScene extends Phaser.Scene {
   private statusText(v: PlayerView): string {
     const p = this.pending;
     if (this.watch) return `WATCH MODE · AI vs AI · turn ${v.turn}. Reload without ?watch to play.`;
-    if (v.result) return 'Encounter over.';
+    if (v.result) {
+      if (this.run?.status === 'jump') return 'Encounter over. Space fights on; X extracts and banks the haul.';
+      if (this.run?.status === 'extracted') return 'Haul banked. Space starts a new run.';
+      if (this.run?.status === 'destroyed') return 'Your run is over. Space starts a new run.';
+      return 'Encounter over.';
+    }
     if (!p) {
       if (v.phase === 'commit') return 'Waiting for the enemy to commit…';
       return 'Resolving: disengage, maneuvers, sensors, shields, weapons…';
@@ -978,40 +1036,73 @@ export class EncounterScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * How the fight ended and what it did to the run, with its choices: after a fight you survive,
+   * FIGHT ON (Space) or EXTRACT (X); once the run is over, destroyed or extracted, NEW RUN (Space).
+   * Slice 11 replaces this box with the loot, jump and destroyed screens.
+   */
   private drawResult(v: PlayerView) {
     const r = v.result!;
     const me = v.side;
     const them = other(me);
+    const run = this.watch ? null : this.run;
+    const o = this.outcome;
+    const extracted = run?.status === 'extracted';
     let title: string;
     const lines: string[] = [];
-    if (r.how === 'hull') {
+    if (run && extracted) {
+      title = 'EXTRACTED';
+      const record = run.haul > 0 && run.best === run.haul ? 'A new best score!' : `Best score: ${run.best}.`;
+      lines.push(`You bank a haul of ${run.haul}. ${record}`);
+      lines.push(`The run ends after ${plural(run.encounter, 'encounter')}, with a streak of ${run.streak}.`);
+      if (run.stash) lines.push(`Your stash, ${CARDS[run.stash].name}, goes into your next run.`);
+    } else if (r.how === 'hull') {
       title = r.winner === null ? 'MUTUAL DESTRUCTION' : r.winner === me ? 'ENEMY DESTROYED' : 'YOUR HULL IS GONE';
-      lines.push(r.winner === me ? 'You win.' : r.winner === null ? 'Both hulls hit 0 in the same exchange.' : 'You were destroyed.');
+      const won = o?.paid ? `You win, and your haul grows by ${o.paid}.` : 'You win.';
+      lines.push(r.winner === me ? won : r.winner === null ? 'Both hulls hit 0 in the same exchange.' : 'You were destroyed.');
     } else if (r.how === 'disengage') {
       const leaver = r.winner === me ? them : me;
       title = leaver === me ? 'YOU DISENGAGED' : 'ENEMY DISENGAGED';
-      lines.push(leaver === me ? `You got away for ${r.toll[me]} hull. The enemy wins.` : `They paid ${r.toll[them]} hull to get away. You win.`);
+      const won = `They paid ${r.toll[them]} hull to get away. You win${run ? ', but only a kill pays haul' : ''}.`;
+      lines.push(leaver === me ? `You got away for ${r.toll[me]} hull. The enemy wins.` : won);
     } else {
       title = 'BOTH DISENGAGED';
       lines.push(`Both ships leave, and nobody wins. You paid ${r.toll[me]} hull.`);
     }
-    lines.push(v.enemy.pilot ? `The pilot was ${describePilot(v.enemy.pilot)}.` : 'You never identified the pilot.');
-    lines.push(this.watch ? 'Next encounter in a moment.' : 'Space or click for a new encounter.');
+    if (!extracted) lines.push(v.enemy.pilot ? `The pilot was ${describePilot(v.enemy.pilot)}.` : 'You never identified the pilot.');
+    if (run?.status === 'jump') {
+      lines.push(`Hull ${run.hp}/${run.maxHp}, and nothing repairs it. Streak ${run.streak}, haul ${run.haul}.`);
+      lines.push(`Fight on to encounter ${run.encounter + 1}, or extract to bank the haul (best score ${run.best}).`);
+    } else if (run?.status === 'destroyed') {
+      const lost = o?.lost ? `, and its haul of ${o.lost} is lost` : '';
+      lines.push(`The run is over${lost}. You came through ${plural(run.encounter - 1, 'encounter')}. Best score: ${run.best}.`);
+    } else if (this.watch) {
+      lines.push('Next encounter in a moment.');
+    }
 
     // The box and its title in the winner's color: yours, theirs, or neither; danger red if your hull is gone.
     const lost = r.how === 'hull' && r.winner === them;
-    const tone = r.winner === null ? P.bright : r.winner === me ? P.you : lost ? P.danger : P.enemy;
-    const box = this.rect(170, 120, 620, 200, hex(P.overlay), hex(tone), 2, 0.96, this.overlay);
-    if (!this.watch) {
-      box.setInteractive({ useHandCursor: true });
-      box.on('pointerdown', () => queueMicrotask(() => this.primary()));
-    }
-    this.label(194, 140, title, 26, tone, undefined, undefined, this.overlay);
-    let y = 188;
+    const tone = extracted || r.winner === me ? P.you : r.winner === null ? P.bright : lost ? P.danger : P.enemy;
+    const o2 = this.overlay;
+    const top = 104;
+    this.label(194, top + 20, title, 26, tone, undefined, undefined, o2);
+    let y = top + 68;
     for (const [i, s] of lines.entries()) {
-      const t = this.label(194, y, s, 15, i === lines.length - 1 ? P.dim : P.text, 572, undefined, this.overlay);
+      const t = this.label(194, y, s, 15, this.watch && i === lines.length - 1 ? P.dim : P.text, 572, undefined, o2);
       y += t.height + 8;
     }
+    if (run) {
+      y += 6;
+      if (run.status === 'jump') {
+        this.button('btn:primary', 194, y, 200, 'FIGHT ON  Space', 'main', () => this.primary(), 44, 15, undefined, o2);
+        this.button('btn:extract', 406, y, 200, 'EXTRACT  X', 'idle', () => this.extractRun(), 44, 15, undefined, o2);
+      } else {
+        this.button('btn:primary', 194, y, 200, 'NEW RUN  Space', 'main', () => this.primary(), 44, 15, undefined, o2);
+      }
+      y += 44 + 8;
+    }
+    const box = this.rect(170, top, 620, y + 12 - top, hex(P.overlay), hex(tone), 2, 0.96, o2);
+    o2.sendToBack(box);
   }
 
   /**
@@ -1655,18 +1746,30 @@ export class EncounterScene extends Phaser.Scene {
     });
   }
 
-  /** A button. `sub`: a second, smaller line under its label. */
-  private button(id: string, x: number, y: number, w: number, text: string, state: ButtonState, act: () => void, h = 44, size = 15, sub?: string) {
+  /** A button. `sub`: a second, smaller line under its label. `into`: the layer it is drawn in. */
+  private button(
+    id: string,
+    x: number,
+    y: number,
+    w: number,
+    text: string,
+    state: ButtonState,
+    act: () => void,
+    h = 44,
+    size = 15,
+    sub?: string,
+    into: Phaser.GameObjects.Container = this.layer,
+  ) {
     const look = {
       idle: { fill: hex(P.button), edge: hex(P.buttonEdge), line: 1, text: P.bright },
       on: { fill: hex(P.you), edge: hex(P.you), line: 1, text: P.ink },
       off: { fill: hex(P.buttonOff), edge: hex(P.edge), line: 1, text: P.off },
       main: { fill: mix(P.button, P.you, 0.25), edge: hex(P.you), line: 2, text: P.bright },
     }[state];
-    const r = this.rect(x, y, w, h, look.fill, look.edge, look.line);
-    const t = this.label(0, 0, text, size, look.text);
+    const r = this.rect(x, y, w, h, look.fill, look.edge, look.line, 1, into);
+    const t = this.label(0, 0, text, size, look.text, undefined, undefined, into);
     if (sub) {
-      const s = this.label(0, 0, sub, 12, look.text);
+      const s = this.label(0, 0, sub, 12, look.text, undefined, undefined, into);
       const top = y + (h - t.height - s.height) / 2;
       t.setPosition(x + (w - t.width) / 2, top);
       s.setPosition(x + (w - s.width) / 2, top + t.height).setAlpha(0.8);
