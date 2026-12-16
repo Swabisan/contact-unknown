@@ -97,7 +97,7 @@ const SALVO = { heavyAt: 6, count: 3 };
  * The deck inspector: rows at most `rowH` apart (closer when a pile is long), your deck's table
  * `deckW` wide with its glyph and band cells at these offsets, and the key's rows and spacing.
  */
-const INSPECTOR = { rowH: 22, deckW: 320, glyph: 152, cells: 182, cellGap: 36, keyRow: 18, keyGap: 18 };
+const INSPECTOR = { rowH: 22, deckW: 320, glyph: 152, cells: 182, cellGap: 36, keyRow: 20, keyGap: 18 };
 const SHOT = { w: 72, inset: 50, spread: 0.35, below: 13, rowGap: 25, colGap: 96, rows: 2 };
 /**
  * An incoming mark by turns until impact (this turn, next, the one after): its size, and how
@@ -656,7 +656,7 @@ export class EncounterScene extends Phaser.Scene {
     this.rect(20, 62, 196, 280, hex(P.space), e.deckList ? mix(P.space, P.intel, 0.45) : hex(P.grid), 1, 0.85);
     this.label(28, 68, 'DECK LIST', 12, e.deckList ? P.intel : P.dim);
     if (e.deckList) {
-      countLines(e.deckList).forEach(({ id, line }, i) => this.deckLine(id, line, 28, 96 + i * 17, 180, v.range));
+      countLines(e.deckList).forEach(({ id, line }, i) => this.deckLine(id, line, 28, 96 + i * 19, 180, v.range));
     } else {
       this.staticBlock(28, 88, 180, 244, 'needs Medium');
     }
@@ -664,9 +664,9 @@ export class EncounterScene extends Phaser.Scene {
     // Their hand and energy, along the bottom.
     this.label(24, 368, 'HAND', 12, e.hand ? P.intel : P.dim);
     for (let i = 0; i < e.handCount; i++) {
-      const x = 70 + i * 112;
-      if (e.hand) this.miniCard(e.hand[i], x, 354, 104, 46, v.range);
-      else this.staticBlock(x, 354, 104, 46, i === 0 ? 'needs Close' : undefined);
+      const x = 70 + i * 122;
+      if (e.hand) this.miniCard(e.hand[i], x, 354, 116, 46, v.range);
+      else this.staticBlock(x, 354, 116, 46, i === 0 ? 'needs Close' : undefined);
     }
     this.label(690, 352, 'ENERGY', 12, e.energy === null ? P.dim : P.intel);
     if (e.energy === null) this.staticBlock(690, 370, 100, 22, undefined);
@@ -961,7 +961,7 @@ export class EncounterScene extends Phaser.Scene {
     this.rect(LOG.x, LOG.y, LOG.w, LOG.h, hex(P.panel), hex(P.edge));
     this.label(968, 17, 'LOG', 15, P.bright);
     const keys = `${import.meta.env.DEV ? `palette ${paletteName()} · P   ` : ''}sound ${this.sfx.muted ? 'off' : 'on'} · M`;
-    const sound = this.label(0, 19, keys, 11, P.dim);
+    const sound = this.label(0, 18, keys, 12, P.dim);
     sound.setX(LOG.x + LOG.w - 12 - sound.width);
     let y = LOG.y + LOG.h - 10;
     for (let i = v.log.length - 1; i >= 0; i--) {
@@ -1062,7 +1062,7 @@ export class EncounterScene extends Phaser.Scene {
           const best = r === bestRange(c);
           this.label(cell(r), cy, String(damageAt(c, r)), 13, best ? P.kind[c.kind!] : P.text, undefined, undefined, o).setOrigin(0.5, 0.5);
         }
-        timeBadge(this, o, cell(2) + INSPECTOR.cellGap, cy, flightOf(c), P.kind[c.kind!], 7);
+        timeBadge(this, o, cell(2) + INSPECTOR.cellGap, cy, flightOf(c), P.kind[c.kind!]);
       } else if (c.type === 'tackle') {
         for (const r of [0, 1, 2] as RangeIndex[]) {
           if (firesAt(c, r)) tackleIcon(g, cell(r), cy, 12, hex(P.text));
@@ -1072,7 +1072,7 @@ export class EncounterScene extends Phaser.Scene {
           }
         }
       } else {
-        this.label(cell(0) - 8, cy, c.type.toUpperCase(), 10, P.dim, undefined, undefined, o).setOrigin(0, 0.5);
+        this.label(cell(0) - 8, cy, c.type.toUpperCase(), 12, P.dim, undefined, undefined, o).setOrigin(0, 0.5);
       }
     });
 
@@ -1098,7 +1098,7 @@ export class EncounterScene extends Phaser.Scene {
     const g = this.add.graphics();
     into.add(g);
     const ink = hex(P.text);
-    const word = (x: number, cy: number, s: string) => this.label(x, cy, s, 11, P.text, undefined, undefined, into).setOrigin(0, 0.5);
+    const word = (x: number, cy: number, s: string) => this.label(x, cy, s, 12, P.text, undefined, undefined, into).setOrigin(0, 0.5);
     const counter = (kind: WeaponKind) => (x: number, cy: number) => {
       counterIcon(g, kind, x + 6, cy, 12, hex(P.you));
       kindIcon(g, kind, x + 17, cy, 9, hex(P.kind[kind]), 1, true);
@@ -1121,8 +1121,8 @@ export class EncounterScene extends Phaser.Scene {
         },
         text: "the band you're in",
       },
-      { w: 14, draw: (x, cy) => timeBadge(this, into, x + 7, cy, 1, P.text, 7, 'n'), text: 'turns until it lands' },
-      { w: 14, draw: (x, cy) => timeBadge(this, into, x + 7, cy, 0, P.text, 7), text: 'lands at once' },
+      { w: 16, draw: (x, cy) => timeBadge(this, into, x + 8, cy, 1, P.text, 8, 'n'), text: 'turns until it lands' },
+      { w: 16, draw: (x, cy) => timeBadge(this, into, x + 8, cy, 0, P.text), text: 'lands at once' },
       { w: 12, draw: (x, cy) => tackleIcon(g, x + 6, cy, 12, ink), text: 'Tackle reaches' },
       { w: 22, draw: counter('missile'), text: 'Point Defense stops missiles' },
       { w: 22, draw: counter('kinetic'), text: 'Evasive Roll stops kinetic' },
@@ -1146,7 +1146,7 @@ export class EncounterScene extends Phaser.Scene {
     let x = x0;
     let cy = top + INSPECTOR.keyRow / 2;
     for (const it of items) {
-      const t = this.label(0, 0, it.text, 11, P.dim, undefined, undefined, into).setOrigin(0, 0.5);
+      const t = this.label(0, 0, it.text, 12, P.dim, undefined, undefined, into).setOrigin(0, 0.5);
       const w = it.w + 5 + t.width;
       if (x > x0 && x + w > right) {
         x = x0;
@@ -1755,7 +1755,7 @@ export class EncounterScene extends Phaser.Scene {
     const r = this.rect(x, y, w, h, fill, edge, o.picked ? 2 : 1);
     if (kind) this.rect(x + 1, y + 1, w - 2, 3, o.dim ? mix(P.card, kind, 0.35) : hex(kind));
     this.label(x + 8, y + 6, o.key, 12, P.dim);
-    if (o.picked) this.label(x + 22, y + 7, 'COMMIT', 11, P.you);
+    if (o.picked) this.label(x + 22, y + 6, 'COMMIT', 12, P.you);
     if (c.cost > 0) this.pips(x + w - 8 - (c.cost * 15 - 5), y + 8, Array(c.cost).fill('full'), 5, ink(P.you));
     else this.label(x + w - 20, y + 5, '0', 12, P.dim);
     this.label(x + 8, y + 22, c.name, 15, ink(P.bright), w - 16);
@@ -1767,36 +1767,39 @@ export class EncounterScene extends Phaser.Scene {
     const right = x + w - 16;
     if (c.kind) {
       kindIcon(g, c.kind, x + 14, lineY, 13, hex(ink(kind!)));
-      this.label(x + 25, lineY - 7, c.kind.toUpperCase(), 11, ink(kind!));
+      this.label(x + 25, lineY - 8, c.kind.toUpperCase(), 12, ink(kind!));
       timeBadge(this, this.layer, right, lineY, flightOf(c), ink(kind!));
     } else {
       const tackle = c.type === 'tackle';
       if (tackle) tackleIcon(g, x + 14, lineY, 13, hex(ink(P.text)));
-      this.label(tackle ? x + 25 : x + 8, lineY - 7, c.type.toUpperCase(), 11, ink(P.dim));
+      this.label(tackle ? x + 25 : x + 8, lineY - 8, c.type.toUpperCase(), 12, ink(P.dim));
       const stops = counters(c);
       if (stops) {
         counterIcon(g, stops, right - 8, lineY, 14, hex(ink(P.you)));
         kindIcon(g, stops, right + 7, lineY, 10, hex(ink(P.kind[stops])), 1, true);
       }
+      // Tackle's reach: the caps of the bands it fires at, lit; the band you're in boxed.
+      if (tackle) {
+        for (const r of [0, 1, 2] as RangeIndex[]) {
+          const cx = right - 32 + r * 16;
+          bandIcon(g, r, cx, lineY, 12, hex(firesAt(c, r) ? ink(P.text) : P.off));
+          if (r === o.range) {
+            g.lineStyle(1, hex(ink(P.bright)));
+            g.strokeRoundedRect(cx - 8, lineY - 8, 16, 16, 3);
+          }
+        }
+      }
     }
 
-    // A weapon's card is its band row; any other card keeps its text, with Tackle's row under it.
-    const fires = rangesOf(c).length > 0;
-    if (c.type === 'weapon') {
-      this.bandRow(c, x + 6, y + 72, w - 12, 48, o.range, o.dim);
-    } else {
-      const rowTop = y + h - 28;
-      const t = this.label(x + 8, y + 64, cardText(c), 12, ink(P.text), w - 16);
-      fitText(t, (fires ? rowTop - 3 : y + h - 6) - t.y);
-      if (fires) this.bandRow(c, x + 6, rowTop, w - 12, 22, o.range, o.dim);
-    }
+    // A weapon's card is its band row; any other card keeps its text, in the room below the type line.
+    if (c.type === 'weapon') this.bandRow(c, x + 6, y + 72, w - 12, 48, o.range, o.dim);
+    else this.label(x + 8, y + 64, cardText(c), 12, ink(P.text), w - 16);
     return r;
   }
 
   /**
-   * Where a card works, one cell per band, Long to Close, under each band's icon: a weapon's
-   * damage there (its own band's number large), or Tackle's link where it reaches and a slash
-   * where it doesn't. The band the ships are in is boxed.
+   * A weapon's damage at each band, Long to Close, under each band's key cap: the band where it
+   * hits hardest large, in its kind's color. The band the ships are in is boxed.
    */
   private bandRow(c: CardDef, x: number, top: number, w: number, h: number, range: RangeIndex, dim: boolean) {
     const g = this.graphics();
@@ -1806,25 +1809,14 @@ export class EncounterScene extends Phaser.Scene {
     for (const r of [0, 1, 2] as RangeIndex[]) {
       const cx = x + cw * (r + 0.5);
       const here = r === range;
-      const fires = firesAt(c, r);
       if (here) {
         g.lineStyle(1.5, hex(ink(P.bright)));
         g.strokeRoundedRect(x + cw * r + 2, top, cw - 4, h, 4);
       }
-      const icon = hex(fires ? ink(here ? P.bright : P.dim) : P.off);
-      if (c.type === 'weapon') {
-        bandIcon(g, r, cx, top + 11, 16, icon);
-        const big = r === best;
-        const t = this.label(cx, top + h - 14, String(damageAt(c, r)), big ? 19 : 14, ink(big ? P.kind[c.kind!] : P.text));
-        t.setOrigin(0.5, 0.5);
-      } else {
-        bandIcon(g, r, cx - 8, top + h / 2, 14, icon);
-        if (fires) tackleIcon(g, cx + 9, top + h / 2, 13, hex(ink(P.text)));
-        else {
-          g.lineStyle(1.5, hex(P.off));
-          g.lineBetween(cx + 4, top + h / 2 + 5, cx + 13, top + h / 2 - 5);
-        }
-      }
+      bandIcon(g, r, cx, top + 11, 16, hex(ink(here ? P.bright : P.dim)));
+      const big = r === best;
+      const t = this.label(cx, top + h - 14, String(damageAt(c, r)), big ? 19 : 14, ink(big ? P.kind[c.kind!] : P.text));
+      t.setOrigin(0.5, 0.5);
     }
   }
 
@@ -1838,14 +1830,14 @@ export class EncounterScene extends Phaser.Scene {
     const kind = kindColor(id);
     this.rect(x, y, w, h, hex(P.card), mix(P.card, P.intel, 0.6));
     if (kind) this.rect(x + 1, y + 1, w - 2, 2, hex(kind));
-    this.label(x + 5, y + 5, c.name, 11, P.bright, w - 10);
+    this.label(x + 5, y + 4, c.name, 12, P.bright, w - 10);
     const cy = y + h - 11;
     const glyph = this.cardGlyph(this.graphics(), c, x + 10, cy, P.enemy);
     if (c.type === 'weapon') {
       this.bandPair(c, range, x + 19, cy);
-      timeBadge(this, this.layer, x + w - 10, cy, flightOf(c), kind!, 6);
+      timeBadge(this, this.layer, x + w - 11, cy, flightOf(c), kind!);
     } else {
-      this.label(glyph ? x + 19 : x + 5, cy, c.type.toUpperCase(), 10, reaches(c, range) ? P.dim : P.off).setOrigin(0, 0.5);
+      this.label(glyph ? x + 19 : x + 5, cy, c.type.toUpperCase(), 12, reaches(c, range) ? P.dim : P.off).setOrigin(0, 0.5);
     }
   }
 
@@ -1859,7 +1851,7 @@ export class EncounterScene extends Phaser.Scene {
     this.label(x + 14, cy, text, 12, reaches(c, range) ? (kindColor(id) ?? P.text) : P.dim).setOrigin(0, 0.5);
     if (c.type === 'weapon') {
       this.bandPair(c, range, x + w - 46, cy);
-      timeBadge(this, this.layer, x + w - 6, cy, flightOf(c), P.kind[c.kind!], 6);
+      timeBadge(this, this.layer, x + w - 6, cy, flightOf(c), P.kind[c.kind!]);
     }
   }
 
@@ -2006,15 +1998,9 @@ function timeBadge(scene: Phaser.Scene, into: Phaser.GameObjects.Container, x: n
   }
   const t = scene.add.text(x, y, solid ? '!' : (label ?? String(turns)), {
     fontFamily: FONT,
-    fontSize: `${Math.round(r * 1.4)}px`,
+    fontSize: `${Math.round(r * 1.5)}px`,
     color: solid ? P.ink : color,
   });
   t.setOrigin(0.5, 0.5);
   into.add(t);
-}
-
-/** Shrink a text's font until it is no taller than `maxH`, down to `min` pixels. */
-function fitText(t: Phaser.GameObjects.Text, maxH: number, min = 9) {
-  let size = parseInt(String(t.style.fontSize), 10);
-  while (t.height > maxH && size > min) t.setFontSize(--size);
 }
