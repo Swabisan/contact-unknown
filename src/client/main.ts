@@ -1,6 +1,9 @@
 import * as Phaser from 'phaser';
 import { EncounterScene } from './EncounterScene';
+import { BootScene } from './flow';
+import { HelpScene } from './HelpScene';
 import { initPalette, P } from './palette';
+import { TitleScene } from './TitleScene';
 
 initPalette();
 
@@ -12,7 +15,8 @@ const boot = () => {
     height: 720,
     backgroundColor: P.page,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-    scene: [EncounterScene],
+    // BootScene opens the title (flow.ts). The how-to-play overlay is last, so it draws over the rest.
+    scene: [BootScene, TitleScene, EncounterScene, HelpScene],
   });
   // Under `npm run dev`, the screenshot script (scripts/shots.mjs) reads the screen's state through this.
   if (import.meta.env.DEV) Object.assign(window, { __game: game });

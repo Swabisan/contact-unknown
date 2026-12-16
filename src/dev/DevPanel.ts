@@ -175,8 +175,10 @@ export function mountDevPanel(boot: () => Phaser.Game) {
   const say = (text: string) => (status.textContent = text);
   const simOut = h('div', { class: 'sim' });
 
+  /** A fresh encounter, from whatever screen is showing: the title, a fight, or a screen between fights. */
   const restart = () => {
-    game.scene.getScene('encounter')?.scene.restart();
+    game.scene.stop('help');
+    game.scene.getScenes(true)[0]?.scene.start('encounter');
     say('New encounter started.');
   };
 

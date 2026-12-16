@@ -498,6 +498,13 @@ export class EncounterScene extends Phaser.Scene {
     this.render();
   }
 
+  /** H: the how-to-play panel over the fight (HelpScene). It takes the keys until it closes. */
+  private openHelp() {
+    this.scene.launch('help');
+    this.scene.bringToTop('help');
+    this.scene.get('help').events.once('shutdown', () => this.render());
+  }
+
   /** P (under `npm run dev`): switch to the next candidate palette. */
   private nextPalette() {
     const name = cyclePalette();
@@ -510,6 +517,7 @@ export class EncounterScene extends Phaser.Scene {
   private onKey(ev: KeyboardEvent) {
     // Keys typed into a page control (the dev panel's number boxes, say) are not game input.
     if (ev.target instanceof HTMLElement && ev.target.closest('input, textarea, select, button')) return;
+    if (this.scene.isActive('help')) return; // the how-to-play panel is open over the fight
     this.sfx.unlock();
     const k = ev.key;
     if ([' ', 'Tab', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) ev.preventDefault();
@@ -517,6 +525,7 @@ export class EncounterScene extends Phaser.Scene {
     if (k.toLowerCase() === 'm') return this.toggleMute();
     if (k.toLowerCase() === 'p' && import.meta.env.DEV) return this.nextPalette();
     if (k.toLowerCase() === 'i' || (k === 'Escape' && this.inspecting)) return this.toggleInspector();
+    if (k.toLowerCase() === 'h') return this.openHelp();
     if (this.watch) return;
     if (/^[1-9]$/.test(k)) return this.toggleCard(Number(k) - 1);
     switch (k.toLowerCase()) {
@@ -1179,7 +1188,7 @@ export class EncounterScene extends Phaser.Scene {
   private drawLog(v: PlayerView) {
     this.rect(LOG.x, LOG.y, LOG.w, LOG.h, hex(P.panel), hex(P.edge));
     this.label(968, 17, 'LOG', 15, P.bright);
-    const keys = `${import.meta.env.DEV ? `palette ${paletteName()} · P   ` : ''}sound ${this.sfx.muted ? 'off' : 'on'} · M`;
+    const keys = `${import.meta.env.DEV ? `P ${paletteName()}   ` : ''}H help   M sound ${this.sfx.muted ? 'off' : 'on'}`;
     const sound = this.label(0, 18, keys, 12, P.dim);
     sound.setX(LOG.x + LOG.w - 12 - sound.width);
     let y = LOG.y + LOG.h - 10;

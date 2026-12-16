@@ -383,6 +383,11 @@ export const UI_TIMING = {
     explodeMs: 1600, // a ship blowing apart, from the flash to the last smoke
     explodeHoldMs: 700, // how long the result waits for the explosion
   },
+  // The screens around the fights: title, loot, jump, destroyed, and the how-to-play panel (src/client/ui.ts).
+  screens: {
+    fadeMs: 250, // a screen fading in from the page color
+    inputDelayMs: 350, // a new screen ignores keys and clicks this long, so a press meant for the last screen doesn't choose on this one
+  },
 };
 
 /**
