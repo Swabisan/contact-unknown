@@ -1,5 +1,8 @@
 import * as Phaser from 'phaser';
 import { EncounterScene } from './EncounterScene';
+import { initPalette, P } from './palette';
+
+initPalette();
 
 const boot = () =>
   new Phaser.Game({
@@ -7,7 +10,7 @@ const boot = () =>
     parent: 'game',
     width: 1280,
     height: 720,
-    backgroundColor: '#161616',
+    backgroundColor: P.page,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     scene: [EncounterScene],
   });

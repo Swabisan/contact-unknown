@@ -150,9 +150,16 @@ One AI with adjustable values, giving two captains: **reckless** and **cagey**. 
 
 **Tactical-console look:** clean lines on dark space, one accent color per side, ship silhouettes, cards drawn as frames with an icon and text, and hidden information shown as sensor static. Text must be readable in the itch.io embed without browser zoom. (The PICO-8-style constraints, a 320×180 art grid, 16 colors and 8×8 icons, were dropped on 2026-12-15: in the first outside playtest the screen needed browser magnification on itch.io.)
 
+**Art direction** (decided 2026-12-15, after a palette experiment and an interview with the owner):
+
+- **Palette: Dusk.** Cream whites on a dark starfield, with orange and pink accents. You are orange. The enemy is cream while the console reads CONTACT: UNKNOWN, and turns pink, the hostile color, once its pilot is identified. Everything a side does takes that side's color: its hull bar, energy, shots, shields, Tackle and log lines. The weapon kinds take the rest of a sunset: missile gold, kinetic cream, energy lavender, on their cards, the grid line of the band they fire at and their shots in flight. Candidates tried and passed over: a navy NATO console, neutral steel, an amber CRT and neon synthwave.
+- **Weapon kinds by color and icon.** Each kind also gets a small icon (missile chevron, kinetic slug, energy bolt) wherever its color appears, so the kinds stay apart for colorblind players and where kinetic cream looks like plain text. Under `npm run dev`, P switches to a greybox palette with no color at all: anything that stops making sense there needs a shape or a word as well.
+- **All art drawn in code:** ships, icons and effects are Phaser shapes in the palette's colors, not image files. The silhouettes grow into shaded vector: filled shapes with panel lines, palette-tinted shading, blinking running lights and engine glow.
+- **Life,** half a day of it before the run loop: ambient motion (drifting stars, the enemy ship bobbing, a pulse on the active band, crawling static), combat effects (missile trails that arc in, kinetic tracers, energy beams, shield shimmer, hit sparks, a real explosion) and card motion (dealt into the hand, lifting on hover, flying to the commit, flipping face-up at the reveal). Card motion needs the cards to become objects that persist between redraws.
+
 **Encounter screen** (redesigned 2026-12-15; the first playtest found the screen busy and hard to read, and the enemy panel and range strip went unused):
 
-- **Cockpit viewport** (top): the view out of your cockpit, with the enemy's silhouette as the focal point. A perspective grid recedes to a horizon. At Long the enemy sits small near the horizon; at Close it sits low and large. Each grid line is a range band, labeled with the weapon type that fires there and the price of running there. Shots in flight toward you move down the grid, one step per turn, until impact. A HUD shows the contact line (CONTACT: UNKNOWN until identified), hull class, enemy HP and the threat number. Revealed enemy information (deck list, hand, energy) sits in the viewport; hidden information shows as sensor static. Silhouettes start as shapes drawn in code, to be replaced with hand-drawn art.
+- **Cockpit viewport** (top): the view out of your cockpit, with the enemy's silhouette as the focal point. A perspective grid recedes to a horizon. At Long the enemy sits small near the horizon; at Close it sits low and large. Each grid line is a range band, labeled with the weapon type that fires there and the price of running there. Shots in flight toward you move down the grid, one step per turn, until impact. A HUD shows the contact line (CONTACT: UNKNOWN until identified), hull class, enemy HP and the threat number. Revealed enemy information (deck list, hand, energy) sits in the viewport; hidden information shows as sensor static. Behind the grid, a starfield. Silhouettes are drawn in code (Art direction, above).
 - **Your ship** (bottom): kept from the first build: HP, energy, hand, and the Thrust, Brace, Disengage and Commit buttons.
 - **Log** (right column): kept.
 - **Deck inspector:** an overlay with your full deck, your draw pile and your discard, grouped by card so the draw order stays hidden. Open it from your deck counter or with a key.
@@ -177,7 +184,7 @@ One AI with adjustable values, giving two captains: **reckless** and **cagey**. 
 
 **Five screens:** title and queue, encounter, loot (pick 1 of the enemy's cards), jump (fight on or extract), and destroyed (see your new build).
 
-**Assets:** 8×8 icons drawn by hand (no token cost) or taken from a CC0 pixel pack, sound effects made in jsfxr, one free font, and either no music or one free loop.
+**Assets:** ships, icons and effects drawn in code (Art direction, above), sound effects made in jsfxr, one free font, and either no music or one free loop.
 
 ## Token budget
 

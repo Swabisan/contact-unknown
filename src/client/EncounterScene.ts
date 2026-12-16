@@ -19,6 +19,7 @@ import {
   type CardId,
   type HullClassId,
   type RangeIndex,
+  type WeaponKind,
 } from '../data/tuning';
 import { damageAt, firesAt, rangesOf } from '../rules/cards';
 import { cardText, describePlayed } from '../rules/describe';
@@ -37,34 +38,10 @@ import {
 } from '../rules/types';
 import { countCards } from '../rules/view';
 import { LocalController, type Pending } from './LocalController';
+import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { Sfx } from './sfx';
 
 const FONT = 'ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace';
-const COL = {
-  panel: 0x202020,
-  edge: 0x464646,
-  space: 0x0f0f0f,
-  grid: 0x2c2c2c,
-  gridOn: 0x8a8a8a,
-  rail: 0x3a3a3a,
-  card: 0x383838,
-  cardEdge: 0x6a6a6a,
-  cardPicked: 0x6a6a6a,
-  cardPickedEdge: 0xf0f0f0,
-  static: 0x2a2a2a,
-  staticLine: 0x3e3e3e,
-  barFill: 0xb4b4b4,
-  barBack: 0x303030,
-  button: 0x484848,
-  buttonOn: 0xb0b0b0,
-  buttonOff: 0x282828,
-  hullFill: 0x3c3c3c,
-  hullEdge: 0xd8d8d8,
-  shot: 0xffffff,
-  focus: 0xffffff,
-  overlay: 0x0c0c0c,
-};
-const TXT = { normal: '#cfcfcf', dim: '#8a8a8a', off: '#555555', bright: '#ffffff', dark: '#161616' };
 const REVEALS = ['hull class', 'deck list', 'hand and pilot', 'stored energy'];
 const BLOCKED: Record<DisengageBlock, string> = {
   range: 'You cannot disengage this close.',
@@ -89,6 +66,8 @@ const SHIP_AT = [
   { y: 176, scale: 0.75 },
   { y: 258, scale: 1.25 },
 ] as const;
+/** The starfield behind the viewport: how many stars, the share drawn large and bright, and its fixed seed. */
+const STARS = { count: 160, brightShare: 0.07, seed: 1977 };
 const halfWidth = (y: number) => ((y - HORIZON) / (GRID_BOTTOM - HORIZON)) * RAIL_SPREAD;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -102,7 +81,8 @@ interface Focusable {
   act: () => void;
 }
 
-type ButtonState = 'idle' | 'on' | 'off';
+/** 'main': the turn's main action (Commit), drawn in your color so the eye finds it. */
+type ButtonState = 'idle' | 'on' | 'off' | 'main';
 
 /** A shot in flight toward you, drawn on the grid: it steps one band nearer each turn. */
 interface ShotMark {
@@ -112,12 +92,13 @@ interface ShotMark {
 }
 
 export class EncounterScene extends Phaser.Scene {
+  private backdrop!: Phaser.GameObjects.Container; // space and its stars, under everything: redrawn when the palette changes
   private layer!: Phaser.GameObjects.Container; // redrawn on every change
   private ship!: Phaser.GameObjects.Container; // the enemy silhouette: kept, so it can slide between bands
   private shotLayer!: Phaser.GameObjects.Container;
   private fx!: Phaser.GameObjects.Container; // effects that play once and remove themselves
   private overlay!: Phaser.GameObjects.Container; // the result box and the focus ring, over everything
-  private shipHull: HullClassId | null = null;
+  private shipLook = ''; // the hull class and color the silhouette was drawn with: redrawn when either changes
   private shipRange: RangeIndex | null = null;
   private shipGone = false;
   private shots = new Map<string, ShotMark>();
@@ -145,6 +126,8 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   create() {
+    this.backdrop = this.add.container(0, 0).setDepth(-1);
+    this.drawBackdrop();
     this.layer = this.add.container(0, 0).setDepth(0);
     this.ship = this.add.container(CX, SHIP_AT[0].y).setDepth(1);
     this.shotLayer = this.add.container(0, 0).setDepth(2);
@@ -199,7 +182,7 @@ export class EncounterScene extends Phaser.Scene {
     this.tweens.killTweensOf(this.ship);
     this.ship.removeAll(true);
     this.ship.setPosition(CX, SHIP_AT[0].y).setScale(SHIP_AT[0].scale).setAlpha(1).setVisible(true);
-    this.shipHull = null;
+    this.shipLook = '';
     this.shipRange = null;
     this.shipGone = false;
     for (const s of this.shots.values()) s.obj.destroy();
@@ -329,6 +312,15 @@ export class EncounterScene extends Phaser.Scene {
     this.render();
   }
 
+  /** P (under `npm run dev`): switch to the next candidate palette. */
+  private nextPalette() {
+    const name = cyclePalette();
+    this.shipLook = '';
+    this.drawBackdrop();
+    this.render();
+    this.banner(`PALETTE · ${name.toUpperCase()}`);
+  }
+
   private onKey(ev: KeyboardEvent) {
     // Keys typed into a page control (the dev panel's number boxes, say) are not game input.
     if (ev.target instanceof HTMLElement && ev.target.closest('input, textarea, select, button')) return;
@@ -337,6 +329,7 @@ export class EncounterScene extends Phaser.Scene {
     if ([' ', 'Tab', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) ev.preventDefault();
     if (ev.repeat) return;
     if (k.toLowerCase() === 'm') return this.toggleMute();
+    if (k.toLowerCase() === 'p' && import.meta.env.DEV) return this.nextPalette();
     if (k.toLowerCase() === 'i' || (k === 'Escape' && this.inspecting)) return this.toggleInspector();
     if (this.watch) return;
     if (/^[1-9]$/.test(k)) return this.toggleCard(Number(k) - 1);
@@ -390,10 +383,35 @@ export class EncounterScene extends Phaser.Scene {
 
   // ── Drawing ───────────────────────────────────────────────────────
 
+  /**
+   * Space out of the cockpit: the viewport's fill and a starfield in the palette's star colors.
+   * The stars come from a fixed seed, so they stay put between palettes and encounters.
+   */
+  private drawBackdrop() {
+    this.backdrop.removeAll(true);
+    const g = this.add.graphics();
+    this.backdrop.add(g);
+    g.fillStyle(hex(P.space));
+    g.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h);
+    if (!P.stars.length) return;
+    const rng = mulberry32(STARS.seed);
+    // Where the viewport has text (the HUD, the band labels, their hand), stars stay faint, so none reads as punctuation.
+    const nearText = (x: number, y: number) => y < 58 || y > GRID_BOTTOM || x > VIEW.x + VIEW.w - 180;
+    for (let i = 0; i < STARS.count; i++) {
+      const x = VIEW.x + rng() * VIEW.w;
+      const y = VIEW.y + rng() * VIEW.h;
+      const faint = nearText(x, y);
+      const bright = rng() < STARS.brightShare && !faint;
+      g.fillStyle(hex(pick(P.stars, rng)), bright ? 0.7 + rng() * 0.3 : (0.15 + rng() * 0.45) * (faint ? 0.5 : 1));
+      g.fillCircle(x, y, bright ? 1.2 + rng() * 0.8 : 0.5 + rng() * 0.6);
+    }
+  }
+
   private render() {
     this.layer.removeAll(true);
     this.overlay.removeAll(true);
     this.focusables = [];
+    this.cameras.main.setBackgroundColor(P.page);
     const v = this.view;
     if (!v) return;
     this.drawViewport(v);
@@ -409,75 +427,80 @@ export class EncounterScene extends Phaser.Scene {
   /** The view out of the cockpit: perspective grid, range bands, HUD and what the sensors reveal. */
   private drawViewport(v: PlayerView) {
     const e = v.enemy;
-    this.rect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, COL.space, COL.edge);
+    const them = enemyColor(v);
+    this.rect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, hex(P.space), hex(P.edge), 1, 0); // the frame only: the backdrop is space
     const g = this.graphics();
 
     // The grid: rails converging on the horizon, and a faint line every half band.
-    g.lineStyle(1, COL.grid);
+    g.lineStyle(1, hex(P.grid));
     g.lineBetween(VIEW.x + 8, HORIZON, VIEW.x + VIEW.w - 8, HORIZON);
     for (const f of [-1, -0.5, -0.2, 0.2, 0.5, 1]) {
-      g.lineStyle(1, Math.abs(f) === 1 ? COL.rail : COL.grid);
+      g.lineStyle(1, hex(Math.abs(f) === 1 ? P.rail : P.grid));
       g.lineBetween(CX, HORIZON, CX + f * RAIL_SPREAD, GRID_BOTTOM);
     }
     for (let i = 0; i < BAND_Y.length - 1; i++) {
       const y = (BAND_Y[i] + BAND_Y[i + 1]) / 2;
-      g.lineStyle(1, COL.grid);
+      g.lineStyle(1, hex(P.grid));
       g.lineBetween(CX - halfWidth(y), y, CX + halfWidth(y), y);
     }
+    // Each band's line in the color of the weapon kind that fires there: bright where the ships are.
     BAND_Y.forEach((y, r) => {
       const on = r === v.range;
-      g.lineStyle(on ? 2 : 1, on ? COL.gridOn : COL.rail);
+      const kind = bandKind(r as RangeIndex);
+      const color = kind ? P.kind[kind] : P.bright;
+      g.lineStyle(on ? 2 : 1, on ? hex(color) : mix(P.space, color, 0.35));
       g.lineBetween(CX - halfWidth(y), y, CX + halfWidth(y), y);
       const [name, detail] = bandLabel(r as RangeIndex);
-      const t = this.label(0, y - 30, name, 13, on ? TXT.bright : TXT.dim);
+      const t = this.label(0, y - 30, name, 13, on ? color : P.dim);
       t.setX(VIEW.x + VIEW.w - 10 - t.width);
-      const d = this.label(0, y - 15, detail, 11, on ? TXT.normal : TXT.dim);
+      const d = this.label(0, y - 15, detail, 11, on ? P.text : P.dim);
       d.setX(VIEW.x + VIEW.w - 10 - d.width);
     });
 
-    // HUD: who it is, its hull, the threat.
+    // HUD: who it is, its hull, the threat. Unknown-yellow until the pilot is identified, then hostile.
     const hull = e.hullClass ? HULLS[e.hullClass] : null;
-    this.label(24, 16, `CONTACT: ${e.pilot ? PILOT_NAMES[e.pilot] : 'UNKNOWN'} · ${hull ? hull.name.toUpperCase() : 'UNKNOWN HULL'}`, 16, TXT.bright);
-    this.label(560, 18, 'HULL', 13, TXT.dim);
-    this.bar(602, 18, 150, 14, e.hp, e.maxHp);
+    this.label(24, 16, `CONTACT: ${e.pilot ? PILOT_NAMES[e.pilot] : 'UNKNOWN'} · ${hull ? hull.name.toUpperCase() : 'UNKNOWN HULL'}`, 16, them);
+    this.label(560, 18, 'HULL', 13, P.dim);
+    this.bar(602, 18, 150, 14, e.hp, e.maxHp, them);
     this.label(758, 17, `${e.hp}/${e.maxHp}`, 13);
-    this.label(826, 18, 'THREAT', 13, TXT.dim);
-    this.label(886, 14, e.threat === null ? '?' : String(e.threat), 20, e.threat === null ? TXT.dim : TXT.bright);
+    this.label(826, 18, 'THREAT', 13, P.dim);
+    this.label(886, 14, e.threat === null ? '?' : String(e.threat), 20, e.threat === null ? P.dim : them);
     const seen = REVEALS.slice(0, v.revealLevel).join(', ');
-    this.label(24, 40, `Sensors ${v.revealLevel}/${TUNING.reveal.max} at ${RANGE_NAMES[v.range]}: ${seen}.`, 12, TXT.dim);
+    this.label(24, 40, `Sensors ${v.revealLevel}/${TUNING.reveal.max} at ${RANGE_NAMES[v.range]}: ${seen}.`, 12, P.dim);
     const held = tackleText(e.tackle);
-    if (held) this.label(560, 40, `On them: ${held}`, 12, TXT.normal, 380);
+    if (held) this.label(560, 40, `On them: ${held}`, 12, P.you, 380);
 
     // Their deck list, left.
-    this.rect(20, 62, 196, 280, COL.space, COL.grid, 1, 0.85);
-    this.label(28, 68, 'DECK LIST', 12, TXT.dim);
+    this.rect(20, 62, 196, 280, hex(P.space), hex(P.grid), 1, 0.85);
+    this.label(28, 68, 'DECK LIST', 12, P.dim);
     if (e.deckList) {
-      countLines(e.deckList).forEach((line, i) => this.label(28, 88 + i * 17, line, 12, TXT.normal));
+      countLines(e.deckList).forEach(({ id, line }, i) => this.label(28, 88 + i * 17, line, 12, kindColor(id) ?? P.text));
     } else {
       this.staticBlock(28, 88, 180, 244, 'needs Medium');
     }
 
     // Their hand and energy, along the bottom.
-    this.label(24, 368, 'HAND', 12, TXT.dim);
+    this.label(24, 368, 'HAND', 12, P.dim);
     for (let i = 0; i < e.handCount; i++) {
       const x = 70 + i * 112;
       if (e.hand) this.miniCard(e.hand[i], x, 354, 104, 46);
       else this.staticBlock(x, 354, 104, 46, i === 0 ? 'needs Close' : undefined);
     }
-    this.label(690, 352, 'ENERGY', 12, TXT.dim);
+    this.label(690, 352, 'ENERGY', 12, P.dim);
     if (e.energy === null) this.staticBlock(690, 370, 100, 22, undefined);
-    else this.pips(690, 372, Array.from({ length: TUNING.energyMax }, (_, i) => (i < e.energy! ? 'full' : 'empty')), 6);
-    if (v.outgoing.length) this.label(800, 352, `YOUR SHOTS\n${shotList(v.outgoing)}`, 11, TXT.normal, 140);
+    else this.pips(690, 372, Array.from({ length: TUNING.energyMax }, (_, i) => (i < e.energy! ? 'full' : 'empty')), 6, them);
+    if (v.outgoing.length) this.label(800, 352, `YOUR SHOTS\n${shotList(v.outgoing)}`, 11, P.you, 140);
   }
 
   /** Put the enemy silhouette at its band, sliding there if the range just changed. */
   private placeShip(v: PlayerView) {
     if (this.shipGone) return;
     const hull = v.enemy.hullClass;
-    if (hull !== this.shipHull) {
+    const look = `${hull}:${enemyColor(v)}`;
+    if (look !== this.shipLook) {
       this.ship.removeAll(true);
-      this.ship.add(silhouette(this, hull));
-      this.shipHull = hull;
+      this.ship.add(silhouette(this, hull, enemyColor(v)));
+      this.shipLook = look;
     }
     const at = SHIP_AT[v.range];
     if (this.shipRange === null) this.ship.setPosition(CX, at.y).setScale(at.scale);
@@ -543,22 +566,22 @@ export class EncounterScene extends Phaser.Scene {
     const p = this.pending;
     const hull = HULLS[me.hullClass];
     const top = PANEL.y;
-    this.rect(PANEL.x, PANEL.y, PANEL.w, PANEL.h, COL.panel, COL.edge);
-    this.label(24, top + 8, `YOU · ${hull.name.toUpperCase()}`, 17, TXT.bright);
-    this.label(206, top + 11, 'HULL', 13, TXT.dim);
-    this.bar(248, top + 11, 180, 14, me.hp, me.maxHp);
+    this.rect(PANEL.x, PANEL.y, PANEL.w, PANEL.h, hex(P.panel), hex(P.edge));
+    this.label(24, top + 8, `YOU · ${hull.name.toUpperCase()}`, 17, P.you);
+    this.label(206, top + 11, 'HULL', 13, P.dim);
+    this.bar(248, top + 11, 180, 14, me.hp, me.maxHp, P.you);
     this.label(436, top + 10, `${me.hp}/${me.maxHp}`, 13);
 
     const spend = p ? commitCost(me.hand, this.draft(), me.tackle) : 0;
-    this.label(520, top + 11, 'ENERGY', 13, TXT.dim);
+    this.label(520, top + 11, 'ENERGY', 13, P.dim);
     const states = Array.from({ length: TUNING.energyMax }, (_, i) =>
       i < me.energy - spend ? 'full' : i < me.energy ? 'spend' : 'empty',
     ) as PipState[];
-    this.pips(584, top + 11, states, 7);
+    this.pips(584, top + 11, states, 7, P.you);
     this.button('btn:deck', 744, top + 5, 192, `DECK ${me.deckCount} · DISCARD ${me.discardCount}  I`, this.inspecting ? 'on' : 'idle', () =>
       this.toggleInspector(), 26, 12);
 
-    this.label(24, top + 34, this.statusText(v), 13, TXT.bright, 910);
+    this.label(24, top + 34, this.statusText(v), 13, P.bright, 910);
 
     const cardW = 160;
     const cardH = 146;
@@ -572,16 +595,16 @@ export class EncounterScene extends Phaser.Scene {
       const r = this.card(id, x, picked ? y0 - 12 : y0, cardW, cardH, { picked, tag, dim, key: String(i + 1) });
       if (p) this.clickable(r, `card:${i}`, () => this.toggleCard(i));
     });
-    if (me.hand.length === 0) this.label(24, y0 + 60, 'No cards in hand.', 15, TXT.dim);
+    if (me.hand.length === 0) this.label(24, y0 + 60, 'No cards in hand.', 15, P.dim);
 
     const held = tackleText(me.tackle);
     const when = v.phase === 'commit' ? 'this turn' : 'next turn';
-    if (this.flash) this.label(24, top + 214, this.flash, 13, TXT.bright);
-    else if (held) this.label(24, top + 214, `Tackle on you ${when}: ${held} (a Jammer breaks it)`, 13, TXT.bright);
+    if (this.flash) this.label(24, top + 214, this.flash, 13, P.bright);
+    else if (held) this.label(24, top + 214, `Tackle on you ${when}: ${held} (a Jammer breaks it)`, 13, enemyColor(v));
 
     const by = top + 240;
     if (v.result) {
-      if (!this.watch && this.resultReady) this.button('btn:primary', 700, by, 236, 'NEW ENCOUNTER  Space', 'idle', () => this.primary());
+      if (!this.watch && this.resultReady) this.button('btn:primary', 700, by, 236, 'NEW ENCOUNTER  Space', 'main', () => this.primary());
     } else if (p) {
       const web = me.tackle.web ? ` +${me.tackle.web}` : '';
       this.button('btn:out', 24, by, 118, `◀ OUT${web}  Q`, this.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
@@ -602,7 +625,7 @@ export class EncounterScene extends Phaser.Scene {
       }[v.disengage.blocked ?? 'none'];
       const runState = this.disengaging ? 'on' : v.disengage.blocked ? 'off' : 'idle';
       this.button('btn:disengage', 564, by, 168, runLabel, runState, () => this.toggleDisengage());
-      this.button('btn:primary', 738, by, 198, this.disengaging ? 'DISENGAGE  Space' : 'COMMIT  Space', 'idle', () =>
+      this.button('btn:primary', 738, by, 198, this.disengaging ? 'DISENGAGE  Space' : 'COMMIT  Space', 'main', () =>
         this.primary(),
       );
     }
@@ -624,15 +647,16 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   private drawLog(v: PlayerView) {
-    this.rect(LOG.x, LOG.y, LOG.w, LOG.h, COL.panel, COL.edge);
-    this.label(968, 17, 'LOG', 15, TXT.bright);
-    const sound = this.label(0, 19, this.sfx.muted ? 'sound off · M' : 'sound on · M', 11, TXT.dim);
+    this.rect(LOG.x, LOG.y, LOG.w, LOG.h, hex(P.panel), hex(P.edge));
+    this.label(968, 17, 'LOG', 15, P.bright);
+    const keys = `${import.meta.env.DEV ? `palette ${paletteName()} · P   ` : ''}sound ${this.sfx.muted ? 'off' : 'on'} · M`;
+    const sound = this.label(0, 19, keys, 11, P.dim);
     sound.setX(LOG.x + LOG.w - 12 - sound.width);
     let y = LOG.y + LOG.h - 10;
     for (let i = v.log.length - 1; i >= 0; i--) {
       const line = v.log[i];
       const who = line.actor === null ? '' : line.actor === v.side ? 'YOU ' : 'ENEMY ';
-      const color = line.actor === v.side ? TXT.bright : line.actor === null ? TXT.dim : TXT.normal;
+      const color = line.actor === v.side ? P.you : line.actor === null ? P.dim : enemyColor(v);
       const t = this.label(968, 0, `T${line.turn} ${who}${line.text}`, 12, color, 290);
       y -= t.height + 3;
       if (y < 44) {
@@ -663,15 +687,17 @@ export class EncounterScene extends Phaser.Scene {
     lines.push(v.enemy.pilot ? `The pilot was ${v.enemy.pilot === 'human' ? 'a human' : 'a ghost'}.` : 'You never identified the pilot.');
     lines.push(this.watch ? 'Next encounter in a moment.' : 'Space or click for a new encounter.');
 
-    const box = this.rect(170, 120, 620, 200, COL.overlay, 0xbbbbbb, 2, 0.96, this.overlay);
+    // The box and its title in the winner's color: yours, theirs, or neither.
+    const tone = r.winner === null ? P.bright : r.winner === me ? P.you : enemyColor(v);
+    const box = this.rect(170, 120, 620, 200, hex(P.overlay), hex(tone), 2, 0.96, this.overlay);
     if (!this.watch) {
       box.setInteractive({ useHandCursor: true });
       box.on('pointerdown', () => queueMicrotask(() => this.primary()));
     }
-    this.label(194, 140, title, 26, TXT.bright, undefined, undefined, this.overlay);
+    this.label(194, 140, title, 26, tone, undefined, undefined, this.overlay);
     let y = 188;
     for (const [i, s] of lines.entries()) {
-      const t = this.label(194, y, s, 15, i === lines.length - 1 ? TXT.dim : TXT.normal, 572, undefined, this.overlay);
+      const t = this.label(194, y, s, 15, i === lines.length - 1 ? P.dim : P.text, 572, undefined, this.overlay);
       y += t.height + 8;
     }
   }
@@ -683,11 +709,11 @@ export class EncounterScene extends Phaser.Scene {
   private drawInspector(v: PlayerView) {
     const me = v.me;
     const o = this.overlay;
-    const box = this.rect(VIEW.x + 20, VIEW.y + 20, VIEW.w - 40, VIEW.h - 30, COL.overlay, 0xbbbbbb, 2, 0.97, o);
+    const box = this.rect(VIEW.x + 20, VIEW.y + 20, VIEW.w - 40, VIEW.h - 30, hex(P.overlay), hex(P.you), 2, 0.97, o);
     box.setInteractive({ useHandCursor: true });
     box.on('pointerdown', () => queueMicrotask(() => this.toggleInspector()));
-    this.label(VIEW.x + 40, VIEW.y + 34, 'DECK INSPECTOR', 18, TXT.bright, undefined, undefined, o);
-    this.label(VIEW.x + 40, VIEW.y + 60, 'Piles are grouped by card: the draw order stays hidden. I or Esc closes.', 12, TXT.dim, undefined, undefined, o);
+    this.label(VIEW.x + 40, VIEW.y + 34, 'DECK INSPECTOR', 18, P.bright, undefined, undefined, o);
+    this.label(VIEW.x + 40, VIEW.y + 60, 'Piles are grouped by card: the draw order stays hidden. I or Esc closes.', 12, P.dim, undefined, undefined, o);
     const columns: [string, CardCount[]][] = [
       [`YOUR DECK · ${me.build.length}`, countCards(me.build)],
       [`IN HAND · ${me.hand.length}`, countCards(me.hand)],
@@ -697,12 +723,12 @@ export class EncounterScene extends Phaser.Scene {
     const colW = (VIEW.w - 80) / columns.length;
     columns.forEach(([title, cards], i) => {
       const x = VIEW.x + 40 + i * colW;
-      this.label(x, VIEW.y + 92, title, 13, TXT.bright, undefined, undefined, o);
-      if (!cards.length) this.label(x, VIEW.y + 116, 'empty', 12, TXT.dim, undefined, undefined, o);
+      this.label(x, VIEW.y + 92, title, 13, P.bright, undefined, undefined, o);
+      if (!cards.length) this.label(x, VIEW.y + 116, 'empty', 12, P.dim, undefined, undefined, o);
       cards.forEach(({ card, count }, j) => {
         const y = VIEW.y + 116 + j * 30;
-        this.label(x, y, `${count} × ${CARDS[card].name}`, 13, TXT.normal, colW - 12, undefined, o);
-        this.label(x + 22, y + 15, kindLine(card), 10, TXT.dim, colW - 30, undefined, o);
+        this.label(x, y, `${count} × ${CARDS[card].name}`, 13, P.text, colW - 12, undefined, o);
+        this.label(x + 22, y + 15, kindLine(card), 10, kindColor(card) ?? P.dim, colW - 30, undefined, o);
       });
     });
   }
@@ -713,7 +739,7 @@ export class EncounterScene extends Phaser.Scene {
     if (!f) return;
     const g = this.add.graphics();
     this.overlay.add(g);
-    g.lineStyle(3, COL.focus);
+    g.lineStyle(3, hex(P.bright));
     g.strokeRect(f.x - 5, f.y - 5, f.w + 10, f.h + 10);
   }
 
@@ -730,49 +756,52 @@ export class EncounterScene extends Phaser.Scene {
   /** The effect for one event. Returns whether it is worth a beat before the next. */
   private effect(ev: GameEvent): boolean {
     const me = this.view?.side ?? 0;
+    // Each effect in the color of the side that caused it.
+    const them = this.view ? enemyColor(this.view) : P.enemy;
+    const by = (side: number) => (side === me ? P.you : them);
     const shipY = () => this.ship.y;
     switch (ev.type) {
       case 'revealed':
-        if (ev.side !== me) this.banner(`ENEMY · ${describePlayed(ev.played)}`);
+        if (ev.side !== me) this.banner(`ENEMY · ${describePlayed(ev.played)}`, them);
         return false;
       case 'disengaged':
         this.sfx.play('disengage');
-        if (ev.side === me) this.banner('YOU DISENGAGE');
+        if (ev.side === me) this.banner('YOU DISENGAGE', P.you);
         else this.shipLeaves();
         return true;
       case 'rangeChanged':
         this.sfx.play('move');
         return true;
       case 'redraw':
-        if (ev.side !== me) this.banner('ENEMY · Redraw: a new hand');
+        if (ev.side !== me) this.banner('ENEMY · Redraw: a new hand', them);
         return false;
       case 'pulled':
-        this.float(CX, ev.side === me ? 330 : shipY() - 40, ev.side === me ? 'TRACTOR PULLS YOU IN' : 'PULLED IN');
+        this.float(CX, ev.side === me ? 330 : shipY() - 40, ev.side === me ? 'TRACTOR PULLS YOU IN' : 'PULLED IN', 15, by(other(ev.side)));
         return true;
       case 'tackleBroken':
-        this.float(CX, ev.side === me ? 330 : shipY() - 40, 'TACKLE BROKEN');
+        this.float(CX, ev.side === me ? 330 : shipY() - 40, 'TACKLE BROKEN', 15, by(ev.side));
         return true;
       case 'shieldsUp':
         this.sfx.play('shield');
-        if (ev.side === me) this.shieldArc();
-        else this.ring(this.ship.x, shipY(), 90 * this.ship.scale, 50 * this.ship.scale);
+        if (ev.side === me) this.shieldArc(P.you);
+        else this.ring(this.ship.x, shipY(), 90 * this.ship.scale, 50 * this.ship.scale, them);
         return true;
       case 'launched':
         this.sfx.play('launch');
-        if (ev.side === me) this.streak(CX, VIEW.y + VIEW.h, this.ship.x, shipY());
+        if (ev.side === me) this.streak(CX, VIEW.y + VIEW.h, this.ship.x, shipY(), kindColor(ev.card) ?? P.you);
         return true;
       case 'tackled':
         this.sfx.play('tackle');
-        if (ev.target === me) this.banner(`${CARDS[ev.card].name.toUpperCase()} ON YOU · next turn: ${tackleOf(ev.card)}`);
-        else this.ring(this.ship.x, shipY(), 110 * this.ship.scale, 70 * this.ship.scale, 4);
+        if (ev.target === me) this.banner(`${CARDS[ev.card].name.toUpperCase()} ON YOU · next turn: ${tackleOf(ev.card)}`, them);
+        else this.ring(this.ship.x, shipY(), 110 * this.ship.scale, 70 * this.ship.scale, P.you, 4);
         return true;
       case 'shotDown':
         this.sfx.play('intercept');
-        this.float(ev.target === me ? CX + 160 : this.ship.x, ev.target === me ? GRID_BOTTOM - 20 : shipY() - 40, 'INTERCEPTED');
+        this.float(ev.target === me ? CX + 160 : this.ship.x, ev.target === me ? GRID_BOTTOM - 20 : shipY() - 40, 'INTERCEPTED', 15, by(ev.target));
         return true;
       case 'dodged':
         this.sfx.play('dodge');
-        this.float(ev.target === me ? CX + 160 : this.ship.x, ev.target === me ? GRID_BOTTOM - 20 : shipY() - 40, 'DODGED');
+        this.float(ev.target === me ? CX + 160 : this.ship.x, ev.target === me ? GRID_BOTTOM - 20 : shipY() - 40, 'DODGED', 15, by(ev.target));
         return true;
       case 'hit': {
         const through = ev.damage - ev.blocked;
@@ -781,28 +810,28 @@ export class EncounterScene extends Phaser.Scene {
           this.sfx.play('hit');
           if (through > 0) {
             this.cameras.main.shake(UI_TIMING.shakeMs, 0.006);
-            this.flashRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 0.25);
+            this.flashRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 0.25, them);
           }
-          this.float(CX, 330, `${CARDS[ev.card].name} ${text}`, 22);
+          this.float(CX, 330, `${CARDS[ev.card].name} ${text}`, 22, through > 0 ? them : P.you);
         } else {
           this.sfx.play('hitEnemy');
           this.tweens.add({ targets: this.ship, alpha: 0.25, duration: UI_TIMING.flashMs / 4, yoyo: true, repeat: 1 });
-          this.float(this.ship.x, shipY() - 50, text, 20);
+          this.float(this.ship.x, shipY() - 50, text, 20, through > 0 ? P.you : them);
         }
         return true;
       }
       case 'identified':
         if (ev.side === me) {
           this.sfx.play('identify');
-          this.float(CX, 96, 'PILOT IDENTIFIED');
+          this.float(CX, 96, 'PILOT IDENTIFIED', 15, them);
         }
         return false;
       case 'destroyed':
         this.sfx.play('destroyed');
         if (ev.side === me) {
           this.cameras.main.shake(UI_TIMING.shakeMs * 3, 0.012);
-          this.flashRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 0.6);
-        } else this.shipExplodes();
+          this.flashRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 0.6, them);
+        } else this.shipExplodes(them);
         return true;
       case 'commitRejected':
       case 'turnStarted':
@@ -817,10 +846,10 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /** A line of text across the viewport. Banners shown together stack downward. */
-  private banner(text: string) {
+  private banner(text: string, color = P.bright) {
     const y = 222 + this.banners * 34;
     this.banners++;
-    const t = this.add.text(0, y, text, { fontFamily: FONT, fontSize: '16px', color: TXT.bright, backgroundColor: '#000000cc', padding: { x: 10, y: 6 } });
+    const t = this.add.text(0, y, text, { fontFamily: FONT, fontSize: '16px', color, backgroundColor: `${P.overlay}cc`, padding: { x: 10, y: 6 } });
     t.setX(CX - t.width / 2);
     this.fx.add(t);
     this.tweens.add({
@@ -836,12 +865,12 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /** Text that rises and fades. Floats at the same spot stack upward. */
-  private float(x: number, y: number, text: string, size = 15) {
+  private float(x: number, y: number, text: string, size = 15, color = P.bright) {
     const key = `${Math.round(x)},${Math.round(y)}`;
     const n = this.floats.get(key) ?? 0;
     this.floats.set(key, n + 1);
     const y0 = y - n * (size + 8);
-    const t = this.add.text(x, y0, text, { fontFamily: FONT, fontSize: `${size}px`, color: TXT.bright, stroke: '#000000', strokeThickness: 4 });
+    const t = this.add.text(x, y0, text, { fontFamily: FONT, fontSize: `${size}px`, color, stroke: P.page, strokeThickness: 4 });
     t.setOrigin(0.5, 0.5);
     this.fx.add(t);
     this.tweens.add({
@@ -857,16 +886,16 @@ export class EncounterScene extends Phaser.Scene {
     });
   }
 
-  private flashRect(x: number, y: number, w: number, h: number, alpha: number) {
-    const r = this.add.rectangle(x, y, w, h, 0xffffff, alpha).setOrigin(0, 0);
+  private flashRect(x: number, y: number, w: number, h: number, alpha: number, color = P.bright) {
+    const r = this.add.rectangle(x, y, w, h, hex(color), alpha).setOrigin(0, 0);
     this.fx.add(r);
     this.tweens.add({ targets: r, alpha: 0, duration: UI_TIMING.flashMs, onComplete: () => r.destroy() });
   }
 
   /** Your shields: an arc across the bottom of the canopy. */
-  private shieldArc() {
+  private shieldArc(color: string) {
     const g = this.add.graphics();
-    g.lineStyle(3, 0xffffff, 0.9);
+    g.lineStyle(3, hex(color), 0.9);
     g.beginPath();
     g.arc(CX, GRID_BOTTOM + 260, 330, Math.PI * 1.22, Math.PI * 1.78);
     g.strokePath();
@@ -875,10 +904,10 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /** A ring around the enemy: its shields, or Tackle closing on it. */
-  private ring(x: number, y: number, rx: number, ry: number, rings = 1) {
+  private ring(x: number, y: number, rx: number, ry: number, color: string, rings = 1) {
     const g = this.add.graphics();
     for (let i = 0; i < rings; i++) {
-      g.lineStyle(2, 0xffffff, 0.9 - i * 0.18);
+      g.lineStyle(2, hex(color), 0.9 - i * 0.18);
       g.strokeEllipse(x, y, (rx - i * 8) * 2, (ry - i * 5) * 2);
     }
     this.fx.add(g);
@@ -886,9 +915,9 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /** Your shot leaving for the enemy. */
-  private streak(x0: number, y0: number, x1: number, y1: number) {
+  private streak(x0: number, y0: number, x1: number, y1: number, color: string) {
     const g = this.add.graphics();
-    g.lineStyle(2, 0xffffff, 1);
+    g.lineStyle(2, hex(color), 1);
     g.lineBetween(x0, y0, x1, y1);
     this.fx.add(g);
     this.tweens.add({ targets: g, alpha: 0, duration: UI_TIMING.flashMs, onComplete: () => g.destroy() });
@@ -901,13 +930,13 @@ export class EncounterScene extends Phaser.Scene {
     this.tweens.add({ targets: this.ship, y: HORIZON, scale: 0.05, alpha: 0, duration: UI_TIMING.moveMs * 2, ease: 'Sine.easeIn' });
   }
 
-  private shipExplodes() {
+  private shipExplodes(color: string) {
     this.shipGone = true;
     this.tweens.killTweensOf(this.ship);
     const { x, y, scale } = this.ship;
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
-      const bit = this.add.rectangle(x, y, 6 * scale, 6 * scale, 0xdddddd);
+      const bit = this.add.rectangle(x, y, 6 * scale, 6 * scale, hex(i % 2 ? color : P.bright));
       this.fx.add(bit);
       this.tweens.add({
         targets: bit,
@@ -954,7 +983,7 @@ export class EncounterScene extends Phaser.Scene {
     y: number,
     s: string,
     size = 15,
-    color = TXT.normal,
+    color = P.text,
     wrap?: number,
     bg?: string,
     into: Phaser.GameObjects.Container = this.layer,
@@ -982,42 +1011,48 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   private button(id: string, x: number, y: number, w: number, text: string, state: ButtonState, act: () => void, h = 44, size = 15) {
-    const fill = state === 'on' ? COL.buttonOn : state === 'off' ? COL.buttonOff : COL.button;
-    const r = this.rect(x, y, w, h, fill, state === 'off' ? COL.edge : 0x7a7a7a);
-    const t = this.label(0, 0, text, size, state === 'off' ? TXT.off : state === 'on' ? TXT.dark : TXT.bright);
+    const look = {
+      idle: { fill: hex(P.button), edge: hex(P.buttonEdge), line: 1, text: P.bright },
+      on: { fill: hex(P.you), edge: hex(P.you), line: 1, text: P.ink },
+      off: { fill: hex(P.buttonOff), edge: hex(P.edge), line: 1, text: P.off },
+      main: { fill: mix(P.button, P.you, 0.25), edge: hex(P.you), line: 2, text: P.bright },
+    }[state];
+    const r = this.rect(x, y, w, h, look.fill, look.edge, look.line);
+    const t = this.label(0, 0, text, size, look.text);
     t.setPosition(x + (w - t.width) / 2, y + (h - t.height) / 2);
     if (state !== 'off') this.clickable(r, id, act);
   }
 
-  private bar(x: number, y: number, w: number, h: number, value: number, max: number) {
-    this.rect(x, y, w, h, COL.barBack, COL.edge);
-    if (value > 0) this.rect(x, y, (Math.min(value, max) / Math.max(1, max)) * w, h, COL.barFill);
+  private bar(x: number, y: number, w: number, h: number, value: number, max: number, color: string) {
+    this.rect(x, y, w, h, hex(P.barBack), hex(P.edge));
+    if (value > 0) this.rect(x, y, (Math.min(value, max) / Math.max(1, max)) * w, h, hex(color));
   }
 
-  private pips(x: number, y: number, states: PipState[], r: number) {
+  /** Energy pips in a side's color: 'spend' is energy the commit being drafted will use. */
+  private pips(x: number, y: number, states: PipState[], r: number, color: string) {
     const g = this.graphics();
     states.forEach((s, i) => {
       const cx = x + r + i * (2 * r + 5);
       const cy = y + r;
       if (s === 'full') {
-        g.fillStyle(0xdddddd);
+        g.fillStyle(hex(color));
         g.fillCircle(cx, cy, r);
       } else if (s === 'spend') {
-        g.fillStyle(0x666666);
+        g.fillStyle(mix(P.panel, color, 0.35));
         g.fillCircle(cx, cy, r);
       } else {
-        g.lineStyle(1.5, 0x5a5a5a);
+        g.lineStyle(1.5, hex(P.off));
         g.strokeCircle(cx, cy, r - 1);
       }
     });
   }
 
-  /** Hidden information: gray sensor static. The pattern depends only on position, so it does not flicker. */
+  /** Hidden information: sensor static. The pattern depends only on position, so it does not flicker. */
   private staticBlock(x: number, y: number, w: number, h: number, caption?: string) {
     const g = this.graphics();
-    g.fillStyle(COL.static);
+    g.fillStyle(hex(P.static));
     g.fillRect(x, y, w, h);
-    g.lineStyle(1, COL.staticLine);
+    g.lineStyle(1, hex(P.staticLine));
     let seed = (x * 7919 + y * 104729) & 0x7fffffff;
     const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
     for (let yy = y + 2; yy < y + h - 1; yy += 3) {
@@ -1028,7 +1063,7 @@ export class EncounterScene extends Phaser.Scene {
         xx += len + 4 + rnd() * 16;
       }
     }
-    if (caption) this.label(x + 8, y + h / 2 - 9, caption, 12, TXT.dim, undefined, '#202020');
+    if (caption) this.label(x + 8, y + h / 2 - 9, caption, 12, P.dim, undefined, P.panel);
   }
 
   private card(
@@ -1040,37 +1075,62 @@ export class EncounterScene extends Phaser.Scene {
     o: { picked: boolean; tag: string; dim: boolean; key: string },
   ) {
     const c = CARDS[id];
-    const r = this.rect(x, y, w, h, o.picked ? COL.cardPicked : COL.card, o.picked ? COL.cardPickedEdge : COL.cardEdge, o.picked ? 2 : 1);
-    this.label(x + 8, y + 5, o.key, 12, TXT.dim);
-    if (c.cost > 0) this.pips(x + w - 8 - (c.cost * 15 - 5), y + 7, Array(c.cost).fill('full'), 5);
-    else this.label(x + w - 20, y + 4, '0', 12, TXT.dim);
-    this.label(x + 8, y + 22, c.name, 15, o.dim ? TXT.off : TXT.bright, w - 16);
-    this.label(x + 8, y + 42, kindLine(id), 11, TXT.dim);
-    this.label(x + 8, y + 60, cardText(c), 12, o.dim ? TXT.off : TXT.normal, w - 16);
-    // The bands it fires at, bright; a weapon's damage at each one follows its letter.
+    // A weapon wears its kind's color: a stripe along the top, its kind line and the bands it fires at.
+    const kind = kindColor(id);
+    const fill = o.picked ? mix(P.card, P.you, 0.18) : hex(P.card);
+    const edge = o.picked ? hex(P.you) : kind ? mix(P.card, kind, 0.55) : hex(P.cardEdge);
+    const r = this.rect(x, y, w, h, fill, edge, o.picked ? 2 : 1);
+    if (kind) this.rect(x + 1, y + 1, w - 2, 3, o.dim ? mix(P.card, kind, 0.35) : hex(kind));
+    this.label(x + 8, y + 5, o.key, 12, P.dim);
+    if (c.cost > 0) this.pips(x + w - 8 - (c.cost * 15 - 5), y + 7, Array(c.cost).fill('full'), 5, o.dim ? P.off : P.you);
+    else this.label(x + w - 20, y + 4, '0', 12, P.dim);
+    this.label(x + 8, y + 22, c.name, 15, o.dim ? P.off : P.bright, w - 16);
+    this.label(x + 8, y + 42, kindLine(id), 11, o.dim ? P.off : (kind ?? P.dim));
+    this.label(x + 8, y + 60, cardText(c), 12, o.dim ? P.off : P.text, w - 16);
+    // The bands it fires at, lit; a weapon's damage at each one follows its letter.
     if (rangesOf(c).length) {
       ['L', 'M', 'C'].forEach((letter, ri) => {
         const r = ri as RangeIndex;
         const text = c.type === 'weapon' && firesAt(c, r) ? `${letter}${damageAt(c, r)}` : letter;
-        this.label(x + 8 + ri * 30, y + h - 21, text, 13, firesAt(c, r) ? TXT.bright : TXT.off);
+        this.label(x + 8 + ri * 30, y + h - 21, text, 13, firesAt(c, r) ? (kind ?? P.bright) : P.off);
       });
     }
     if (o.tag) {
-      const t = this.label(0, y + h - 20, o.tag, 11, o.picked ? TXT.bright : TXT.dim);
+      const t = this.label(0, y + h - 20, o.tag, 11, o.picked ? P.you : P.dim);
       t.setX(x + w - 8 - t.width);
     }
     return r;
   }
 
   private miniCard(id: CardId, x: number, y: number, w: number, h: number) {
-    this.rect(x, y, w, h, COL.card, COL.cardEdge);
-    this.label(x + 5, y + 4, CARDS[id].name, 11, TXT.bright, w - 10);
+    const kind = kindColor(id);
+    this.rect(x, y, w, h, hex(P.card), kind ? mix(P.card, kind, 0.55) : hex(P.cardEdge));
+    if (kind) this.rect(x + 1, y + 1, w - 2, 2, hex(kind));
+    this.label(x + 5, y + 5, CARDS[id].name, 11, P.bright, w - 10);
     const c = CARDS[id];
-    this.label(x + 5, y + h - 15, (c.kind ?? c.type).toUpperCase(), 10, TXT.dim);
+    this.label(x + 5, y + h - 15, (c.kind ?? c.type).toUpperCase(), 10, kind ?? P.dim);
   }
 }
 
 type PipState = 'full' | 'spend' | 'empty';
+
+/** The enemy's color: unknown until its pilot is identified, then hostile. */
+function enemyColor(v: PlayerView): string {
+  return v.enemy.pilot ? P.enemy : P.unknown;
+}
+
+/** A weapon card's kind color, or null for any other card. */
+function kindColor(id: CardId): string | null {
+  const kind = CARDS[id].kind;
+  return kind ? P.kind[kind] : null;
+}
+
+/** The weapon kind that hits hardest at a band, whose color its grid line takes; null if none fires there. */
+function bandKind(r: RangeIndex): WeaponKind | null {
+  let best: WeaponKind | null = null;
+  for (const k of WEAPON_KINDS) if (TUNING.weapons[k].bands[r] > (best ? TUNING.weapons[best].bands[r] : 0)) best = k;
+  return best;
+}
 
 /** A band's grid label: its name, then what fires there (at less than full damage: how much) and the price of running there. */
 function bandLabel(r: RangeIndex): [string, string] {
@@ -1114,26 +1174,27 @@ function tackleOf(id: CardId): string {
 }
 
 /** "Railgun ×2" lines in card order. */
-function countLines(cards: CardId[]): string[] {
+function countLines(cards: CardId[]): { id: CardId; line: string }[] {
   const counts = new Map<CardId, number>();
   for (const id of cards) counts.set(id, (counts.get(id) ?? 0) + 1);
   return [...counts.entries()]
     .sort(([a], [b]) => CARD_ORDER.indexOf(a) - CARD_ORDER.indexOf(b))
-    .map(([id, n]) => `${CARDS[id].name} ×${n}`);
+    .map(([id, n]) => ({ id, line: `${CARDS[id].name} ×${n}` }));
 }
 
-/** A shot marker: a falling chevron, its damage, and when it lands. */
+/** A shot marker: a falling chevron in its weapon kind's color, its damage, and when it lands. */
 function drawShotMark(scene: Phaser.Scene, into: Phaser.GameObjects.Container, s: ShotView) {
   const g = scene.add.graphics();
   const now = s.landsIn === 0;
-  g.fillStyle(COL.shot, now ? 1 : 0.8);
+  const color = kindColor(s.card) ?? P.bright;
+  g.fillStyle(hex(color), now ? 1 : 0.8);
   g.fillTriangle(-9, -8, 9, -8, 0, 6);
   into.add(g);
   const t = scene.add.text(14, -14, `${CARDS[s.card].name} ${s.damage}\n${now ? 'IMPACT' : `${s.landsIn} turn${s.landsIn === 1 ? '' : 's'}`}`, {
     fontFamily: FONT,
     fontSize: '11px',
-    color: now ? TXT.bright : TXT.normal,
-    stroke: '#000000',
+    color: now ? P.bright : color,
+    stroke: P.page,
     strokeThickness: 3,
   });
   into.add(t);
@@ -1143,11 +1204,13 @@ function drawShotMark(scene: Phaser.Scene, into: Phaser.GameObjects.Container, s
  * The enemy as seen head-on, drawn in code until hand-drawn art replaces it (SPEC, Screen).
  * Centered on (0, 0) at scale 1: about 200 wide.
  */
-function silhouette(scene: Phaser.Scene, hull: HullClassId | null): Phaser.GameObjects.Graphics {
+function silhouette(scene: Phaser.Scene, hull: HullClassId | null, color: string): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics();
+  const fill = mix(P.space, color, 0.16);
+  const edge = hex(color);
   const shape = (points: [number, number][]) => {
-    g.fillStyle(COL.hullFill);
-    g.lineStyle(2, COL.hullEdge);
+    g.fillStyle(fill);
+    g.lineStyle(2, edge);
     g.beginPath();
     g.moveTo(points[0][0], points[0][1]);
     for (const [x, y] of points.slice(1)) g.lineTo(x, y);
@@ -1158,27 +1221,27 @@ function silhouette(scene: Phaser.Scene, hull: HullClassId | null): Phaser.GameO
   if (hull === 'corvette') {
     // A narrow dart with swept wings.
     shape([[0, -26], [14, -4], [70, 18], [72, 26], [16, 14], [0, 30], [-16, 14], [-72, 26], [-70, 18], [-14, -4]]);
-    g.fillStyle(COL.hullEdge);
+    g.fillStyle(edge);
     g.fillCircle(0, 2, 4);
   } else if (hull === 'frigate') {
     // A broad hull with a nacelle on each side.
     shape([[-34, -22], [34, -22], [48, 4], [34, 26], [-34, 26], [-48, 4]]);
     shape([[-96, -6], [-62, -12], [-56, 16], [-92, 20]]);
     shape([[96, -6], [62, -12], [56, 16], [92, 20]]);
-    g.lineStyle(2, COL.hullEdge);
+    g.lineStyle(2, edge);
     g.lineBetween(-56, 4, -48, 4);
     g.lineBetween(48, 4, 56, 4);
-    g.fillStyle(COL.hullEdge);
+    g.fillStyle(edge);
     g.fillRect(-14, -6, 28, 6);
   } else if (hull === 'monitor') {
     // A heavy block with missile pods.
     shape([[-50, -30], [50, -30], [58, 30], [-58, 30]]);
     for (const side of [-1, 1]) {
       shape([[side * 62, -22], [side * 100, -22], [side * 100, 22], [side * 62, 22]]);
-      g.fillStyle(COL.hullEdge);
+      g.fillStyle(edge);
       for (let i = 0; i < 3; i++) g.fillCircle(side * 81, -12 + i * 12, 3);
     }
-    g.fillStyle(COL.hullEdge);
+    g.fillStyle(edge);
     g.fillRect(-20, -14, 40, 8);
   } else {
     shape([[0, -30], [30, 0], [0, 30], [-30, 0]]);
