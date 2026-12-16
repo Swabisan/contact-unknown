@@ -40,6 +40,7 @@ import {
 import { countCards } from '../rules/view';
 import { LocalController, type Pending } from './LocalController';
 import { Effects, bend, fixed, lerp, toward, type Anchor, type Point, type Tint } from './fx';
+import { kindIcon } from './icons';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { Sfx } from './sfx';
 
@@ -596,6 +597,7 @@ export class EncounterScene extends Phaser.Scene {
       const [name, detail] = bandLabel(r as RangeIndex);
       const t = this.label(0, y - 30, name, 13, on ? color : P.dim);
       t.setX(VIEW.x + VIEW.w - 10 - t.width);
+      if (kind) this.icon(kind, t.x - 9, y - 22, 11, on ? color : P.dim);
       const d = this.label(0, y - 15, detail, 11, on ? P.text : P.dim);
       d.setX(VIEW.x + VIEW.w - 10 - d.width);
     });
@@ -618,7 +620,11 @@ export class EncounterScene extends Phaser.Scene {
     this.rect(20, 62, 196, 280, hex(P.space), e.deckList ? mix(P.space, P.intel, 0.45) : hex(P.grid), 1, 0.85);
     this.label(28, 68, 'DECK LIST', 12, e.deckList ? P.intel : P.dim);
     if (e.deckList) {
-      countLines(e.deckList).forEach(({ id, line }, i) => this.label(28, 88 + i * 17, line, 12, kindColor(id) ?? P.text));
+      countLines(e.deckList).forEach(({ id, line }, i) => {
+        const kind = CARDS[id].kind;
+        if (kind) this.icon(kind, 33, 96 + i * 17, 10, P.kind[kind]);
+        this.label(42, 88 + i * 17, line, 12, kindColor(id) ?? P.text);
+      });
     } else {
       this.staticBlock(28, 88, 180, 244, 'needs Medium');
     }
@@ -633,7 +639,14 @@ export class EncounterScene extends Phaser.Scene {
     this.label(690, 352, 'ENERGY', 12, e.energy === null ? P.dim : P.intel);
     if (e.energy === null) this.staticBlock(690, 370, 100, 22, undefined);
     else this.pips(690, 372, Array.from({ length: TUNING.energyMax }, (_, i) => (i < e.energy! ? 'full' : 'empty')), 6, them);
-    if (v.outgoing.length) this.label(800, 352, `YOUR SHOTS\n${shotList(v.outgoing)}`, 11, P.you, 140);
+    if (v.outgoing.length) {
+      this.label(800, 352, 'YOUR SHOTS', 11, P.you);
+      v.outgoing.forEach((shot, i) => {
+        const kind = CARDS[shot.card].kind;
+        if (kind) this.icon(kind, 805, 372 + i * 13, 9, P.kind[kind]);
+        this.label(814, 366 + i * 13, shotLine(shot), 11, P.you, 130);
+      });
+    }
   }
 
   /** Put the enemy silhouette at its band, sliding there if the range just changed. */
@@ -901,6 +914,8 @@ export class EncounterScene extends Phaser.Scene {
       cards.forEach(({ card, count }, j) => {
         const y = VIEW.y + 116 + j * 30;
         this.label(x, y, `${count} × ${CARDS[card].name}`, 13, P.text, colW - 12, undefined, o);
+        const kind = CARDS[card].kind;
+        if (kind) this.icon(kind, x + 14, y + 21, 9, P.kind[kind], o);
         this.label(x + 22, y + 15, kindLine(card), 10, kindColor(card) ?? P.dim, colW - 30, undefined, o);
       });
     });
@@ -1411,6 +1426,13 @@ export class EncounterScene extends Phaser.Scene {
     if (state !== 'off') this.clickable(r, id, act);
   }
 
+  /** A weapon kind's icon, `size` pixels tall, centered on (x, y). */
+  private icon(kind: WeaponKind, x: number, y: number, size: number, color: string, into: Phaser.GameObjects.Container = this.layer) {
+    const g = this.add.graphics();
+    into.add(g);
+    kindIcon(g, kind, x, y, size, hex(color));
+  }
+
   private bar(x: number, y: number, w: number, h: number, value: number, max: number, color: string) {
     this.rect(x, y, w, h, hex(P.barBack), hex(P.edge));
     if (value > 0) this.rect(x, y, (Math.min(value, max) / Math.max(1, max)) * w, h, hex(color));
@@ -1494,7 +1516,9 @@ export class EncounterScene extends Phaser.Scene {
     if (c.cost > 0) this.pips(x + w - 8 - (c.cost * 15 - 5), y + 7, Array(c.cost).fill('full'), 5, o.dim ? P.off : P.you);
     else this.label(x + w - 20, y + 4, '0', 12, P.dim);
     this.label(x + 8, y + 22, c.name, 15, o.dim ? P.off : P.bright, w - 16);
-    this.label(x + 8, y + 42, kindLine(id), 11, o.dim ? P.off : (kind ?? P.dim));
+    const kindName = c.kind;
+    if (kindName) this.icon(kindName, x + 12, y + 49, 11, o.dim ? P.off : P.kind[kindName]);
+    this.label(kindName ? x + 19 : x + 8, y + 42, kindLine(id), 11, o.dim ? P.off : (kind ?? P.dim));
     this.label(x + 8, y + 60, cardText(c), 12, o.dim ? P.off : P.text, w - 16);
     // The bands it fires at, with a weapon's damage at each after its letter: the band the ships are in lit.
     if (rangesOf(c).length) {
@@ -1519,7 +1543,8 @@ export class EncounterScene extends Phaser.Scene {
     if (kind) this.rect(x + 1, y + 1, w - 2, 2, hex(kind));
     this.label(x + 5, y + 5, CARDS[id].name, 11, P.bright, w - 10);
     const c = CARDS[id];
-    this.label(x + 5, y + h - 15, (c.kind ?? c.type).toUpperCase(), 10, kind ?? P.dim);
+    if (c.kind) this.icon(c.kind, x + 10, y + h - 9, 10, P.kind[c.kind]);
+    this.label(c.kind ? x + 18 : x + 5, y + h - 15, (c.kind ?? c.type).toUpperCase(), 10, kind ?? P.dim);
   }
 }
 
@@ -1567,9 +1592,9 @@ function kindLine(id: CardId): string {
   return `${c.kind!.toUpperCase()} · ${flight ? `lands in ${flight}` : 'hits at once'}`;
 }
 
-/** "Torpedo 9 in 1, Railgun 7 this turn" */
-function shotList(shots: ShotView[]): string {
-  return shots.map((s) => `${CARDS[s.card].name} ${s.damage} ${s.landsIn ? `in ${s.landsIn}` : 'now'}`).join('\n');
+/** "Torpedo 9 in 1", "Railgun 7 now" */
+function shotLine(s: ShotView): string {
+  return `${CARDS[s.card].name} ${s.damage} ${s.landsIn ? `in ${s.landsIn}` : 'now'}`;
 }
 
 /** What Tackle is doing to a ship, or '' if none. */
@@ -1598,13 +1623,15 @@ function countLines(cards: CardId[]): { id: CardId; line: string }[] {
     .map(([id, n]) => ({ id, line: `${CARDS[id].name} ×${n}` }));
 }
 
-/** A shot marker: a falling chevron in its weapon kind's color, its damage, and when it lands. */
+/** A shot marker: its weapon kind's icon pointing down at you, in the kind's color, its damage, and when it lands. */
 function drawShotMark(scene: Phaser.Scene, into: Phaser.GameObjects.Container, s: ShotView) {
   const g = scene.add.graphics();
   const now = s.landsIn === 0;
   const color = kindColor(s.card) ?? P.bright;
-  g.fillStyle(hex(color), now ? 1 : 0.8);
-  g.fillTriangle(-9, -8, 9, -8, 0, 6);
+  g.fillStyle(hex(color), now ? 0.28 : 0.16);
+  g.fillCircle(0, 0, 13);
+  const kind = CARDS[s.card].kind;
+  if (kind) kindIcon(g, kind, 0, 0, 18, hex(color), now ? 1 : 0.85, true);
   into.add(g);
   const t = scene.add.text(14, -14, `${CARDS[s.card].name} ${s.damage}\n${now ? 'IMPACT' : `${s.landsIn} turn${s.landsIn === 1 ? '' : 's'}`}`, {
     fontFamily: FONT,
