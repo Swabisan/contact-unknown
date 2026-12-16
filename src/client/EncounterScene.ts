@@ -287,6 +287,22 @@ export class EncounterScene extends Phaser.Scene {
     this.render();
   }
 
+  /** R: the Ready Room. It happens at once: the rules draw a new hand, and the prompt comes back with it. */
+  private useReadyRoom() {
+    const p = this.pending;
+    const v = this.view;
+    if (!p || !v) return;
+    const room = v.me.readyRoom;
+    if (room.used || v.me.energy < room.cost) {
+      this.flash = room.used ? 'The Ready Room is used once a turn.' : `The Ready Room costs ${room.cost} energy.`;
+      this.render();
+      return;
+    }
+    this.pending = null;
+    this.sfx.play('readyRoom');
+    p.resolve({ readyRoom: true });
+  }
+
   /** Space: commit, or start a new encounter. */
   private primary() {
     const p = this.pending;
@@ -331,6 +347,8 @@ export class EncounterScene extends Phaser.Scene {
         return this.focusables.find((f) => f.id === this.focusId)?.act();
       case 'd':
         return this.toggleDisengage();
+      case 'r':
+        return this.useReadyRoom();
       case 'q':
         return this.setThrust(-1);
       case 'e':
@@ -566,10 +584,15 @@ export class EncounterScene extends Phaser.Scene {
       if (!this.watch && this.resultReady) this.button('btn:primary', 700, by, 236, 'NEW ENCOUNTER  Space', 'idle', () => this.primary());
     } else if (p) {
       const web = me.tackle.web ? ` +${me.tackle.web}` : '';
-      this.button('btn:out', 24, by, 160, `◀ OUT${web}  Q`, this.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
-      this.button('btn:in', 192, by, 160, `IN${web} ▶  E`, this.thrust === 1 ? 'on' : 'idle', () => this.setThrust(1));
-      this.button('btn:brace', 360, by, 140, `BRACE +${TUNING.brace.shield}  B`, this.brace ? 'on' : 'idle', () =>
+      this.button('btn:out', 24, by, 118, `◀ OUT${web}  Q`, this.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
+      this.button('btn:in', 148, by, 118, `IN${web} ▶  E`, this.thrust === 1 ? 'on' : 'idle', () => this.setThrust(1));
+      this.button('btn:brace', 272, by, 118, `BRACE +${TUNING.brace.shield}  B`, this.brace ? 'on' : 'idle', () =>
         this.toggleBrace(),
+      );
+      const room = me.readyRoom;
+      const roomOpen = !room.used && me.energy >= room.cost && !this.disengaging;
+      this.button('btn:ready', 396, by, 162, room.used ? 'READY ROOM used' : `READY ROOM ${'●'.repeat(room.cost)}  R`, roomOpen ? 'idle' : 'off', () =>
+        this.useReadyRoom(),
       );
       const runLabel = {
         range: 'NO DISENGAGE',
@@ -578,8 +601,8 @@ export class EncounterScene extends Phaser.Scene {
         none: `DISENGAGE −${v.disengage.toll}  D`,
       }[v.disengage.blocked ?? 'none'];
       const runState = this.disengaging ? 'on' : v.disengage.blocked ? 'off' : 'idle';
-      this.button('btn:disengage', 508, by, 184, runLabel, runState, () => this.toggleDisengage());
-      this.button('btn:primary', 700, by, 236, this.disengaging ? 'DISENGAGE  Space' : 'COMMIT  Space', 'idle', () =>
+      this.button('btn:disengage', 564, by, 168, runLabel, runState, () => this.toggleDisengage());
+      this.button('btn:primary', 738, by, 198, this.disengaging ? 'DISENGAGE  Space' : 'COMMIT  Space', 'idle', () =>
         this.primary(),
       );
     }
@@ -720,6 +743,9 @@ export class EncounterScene extends Phaser.Scene {
       case 'rangeChanged':
         this.sfx.play('move');
         return true;
+      case 'readyRoom':
+        if (ev.side !== me) this.banner('ENEMY · Ready Room: a new hand');
+        return false;
       case 'pulled':
         this.float(CX, ev.side === me ? 330 : shipY() - 40, ev.side === me ? 'TRACTOR PULLS YOU IN' : 'PULLED IN');
         return true;

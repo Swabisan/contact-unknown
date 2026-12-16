@@ -86,6 +86,7 @@ export function newEncounter(builds: [Build, Build], rng: SeededRng, pilots: [Pi
     pilots,
     identified: [false, false],
     commits: [null, null],
+    readyRoomUsed: [false, false],
     shots: [],
     lastReveal: null,
     events: [],
@@ -118,11 +119,38 @@ export function startTurn(e: Encounter, rng: Rng) {
   e.turn++;
   e.phase = 'commit';
   e.commits = [null, null];
+  e.readyRoomUsed = [false, false];
   for (const ship of e.ships) {
     ship.energy = Math.min(TUNING.energyMax, ship.energy + TUNING.energyPerTurn);
     draw(ship, rng);
   }
   emit(e, { type: 'turnStarted' });
+}
+
+/** Why ship `s` cannot use the Ready Room now, or null if it can. */
+export function readyRoomBlock(e: Encounter, s: Side): string | null {
+  if (e.phase !== 'commit') return 'only while committing';
+  if (e.readyRoomUsed[s]) return 'already used this turn';
+  if (e.ships[s].energy < TUNING.readyRoom.cost) return 'not enough energy';
+  return null;
+}
+
+/**
+ * The Ready Room, a base action taken while committing: pay its energy, draw a whole new
+ * hand, then discard the old one, so the old cards cannot come straight back. Once a turn.
+ * The ship then commits from its new hand. Returns whether it happened.
+ */
+export function readyRoom(e: Encounter, s: Side, rng: Rng): boolean {
+  if (readyRoomBlock(e, s)) return false;
+  const ship = e.ships[s];
+  ship.energy -= TUNING.readyRoom.cost;
+  const old = ship.hand;
+  ship.hand = [];
+  draw(ship, rng);
+  ship.discard.push(...old);
+  e.readyRoomUsed[s] = true;
+  emit(e, { type: 'readyRoom', side: s, drawn: ship.hand.length });
+  return true;
 }
 
 /** The commit plays a Jammer, which breaks the Tackle on its ship for the turn. */

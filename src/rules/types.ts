@@ -101,6 +101,8 @@ export type EventBody =
   /** The ship has locked in its commit. What it holds stays hidden until 'revealed'. */
   | { type: 'committed'; side: Side }
   | { type: 'revealed'; side: Side; played: Played }
+  /** The ship used the Ready Room while committing: it drew `drawn` new cards and discarded its old hand. */
+  | { type: 'readyRoom'; side: Side; drawn: number }
   /** The ship left the encounter, paying `toll` hull. `escaped`: shots in flight toward it, now lost. */
   | { type: 'disengaged'; side: Side; toll: number; escaped: number }
   /** A Jammer broke the Tackle on `side` before it took effect. */
@@ -148,6 +150,8 @@ export interface Encounter {
   /** identified[s]: side s has seen the enemy pilot. Once true, it stays true for the encounter. */
   identified: [boolean, boolean];
   commits: [Commit | null, Commit | null];
+  /** readyRoomUsed[s]: side s has used the Ready Room this turn. */
+  readyRoomUsed: [boolean, boolean];
   /** Every shot in flight, oldest first. A shot leaves the list when it lands. */
   shots: Shot[];
   lastReveal: [Played, Played] | null;
@@ -196,6 +200,8 @@ export interface PlayerView {
     commit: Commit | null;
     /** Tackle holding this ship this turn (between turns: next turn). */
     tackle: TackleEffect;
+    /** The Ready Room's energy cost, and whether this ship has used it this turn. */
+    readyRoom: { cost: number; used: boolean };
   };
   enemy: {
     hullClass: HullClassId | null;

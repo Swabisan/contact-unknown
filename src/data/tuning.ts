@@ -131,6 +131,7 @@ export const TUNING = {
   },
   tackle: { ranges: [1, 2] as RangeIndex[] }, // where Tackle cards fire
   brace: { cost: 1, shield: 2 },
+  readyRoom: { cost: 2 }, // a base action while committing: draw a whole new hand, then discard the old one; once a turn
   reveal: {
     byRange: [1, 2, 3], // base reveal level at Long, Medium, Close
     min: 1,
@@ -166,6 +167,7 @@ export interface CaptainDef {
   scanWorth: number; // for seeing one reveal level deeper next turn
   jamWorth: number; // for jamming the enemy's sensors
   cycleWorth: number; // per card played, so a hand it cannot use turns over
+  readyRoomBelow: number; // uses the Ready Room when its hand can fire less damage than this where it is or where it heads
   runHorizon: number; // thinks of running only with fewer turns than this of hull left, at the damage it is taking
   courage: number; // runs when the enemy would destroy it this many times faster than it destroys them
   priorTurns: number; // turns' worth of weight its read of a deck gets, against the damage it has seen dealt
@@ -191,6 +193,7 @@ export const CAPTAINS: Record<'reckless' | 'cagey', CaptainDef> = {
     scanWorth: 0.5,
     jamWorth: 0.3,
     cycleWorth: 0.1,
+    readyRoomBelow: 2,
     runHorizon: 1,
     courage: 3,
     priorTurns: 1,
@@ -214,6 +217,7 @@ export const CAPTAINS: Record<'reckless' | 'cagey', CaptainDef> = {
     scanWorth: 1,
     jamWorth: 0.6,
     cycleWorth: 0.1,
+    readyRoomBelow: 1,
     runHorizon: 1.5,
     courage: 2,
     priorTurns: 1,
@@ -251,5 +255,6 @@ export const SOUNDS = {
   destroyed: { from: 120, to: 30, ms: 900, noise: 0.9, volume: 0.6 },
   disengage: { from: 600, to: 80, ms: 600, noise: 0.2, volume: 0.3 },
   commit: { from: 700, to: 700, ms: 50, noise: 0, volume: 0.1 },
+  readyRoom: { from: 300, to: 600, ms: 220, noise: 0.3, volume: 0.2 },
 };
 export type SoundId = keyof typeof SOUNDS;

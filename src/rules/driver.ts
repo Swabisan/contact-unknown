@@ -3,15 +3,23 @@
  * A controller can be the local player, the AI, or later a remote player; the driver
  * treats them all the same and hands each one only its own view.
  */
-import { applyCommits, resolveTurn, startTurn } from './encounter';
+import { EMPTY_COMMIT, applyCommits, readyRoom, resolveTurn, startTurn } from './encounter';
 import type { SeededRng } from './rng';
 import { SIDES, type Commit, type Encounter, type GameEvent, type PlayerView, type Result, type Side } from './types';
 import { eventsFor, viewFor } from './view';
 
-/** One prompt a turn: the commit, which may hold a disengage. */
+/** An answer to the commit prompt: the commit, or a request to use the Ready Room first. */
+export type CommitAnswer = Commit | { readyRoom: true };
+
+/**
+ * One prompt a turn: the commit, which may hold a disengage. A controller may answer it
+ * with the Ready Room instead; it is then asked again, with its new hand in the view.
+ */
 export interface Controller {
-  commit(view: PlayerView): Promise<Commit>;
+  commit(view: PlayerView): Promise<CommitAnswer>;
 }
+
+const isReadyRoom = (a: CommitAnswer): a is { readyRoom: true } => 'readyRoom' in a && a.readyRoom === true;
 
 /** Where the driver has got to in a turn. A screen paces itself by these. */
 export type Step = 'turnStart' | 'committed' | 'resolved' | 'over';
@@ -48,7 +56,15 @@ export async function runEncounter(
     startTurn(e, rng);
     await emit('turnStart');
 
-    const commits = await Promise.all(SIDES.map((s) => controllers[s].commit(view(s))));
+    // A second Ready Room request in one turn counts as committing nothing.
+    const commitFor = async (s: Side): Promise<Commit> => {
+      const first = await controllers[s].commit(view(s));
+      if (!isReadyRoom(first)) return first;
+      readyRoom(e, s, rng);
+      const second = await controllers[s].commit(view(s));
+      return isReadyRoom(second) ? { ...EMPTY_COMMIT } : second;
+    };
+    const commits = await Promise.all(SIDES.map(commitFor));
     applyCommits(e, commits as [Commit, Commit]);
     await emit('committed');
 

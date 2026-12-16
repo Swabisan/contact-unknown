@@ -9,7 +9,7 @@
  */
 import { CARDS, HULLS, TUNING, type CaptainDef, type CardId, type RangeIndex } from '../data/tuning';
 import { firesAt } from '../rules/cards';
-import type { Controller } from '../rules/driver';
+import type { CommitAnswer, Controller } from '../rules/driver';
 import { EMPTY_COMMIT, commitCost, validateCommit } from '../rules/encounter';
 import type { Rng } from '../rules/rng';
 import { maxVolley } from '../rules/threat';
@@ -133,9 +133,10 @@ export class Captain implements Controller {
     private rng: Rng,
   ) {}
 
-  async commit(v: PlayerView): Promise<Commit> {
+  async commit(v: PlayerView): Promise<CommitAnswer> {
     if (this.shouldRun(v)) return { ...EMPTY_COMMIT, disengage: true };
     const target = targetRange(v, this.def);
+    if (this.wantsReadyRoom(v, target)) return { readyRoom: true };
     const theirTarget = v.enemy.tackle.scramble ? null : enemyTarget(v);
     const stay = bothMoved(v) && this.rng() < this.def.yieldRate;
     let best: Commit = { ...EMPTY_COMMIT };
@@ -171,6 +172,19 @@ export class Captain implements Controller {
     const myLife = (v.me.hp - inFlight) / theirs;
     const theirLife = Math.max(0, v.enemy.hp - sum(v.outgoing.map((s) => s.damage))) / mine;
     return myLife < d.runHorizon && theirLife > d.courage * myLife;
+  }
+
+  /**
+   * Trade the hand for a new one when it can fire less than readyRoomBelow where the ship
+   * is or where it heads, unless it holds counters for shots landing this turn. It keeps
+   * enough energy to play something from the new hand.
+   */
+  private wantsReadyRoom(v: PlayerView, target: RangeIndex): boolean {
+    const room = v.me.readyRoom;
+    if (room.used || v.me.energy < room.cost + 1) return false;
+    if (this.stoppable(v) > 0) return false;
+    const fire = Math.max(maxVolley(v.me.hand, v.range, v.me.energy), maxVolley(v.me.hand, target, v.me.energy));
+    return fire < this.def.readyRoomBelow;
   }
 
   /** The most its hand could stop of the shots landing this turn: Point Defense, dodges and shields, energy allowing. */

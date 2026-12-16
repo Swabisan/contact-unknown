@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CARDS, HULLS, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
+import { runEncounter, type Controller } from '../src/rules/driver';
 import {
   NO_TACKLE,
   applyCommits,
   disengageBlock,
   newEncounter,
+  readyRoom,
+  readyRoomBlock,
   rollBuild,
   startTurn,
   validateCommit,
@@ -12,6 +15,7 @@ import {
 import { cardText } from '../src/rules/describe';
 import { mulberry32 } from '../src/rules/rng';
 import { maxVolley } from '../src/rules/threat';
+import type { PlayerView } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
 import { commit, encounter, exchange, nextTurn } from './fixtures';
 
@@ -415,6 +419,54 @@ describe('disengage', () => {
     exchange(e, { disengage: true }, {});
     expect(e.result).toBeNull();
     expect(e.ships[0].hp).toBe(D.toll[0]);
+  });
+});
+
+describe('Ready Room', () => {
+  const cost = TUNING.readyRoom.cost;
+
+  it('pays its energy, draws a new hand, then discards the old one', () => {
+    const e = encounter(0, { hand: ['laser', 'laser'], deck: ['torpedo', 'swarm', 'web'], discard: [], energy: cost + 1 });
+    expect(readyRoom(e, 0, mulberry32(1))).toBe(true);
+    const ship = e.ships[0];
+    expect(ship.energy).toBe(1);
+    expect(ship.hand.sort()).toEqual(['swarm', 'torpedo', 'web']); // the old hand cannot come straight back
+    expect(ship.discard).toEqual(['laser', 'laser']);
+    expect(e.events.at(-1)).toMatchObject({ type: 'readyRoom', side: 0, drawn: 3 });
+  });
+
+  it('is once a turn, needs the energy, and only while committing', () => {
+    const e = encounter(0, { hand: ['laser'], deck: ['torpedo', 'swarm'], energy: 2 * cost });
+    expect(readyRoom(e, 0, mulberry32(1))).toBe(true);
+    expect(readyRoomBlock(e, 0)).toBe('already used this turn');
+    expect(readyRoom(e, 0, mulberry32(1))).toBe(false);
+    const f = encounter(0, { hand: ['laser'], deck: ['torpedo'], energy: cost - 1 });
+    expect(readyRoom(f, 0, mulberry32(1))).toBe(false);
+    expect(f.ships[0].hand).toEqual(['laser']);
+    const g = encounter(0, { hand: ['laser'], deck: ['torpedo'], energy: cost });
+    applyCommits(g, [commit(), commit()]);
+    expect(readyRoomBlock(g, 0)).toBe('only while committing');
+  });
+
+  it('the driver asks again with the new hand, and a second request commits nothing', async () => {
+    const rng = mulberry32(5);
+    const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng, ['human', 'ghost']);
+    const seen: PlayerView[] = [];
+    let asks = 0;
+    const roomOnce: Controller = {
+      async commit(v) {
+        seen.push(v);
+        asks++;
+        return asks === 1 ? { readyRoom: true } : { ...commit(), cards: [] };
+      },
+    };
+    const roomTwice: Controller = { commit: async () => ({ readyRoom: true }) };
+    await runEncounter(e, [roomOnce, roomTwice], rng, { maxTurns: 1 });
+    expect(seen).toHaveLength(2);
+    expect(seen[1].me.readyRoom.used).toBe(true);
+    expect(seen[1].me.energy).toBe(seen[0].me.energy - cost);
+    expect(e.events.filter((ev) => ev.type === 'readyRoom').map((ev) => ev.type === 'readyRoom' && ev.side)).toEqual([0, 1]);
+    expect(e.lastReveal?.[1]).toEqual({ cards: [], thrust: 0, brace: false, disengage: false });
   });
 });
 
