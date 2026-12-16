@@ -90,8 +90,6 @@ const DUSK: Palette = {
 
 export const PALETTES = {
   dusk: DUSK,
-  /** A candidate for the energy color, to compare with Dusk's cyan at the playtest: the one not picked goes. */
-  'dusk-mint': { ...DUSK, kind: { ...DUSK.kind, energy: '#5ff2b5' } },
   /** The greybox as it was: no color at all. */
   greybox: {
     page: '#161616',
