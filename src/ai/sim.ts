@@ -2,11 +2,13 @@
  * AI vs AI: plays many encounters with fixed seeds and counts how they end.
  * The test suite uses it as a first look at balance, and the dev panel runs it
  * against whatever values are live, so two runs with different numbers compare fairly.
+ * simulateRuns strings encounters into runs (src/rules/run.ts), the AI flying your ship.
  */
-import type { HullClassId } from '../data/tuning';
+import { PERSONAS, type CardId, type HullClassId, type PersonaId } from '../data/tuning';
 import { runEncounter } from '../rules/driver';
 import { newEncounter, rollNpc, type Combatant } from '../rules/encounter';
-import { mulberry32, type Rng } from '../rules/rng';
+import { mulberry32, pick, rngFrom, type Rng } from '../rules/rng';
+import { NOTHING_BANKED, applyResult, newRun, nextEncounter, takeLoot, type Run, type RunOutcome } from '../rules/run';
 import { SIDES, type Encounter, type Result } from '../rules/types';
 import { npcCaptain, type Captain } from './captain';
 
@@ -97,4 +99,109 @@ export function formatTally(t: SimTally): string {
     `hull ${t.hull}, disengage ${t.disengage}, both disengage ${t.bothDisengage}; ` +
     `side 0 wins ${t.side0}, side 1 wins ${t.side1}, no winner ${t.draws}`
   );
+}
+
+// ── Runs ─────────────────────────────────────────────────────────────
+
+/** Picks a card from a kill's loot, or passes (null). */
+export type LootPicker = (loot: CardId[], run: Run) => CardId | null;
+
+export interface FightOnOptions {
+  /** A fight still going after this many turns ends the run unfinished. */
+  maxTurns?: number;
+  /** Takes a card from each kill's loot. Default: passes. */
+  pickLoot?: LootPicker;
+}
+
+/**
+ * One encounter of a run, the AI flying your ship by `pilot`'s captain: fight on, fight, apply the
+ * result, and take a loot card if one is owed. `outcome` is null if the fight ran past maxTurns;
+ * the run is then still in the fight.
+ */
+export async function fightOn(
+  run: Run,
+  pilot: PersonaId,
+  options: FightOnOptions = {},
+): Promise<{ run: Run; encounter: Encounter; outcome: RunOutcome | null }> {
+  const { maxTurns = 60, pickLoot = () => null } = options;
+  const next = nextEncounter(run);
+  const e = next.encounter;
+  const rng = rngFrom(e.rng);
+  const result = await runEncounter(e, [npcCaptain(pilot, rng), npcCaptain(next.contact.pilot.persona, rng)], rng, { maxTurns });
+  if (!result) return { run: next.run, encounter: e, outcome: null };
+  const after = applyResult(next.run, e, 0);
+  const looted = after.run.loot ? takeLoot(after.run, pickLoot(after.run.loot, after.run)) : after.run;
+  return { run: looted, encounter: e, outcome: after.outcome };
+}
+
+/** How one simulated run ended. */
+export interface RunRecord {
+  seed: number;
+  pilot: PersonaId;
+  hullClass: HullClassId;
+  /** Encounters it came through alive. */
+  survived: number;
+  streak: number;
+  /** The haul it had at the end; a destroyed run lost it. */
+  haul: number;
+  /** destroyed; capped: still alive after maxEncounters; unfinished: a fight ran past maxTurns. */
+  ended: 'destroyed' | 'capped' | 'unfinished';
+}
+
+export interface RunSimOptions {
+  /** Runs, with seeds 1 to this. */
+  runs?: number;
+  /** Who flies your ship. Default: the personas in turn, run by run. */
+  pilot?: PersonaId;
+  /** A run still alive after this many encounters stops there. */
+  maxEncounters?: number;
+  maxTurns?: number;
+  /** Take a random card from each kill's loot (true), or pass on every pick. */
+  loot?: boolean;
+  /** Sees each encounter when it ends, with the run as it was before and the outcome. */
+  onEncounter?: (before: Run, e: Encounter, outcome: RunOutcome) => void;
+}
+
+/**
+ * Runs that never extract, through the real run loop: the AI flies your ship against each
+ * contact until your hull is gone. Seeded, so the same numbers give the same runs.
+ */
+export async function simulateRuns(options: RunSimOptions = {}): Promise<RunRecord[]> {
+  const { runs = 300, maxEncounters = 100, maxTurns = 60, loot = true, onEncounter } = options;
+  const personas = Object.keys(PERSONAS) as PersonaId[];
+  const records: RunRecord[] = [];
+  for (let seed = 1; seed <= runs; seed++) {
+    const pilot = options.pilot ?? personas[(seed - 1) % personas.length];
+    const lootRng = mulberry32(seed ^ 0x5eed);
+    const pickLoot: LootPicker = (cards) => (loot ? pick(cards, lootRng) : null);
+    let run = newRun(NOTHING_BANKED, seed);
+    let ended: RunRecord['ended'] = 'capped';
+    let lost = 0;
+    while (run.encounter < maxEncounters) {
+      const before = run;
+      const step = await fightOn(run, pilot, { maxTurns, pickLoot });
+      run = step.run;
+      if (!step.outcome) {
+        ended = 'unfinished';
+        break;
+      }
+      onEncounter?.(before, step.encounter, step.outcome);
+      if (run.status === 'destroyed') {
+        ended = 'destroyed';
+        lost = step.outcome.lost;
+        break;
+      }
+    }
+    const dead = ended === 'destroyed';
+    records.push({
+      seed,
+      pilot,
+      hullClass: run.build.hullClass,
+      survived: dead ? run.encounter - 1 : run.encounter,
+      streak: run.streak,
+      haul: dead ? lost : run.haul,
+      ended,
+    });
+  }
+  return records;
 }

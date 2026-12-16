@@ -14,6 +14,8 @@ import { getAt, listTunables, setAt } from './tunables';
 
 const STORE_KEY = 'contact-unknown:dev-tuning';
 const OPEN_KEY = 'contact-unknown:dev-open';
+/** Config arrays indexed by range band (Long, Medium, Close), whose rows show the band's name. */
+const BY_RANGE = new Set(['toll', 'bands', 'byRange']);
 const PANEL_WIDTH = 420;
 const SIM_ENCOUNTERS = 500;
 const STAT_LABELS: Record<string, string> = { damage: 'dmg' };
@@ -95,16 +97,15 @@ export function mountDevPanel(boot: () => Phaser.Game) {
 
   // ── Sections, built from the config itself so new values show up on their own ──
 
-  /** One row per number. Array indices are range bands: every array in TUNING is by range. */
+  /** One row per number. An index into one of TUNING's arrays by range band shows as the band's name. */
   const list = (root: string) =>
     h(
       'div',
       { class: 'list' },
       ...pathsUnder(`${root}.`).map((path) => {
-        const label = path
-          .slice(root.length + 1)
-          .split('.')
-          .map((part) => (/^\d+$/.test(part) ? (RANGE_NAMES[Number(part)] ?? part) : part))
+        const parts = path.slice(root.length + 1).split('.');
+        const label = parts
+          .map((part, i) => (/^\d+$/.test(part) && BY_RANGE.has(parts[i - 1]) ? (RANGE_NAMES[Number(part)] ?? part) : part))
           .join(' · ');
         return h('label', {}, h('span', {}, label), input(path));
       }),
@@ -279,6 +280,7 @@ export function mountDevPanel(boot: () => Phaser.Game) {
     section('Cards', cards()),
     section('Hulls', hulls(), false),
     section('Captains (AI)', captains()),
+    section('Run', list('RUN'), false),
     section('Screen timing', list('UI_TIMING'), false),
     section('Sound', list('SOUNDS'), false),
     section('Music', list('MUSIC'), false),

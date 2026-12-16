@@ -8,6 +8,7 @@ Every ship, persona, card and weapon in the game, with its numbers from `src/dat
 - [Hull classes](#hull-classes)
 - [NPC personas](#npc-personas)
 - [Captains](#captains)
+- [Runs](#runs)
 
 ## Rules at a glance
 
@@ -107,7 +108,7 @@ Fire with the weapons, at Medium and Close, and land at once; the effect holds t
 
 ## Hull classes
 
-Every encounter picks each NPC's hull class at random. [Corvette](#corvette), [Frigate](#frigate), [Monitor](#monitor), [Interdictor](#interdictor), [Ironclad](#ironclad).
+Each contact's hull class is drawn at random from its encounter's tier ([Runs](#runs)). [Corvette](#corvette), [Frigate](#frigate), [Monitor](#monitor), [Interdictor](#interdictor), [Ironclad](#ironclad).
 
 ### Corvette
 
@@ -156,7 +157,7 @@ A shield ship: Aegis Screen, Deflector and Point Defense stop what lands, and on
 
 ## NPC personas
 
-Each NPC pilot is a persona: a name the sensors reveal at Close, a line on its habits (shown in the log then), and the captain it flies by. Any persona flies any hull class; every encounter picks both at random.
+Each NPC pilot is a persona: a name the sensors reveal at Close, a line on its habits (shown in the log then), and the captain it flies by. Any persona flies any hull class; each encounter draws both at random from its tier ([Runs](#runs)).
 
 | Persona | Captain | Habits |
 | --- | --- | --- |
@@ -192,3 +193,33 @@ A captain is a playstyle: the numbers the AI decides by. It scores every commit 
 | `priorTurns` | 1 | 1 | 1 | turns' worth of weight its read of a deck gets, against the damage it has seen dealt |
 | `threatNoiseMin` | 0.75 | 0.75 | 0.75 | it misjudges the enemy's damage by a factor from threatNoiseMin |
 | `threatNoiseSpread` | 0.5 | 0.5 | 0.5 | up to threatNoiseMin + threatNoiseSpread |
+
+## Runs
+
+A run strings encounters together with one random build. Hull lost in a fight stays lost: nothing repairs it, so your hull is the run's clock.
+
+- **Your hull:** 3× your hull class's: Corvette 36, Frigate 42, Monitor 42, Interdictor 45, Ironclad 39.
+- **Contacts:** their max hull is 3× their class's, and they arrive with 25%–40% of it, as if mid-run.
+- **A kill:** your streak goes up by 1, your haul grows by what the encounter pays, and you may take one card from their deck into yours. A pick not taken lapses at the next jump.
+- **They disengage:** your streak goes up by 1. No haul, no loot.
+- **You disengage, or both do:** nothing changes but your hull.
+- **Your hull hits 0** (both ships at once included): the run is over, and its haul is lost.
+- **Extracting** between fights banks your haul as score (your best score is the highest you have banked) and stashes one card of your deck, added to every new run until the next extraction replaces it.
+
+### Escalation
+
+Every encounter, won or run, counts toward the next tier: contacts get tougher by pattern, not by hull.
+
+| Encounters | Hull classes | Personas |
+| --- | --- | --- |
+| 1–2 | Monitor, Corvette | Kesh Marrow, Ilse Quorne |
+| 3–4 | Monitor, Corvette, Frigate, Interdictor | Kesh Marrow, Ilse Quorne |
+| 5 and on | Monitor, Corvette, Frigate, Interdictor, Ironclad | Kesh Marrow, Ilse Quorne, Tamsin Rook |
+
+### Haul
+
+What a kill pays: 100 at encounter 1, ×1.3 for each encounter after, rounded.
+
+| Encounter | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A kill pays | 100 | 130 | 169 | 220 | 286 | 371 | 483 | 627 |

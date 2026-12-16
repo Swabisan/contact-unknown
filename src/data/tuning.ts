@@ -297,6 +297,49 @@ export const PERSONAS: Record<PersonaId, PersonaDef> = {
   rook: { name: 'Tamsin Rook', captain: 'patient', blurb: 'Saves weapons for the range where they hit hardest, and shields until then.' },
 };
 
+/** One step of escalation: from encounter `from` on, contacts are drawn from these hull classes and personas. */
+export interface TierDef {
+  from: number;
+  hulls: HullClassId[];
+  personas: PersonaId[];
+}
+
+/**
+ * A run (SPEC, Run, Goal and Progression; src/rules/run.ts): encounters strung together with one
+ * build. Hull lost stays lost. Every encounter, won or run, draws the next contact from a later
+ * tier: new patterns, not more hull. First guesses from 2026-12-16 (slice 10), to tune on day 5.
+ */
+export interface RunDef {
+  hullScale: number; // your max hull: this times your hull class's
+  contact: {
+    hullScale: number; // a contact's max hull: this times its hull class's, the same scale as yours
+    arriveMin: number; // it arrives with a random share of its max hull, as if mid-run: at least this
+    arriveMax: number; // and at most this
+  };
+  haul: {
+    first: number; // what a kill at encounter 1 adds to the haul
+    growth: number; // times this for each encounter after: a kill at encounter n pays first × growth^(n − 1), rounded
+  };
+  stash: boolean; // extracting stashes one card, added to every new run until the next extraction replaces it; false banks the score only
+  /** Which hull classes and personas each encounter number draws its contact from, earliest first. */
+  tiers: TierDef[];
+}
+
+export const RUN: RunDef = {
+  hullScale: 3,
+  contact: { hullScale: 3, arriveMin: 0.25, arriveMax: 0.4 },
+  haul: { first: 100, growth: 1.3 },
+  stash: true,
+  tiers: [
+    // Single-type decks: a missile boat that stays at Long, a brawler that rushes to Close.
+    { from: 1, hulls: ['monitor', 'corvette'], personas: ['marrow', 'quorne'] },
+    // Mixed decks and Tackle.
+    { from: 3, hulls: ['monitor', 'corvette', 'frigate', 'interdictor'], personas: ['marrow', 'quorne'] },
+    // Everything, and the patient captain who banks for a big turn.
+    { from: 5, hulls: ['monitor', 'corvette', 'frigate', 'interdictor', 'ironclad'], personas: ['marrow', 'quorne', 'rook'] },
+  ],
+};
+
 export const UI_TIMING = {
   resolvePauseMs: 600, // pause after each exchange resolves
   watchPauseMs: 900, // extra pause per step in ?watch mode (AI vs AI)

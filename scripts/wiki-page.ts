@@ -1,5 +1,5 @@
 /**
- * The wiki: every game object in src/data/tuning.ts on one reference page, WIKI.md.
+ * The wiki: every game object in src/data/tuning.ts, and how a run strings them together, on one reference page, WIKI.md.
  * `npm run wiki` (scripts/wiki.mjs) writes it; tests/wiki.test.ts fails when WIKI.md
  * no longer matches tuning.ts, so it stays current as the numbers change.
  *
@@ -14,6 +14,7 @@ import {
   HULLS,
   PERSONAS,
   RANGE_NAMES,
+  RUN,
   TUNING,
   WEAPON_KINDS,
   type CaptainId,
@@ -27,6 +28,7 @@ import {
 } from '../src/data/tuning';
 import { bestRange, damageAt, flightOf } from '../src/rules/cards';
 import { cardText } from '../src/rules/describe';
+import { haulAt } from '../src/rules/run';
 
 const RANGES: RangeIndex[] = [0, 1, 2];
 const HULL_IDS = Object.keys(HULLS) as HullClassId[];
@@ -95,6 +97,39 @@ function weaponSection(): string {
   ].join('\n\n');
 }
 
+/** How a run strings encounters together: hull, results, extraction, escalation and the haul (RUN). */
+function runSection(): string {
+  const { contact, tiers } = RUN;
+  const names = (ids: string[], of: Record<string, { name: string }>) => ids.map((id) => of[id].name).join(', ');
+  const tierRows = tiers.map((t, i) => {
+    const last = i === tiers.length - 1 ? null : tiers[i + 1].from - 1;
+    const span = last === null ? `${t.from} and on` : last === t.from ? `${t.from}` : `${t.from}–${last}`;
+    return [span, names(t.hulls, HULLS), names(t.personas, PERSONAS)];
+  });
+  const shown = Array.from({ length: Math.max(8, tiers[tiers.length - 1].from + 3) }, (_, i) => i + 1);
+  return [
+    '## Runs',
+    'A run strings encounters together with one random build. Hull lost in a fight stays lost: nothing repairs it, so your hull is the run\'s clock.',
+    [
+      `- **Your hull:** ${RUN.hullScale}× your hull class's: ${HULL_IDS.map((h) => `${HULLS[h].name} ${Math.round(HULLS[h].hull * RUN.hullScale)}`).join(', ')}.`,
+      `- **Contacts:** their max hull is ${contact.hullScale}× their class's, and they arrive with ${pct(contact.arriveMin)}–${pct(contact.arriveMax)} of it, as if mid-run.`,
+      '- **A kill:** your streak goes up by 1, your haul grows by what the encounter pays, and you may take one card from their deck into yours. A pick not taken lapses at the next jump.',
+      '- **They disengage:** your streak goes up by 1. No haul, no loot.',
+      '- **You disengage, or both do:** nothing changes but your hull.',
+      '- **Your hull hits 0** (both ships at once included): the run is over, and its haul is lost.',
+      RUN.stash
+        ? '- **Extracting** between fights banks your haul as score (your best score is the highest you have banked) and stashes one card of your deck, added to every new run until the next extraction replaces it.'
+        : '- **Extracting** between fights banks your haul as score (your best score is the highest you have banked). No card is stashed.',
+    ].join('\n'),
+    '### Escalation',
+    'Every encounter, won or run, counts toward the next tier: contacts get tougher by pattern, not by hull.',
+    table(['Encounters', 'Hull classes', 'Personas'], tierRows),
+    '### Haul',
+    `What a kill pays: ${RUN.haul.first} at encounter 1, ×${RUN.haul.growth} for each encounter after, rounded.`,
+    table(['Encounter', ...shown.map(String)], [['A kill pays', ...shown.map(haulAt)]]),
+  ].join('\n\n');
+}
+
 function hullSection(id: HullClassId): string {
   const h = HULLS[id];
   const count = (cards: CardId[]) => {
@@ -142,7 +177,7 @@ export function wiki(tuningSource: string): string {
     'Every ship, persona, card and weapon in the game, with its numbers from `src/data/tuning.ts`. ' +
       'This page is generated: run `npm run wiki` after changing tuning.ts, and don\'t edit it by hand (`tests/wiki.test.ts` fails when it falls behind). ' +
       'SPEC.md has the design and the reasons behind it.',
-    '- [Rules at a glance](#rules-at-a-glance)\n- [Weapon kinds](#weapon-kinds)\n- [Cards](#cards)\n- [Hull classes](#hull-classes)\n- [NPC personas](#npc-personas)\n- [Captains](#captains)',
+    '- [Rules at a glance](#rules-at-a-glance)\n- [Weapon kinds](#weapon-kinds)\n- [Cards](#cards)\n- [Hull classes](#hull-classes)\n- [NPC personas](#npc-personas)\n- [Captains](#captains)\n- [Runs](#runs)',
 
     '## Rules at a glance',
     [
@@ -189,11 +224,11 @@ export function wiki(tuningSource: string): string {
     cardSection('tackle', 'Tackle', `Fire with the weapons, at ${TUNING.tackle.ranges.map((r) => RANGE_NAMES[r]).join(' and ')}, and land at once; the effect holds the enemy next turn. A Jammer breaks it.`),
 
     '## Hull classes',
-    `Every encounter picks each NPC's hull class at random. ${HULL_IDS.map((h) => `[${HULLS[h].name}](#${anchor(HULLS[h].name)})`).join(', ')}.`,
+    `Each contact's hull class is drawn at random from its encounter's tier ([Runs](#runs)). ${HULL_IDS.map((h) => `[${HULLS[h].name}](#${anchor(HULLS[h].name)})`).join(', ')}.`,
     ...HULL_IDS.map(hullSection),
 
     '## NPC personas',
-    'Each NPC pilot is a persona: a name the sensors reveal at Close, a line on its habits (shown in the log then), and the captain it flies by. Any persona flies any hull class; every encounter picks both at random.',
+    'Each NPC pilot is a persona: a name the sensors reveal at Close, a line on its habits (shown in the log then), and the captain it flies by. Any persona flies any hull class; each encounter draws both at random from its tier ([Runs](#runs)).',
     table(
       ['Persona', 'Captain', 'Habits'],
       PERSONA_IDS.map((p) => [`**${PERSONAS[p].name}**`, `[${CAPTAINS[PERSONAS[p].captain].name}](#captains)`, PERSONAS[p].blurb]),
@@ -205,6 +240,8 @@ export function wiki(tuningSource: string): string {
       ['Number', ...CAPTAIN_IDS.map((c) => CAPTAINS[c].name), 'What it means'],
       params.map((k) => [`\`${k}\``, ...CAPTAIN_IDS.map((c) => CAPTAINS[c][k as keyof (typeof CAPTAINS)[CaptainId]]), notes[k] ?? '']),
     ),
+
+    runSection(),
   ];
   return sections.join('\n\n') + '\n';
 }
