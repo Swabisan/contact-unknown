@@ -8,7 +8,7 @@
  * habits (where it heads, when it shields, when it banks, when it runs) are tells a player can learn.
  */
 import { CAPTAINS, CARDS, HULLS, PERSONAS, TUNING, type CaptainDef, type CardId, type PersonaId, type RangeIndex } from '../data/tuning';
-import { damageAt, firesAt, landsAtOnce } from '../rules/cards';
+import { bestRange, damageAt, firesAt, landsAtOnce } from '../rules/cards';
 import type { CommitAnswer, Controller } from '../rules/driver';
 import { EMPTY_COMMIT, commitCost, validateCommit } from '../rules/encounter';
 import type { Rng } from '../rules/rng';
@@ -264,13 +264,16 @@ export class Captain implements Controller {
     const p = repeat === still ? 0 : d.readMoves;
     const ranged = (1 - p) * atRange(still) + p * atRange(repeat);
 
-    // Energy carried into next turn (what the cap would waste is worth nothing), sensors, and turning the hand over.
+    // Energy carried into next turn (what the cap would waste is worth nothing), sensors, turning the hand
+    // over, and weapons kept in hand for the range where they hit hardest.
     const left = v.me.energy - commitCost(v.me.hand, c, v.me.tackle);
     const bank = d.bankWorth * Math.min(left, TUNING.energyMax - TUNING.energyPerTurn);
     const scan = has((x) => x.scan) && v.revealLevel < TUNING.reveal.max ? d.scanWorth : 0;
     const jam = breaks ? d.jamWorth : 0;
     const cycle = d.cycleWorth * c.cards.length;
+    const kept = v.me.hand.filter((id, i) => CARDS[id].type === 'weapon' && !c.cards.includes(i)).map((id) => CARDS[id]);
+    const hold = d.holdWorth * sum(kept.map((w) => damageAt(w, bestRange(w))));
 
-    return ranged + bank + scan + jam + cycle;
+    return ranged + bank + scan + jam + cycle + hold;
   }
 }

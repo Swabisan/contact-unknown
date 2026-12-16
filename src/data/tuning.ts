@@ -173,6 +173,7 @@ export interface CaptainDef {
   scanWorth: number; // for seeing one reveal level deeper next turn
   jamWorth: number; // for jamming the enemy's sensors
   cycleWorth: number; // per card played, so a hand it cannot use turns over
+  holdWorth: number; // share of a weapon's best damage it counts for keeping the card in hand, rather than firing it where it hits softer
   redrawBelow: number; // uses the Redraw when its hand can fire less damage than this where it is or where it heads
   runHorizon: number; // thinks of running only with fewer turns than this of hull left, at the damage it is taking
   courage: number; // runs when the enemy would destroy it this many times faster than it destroys them
@@ -181,7 +182,7 @@ export interface CaptainDef {
   threatNoiseSpread: number; // up to threatNoiseMin + threatNoiseSpread
 }
 
-export type CaptainId = 'reckless' | 'cagey';
+export type CaptainId = 'reckless' | 'cagey' | 'patient';
 
 export const CAPTAINS: Record<CaptainId, CaptainDef> = {
   reckless: {
@@ -201,6 +202,7 @@ export const CAPTAINS: Record<CaptainId, CaptainDef> = {
     scanWorth: 0.5,
     jamWorth: 0.3,
     cycleWorth: 0.1,
+    holdWorth: 0,
     redrawBelow: 2,
     runHorizon: 1,
     courage: 3,
@@ -225,9 +227,35 @@ export const CAPTAINS: Record<CaptainId, CaptainDef> = {
     scanWorth: 1,
     jamWorth: 0.6,
     cycleWorth: 0.1,
+    holdWorth: 0,
     redrawBelow: 1,
     runHorizon: 1.5,
     courage: 2,
+    priorTurns: 1,
+    threatNoiseMin: 0.75,
+    threatNoiseSpread: 0.5,
+  },
+  patient: {
+    name: 'Patient',
+    closeBias: 0.3,
+    planAhead: 0.8,
+    rangeWorth: 1,
+    readMoves: 0.6,
+    yieldRate: 0.5,
+    guardWorth: 0.7,
+    hurtBelow: 0.5,
+    hurtGuardBonus: 0.3,
+    closeFear: 0.7,
+    bankWorth: 0.6,
+    finishWorth: 20,
+    tackleWorth: 2,
+    scanWorth: 0.8,
+    jamWorth: 0.5,
+    cycleWorth: 0,
+    holdWorth: 0.5,
+    redrawBelow: 2,
+    runHorizon: 1.2,
+    courage: 2.5,
     priorTurns: 1,
     threatNoiseMin: 0.75,
     threatNoiseSpread: 0.5,
@@ -246,11 +274,12 @@ export interface PersonaDef {
   blurb: string;
 }
 
-export type PersonaId = 'marrow' | 'quorne';
+export type PersonaId = 'marrow' | 'quorne' | 'rook';
 
 export const PERSONAS: Record<PersonaId, PersonaDef> = {
-  marrow: { name: 'Kesh Marrow', captain: 'reckless', blurb: 'Closes in fast and rarely runs.' },
-  quorne: { name: 'Ilse Quorne', captain: 'cagey', blurb: 'Keeps the range open, shields early, runs when hurt.' },
+  marrow: { name: 'Kesh Marrow', captain: 'reckless', blurb: 'Pushes in, fires everything, and seldom shields or runs.' },
+  quorne: { name: 'Ilse Quorne', captain: 'cagey', blurb: 'Rarely moves, fires from any range, and runs early when hurt.' },
+  rook: { name: 'Tamsin Rook', captain: 'patient', blurb: 'Saves weapons for the range where they hit hardest, and shields until then.' },
 };
 
 export const UI_TIMING = {

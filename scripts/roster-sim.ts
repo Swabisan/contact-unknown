@@ -44,10 +44,10 @@ interface Habits {
   fired: number; // weapons
   offBand: number; // weapons fired where they deal less than full damage
   spent: number; // energy, by the cost of what it played
-  bigTurns: number; // turns it spent TUNING.energyMax or more
+  volleys: number; // turns it fired three or more weapons
   ran: number; // fights it left by disengaging
 }
-const habits = (): Habits => ({ fights: 0, turns: 0, closer: 0, away: 0, guard: 0, fired: 0, offBand: 0, spent: 0, bigTurns: 0, ran: 0 });
+const habits = (): Habits => ({ fights: 0, turns: 0, closer: 0, away: 0, guard: 0, fired: 0, offBand: 0, spent: 0, volleys: 0, ran: 0 });
 
 interface Stats {
   tally: SimTally;
@@ -95,7 +95,7 @@ function collector() {
         const spent =
           defs.reduce((sum, c) => sum + c.cost, 0) + Math.abs(p.thrust) * TUNING.thrust.cost + (p.brace ? TUNING.brace.cost : 0);
         h.spent += spent;
-        if (spent >= TUNING.energyMax) h.bigTurns++;
+        if (defs.filter((c) => c.type === 'weapon').length >= 3) h.volleys++;
       } else if (ev.type === 'launched') {
         const h = stats.habits[persona(ev.side)];
         h.fired++;
@@ -200,13 +200,13 @@ function printRun(name: string, s: Stats) {
 
   console.log(
     `\nPersona habits, per turn (closer, away: turns it moved that way; guard: shields, counters and Braces;\n` +
-      `fired: weapons, off-band: share fired where they deal less than full; spent: energy; big: turns spending ${TUNING.energyMax}+; ran: fights)`,
+      `fired: weapons, off-band: share fired where they deal less than full; spent: energy; volley: turns firing 3+ weapons; ran: fights)`,
   );
-  console.log(`  ${pad('', 22)} ${['closer', 'away', 'guard', 'fired', 'off-band', 'spent', 'big', 'ran'].map((c) => pad(c, 9)).join('')}`);
+  console.log(`  ${pad('', 22)} ${['closer', 'away', 'guard', 'fired', 'off-band', 'spent', 'volley', 'ran'].map((c) => pad(c, 9)).join('')}`);
   for (const p of PERSONA_IDS) {
     const h = s.habits[p];
     const per = (n: number) => (n / Math.max(1, h.turns)).toFixed(2);
-    const cells = [pct(h.closer, h.turns), pct(h.away, h.turns), per(h.guard), per(h.fired), pct(h.offBand, h.fired), per(h.spent), pct(h.bigTurns, h.turns), pct(h.ran, h.fights)];
+    const cells = [pct(h.closer, h.turns), pct(h.away, h.turns), per(h.guard), per(h.fired), pct(h.offBand, h.fired), per(h.spent), pct(h.volleys, h.turns), pct(h.ran, h.fights)];
     console.log(`  ${pad(PERSONAS[p].name, 22)} ${cells.map((c) => pad(c, 9)).join('')}`);
   }
 }

@@ -68,6 +68,7 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 - A win by hull damage does not yet pick a loot card; that waits for the loot screen.
 - Card text holds no numbers: `{stat}` fills in the card's stat, `{s:stat}` pluralizes and `{best}` names the range where a weapon hits hardest (`cardText` in `src/rules/describe.ts`), so text stays true when the numbers change.
 - An encounter is two `Combatant`s, each a build and a `Pilot` (human, or an NPC persona). `rollNpc` pairs a hull class with a persona, either chosen or random, so the ship and the behavior compose freely. A persona (`PERSONAS` in tuning.ts) is a name, a one-line blurb, and the captain (`CAPTAINS`, the playstyle) it flies by; several personas may share a captain.
+- A captain that waits for a big turn banks cards, not energy: energy carried past `energyMax − energyPerTurn` is lost to the cap next turn, so `bankWorth` only counts that much. `holdWorth` values a weapon kept in hand at a share of its best damage, so the Patient captain holds weapons off-band and shields with the energy instead.
 - The pilot is identified once your reveal level reaches `TUNING.reveal.pilot` (3, the hand level), so a scan at Medium also identifies it. Once identified, it stays known for the rest of the encounter (`Encounter.identified`).
 
 ## Spec changes not yet applied

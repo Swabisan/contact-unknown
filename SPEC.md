@@ -144,7 +144,7 @@ Mouse or touch (Phaser pointer events), plus full keyboard control: **1–5** pi
 
 ## AI
 
-One AI with adjustable values, giving two captains: **reckless** and **cagey**. Each NPC is a **persona**: a name the sensors reveal at Close, a line on its habits, and the captain it flies by. Any persona can fly any hull class, so an encounter is a ship and a behavior picked apart. The AI reads the shots in flight and the threat it can see, and its habits (when it closes, shields and runs) are tells you can learn. Bluffing with Decoys was cut with the signature on 2026-12-15.
+One AI with adjustable values, giving three captains: **reckless**, **cagey** and **patient** (keeps its weapons in hand for the range where they hit hardest, and shields meanwhile; added 2026-12-16 for SPEC's "captains that bank energy for one big turn": energy past the cap's headroom is lost, so a captain banks cards, not energy). Each NPC is a **persona**: a name the sensors reveal at Close, a line on its habits, and the captain it flies by. Any persona can fly any hull class, so an encounter is a ship and a behavior picked apart. The AI reads the shots in flight and the threat it can see, and its habits (when it closes, shields and runs) are tells you can learn. Bluffing with Decoys was cut with the signature on 2026-12-15.
 
 ## Screen
 
