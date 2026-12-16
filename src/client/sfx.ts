@@ -3,6 +3,8 @@
  * tone sliding between two pitches with some noise mixed in (SOUNDS in the data file). Real
  * jsfxr sounds can replace these later behind the same play(id). It also starts the music
  * loop (music.ts) on the same audio context, so one unlock and one mute cover both.
+ * Every screen shares the one `sfx`, so the title's first key or click unlocks the audio the
+ * fights play on.
  */
 import { SOUNDS, type SoundId } from '../data/tuning';
 import { Music } from './music';
@@ -72,3 +74,6 @@ export class Sfx {
     }
   }
 }
+
+/** The game's one audio context and mute, shared by every screen. */
+export const sfx = new Sfx();

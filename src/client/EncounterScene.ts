@@ -53,7 +53,7 @@ import { Effects, bend, fixed, lerp, toward, type Anchor, type Point, type Tint 
 import { FONT, bandIcon, counterIcon, kindIcon, meter, runIcon, tackleIcon, timeBadge } from './icons';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { ShipArt, shipSpan } from './ships';
-import { Sfx } from './sfx';
+import { sfx } from './sfx';
 
 const REVEALS = ['hull class', 'deck list', 'hand and pilot', 'stored energy'];
 const BLOCKED: Record<DisengageBlock, string> = {
@@ -220,7 +220,7 @@ export class EncounterScene extends Phaser.Scene {
   private resultReady = false;
   private banners = 0; // banners on screen now
   private floats = new Map<string, number>(); // floating texts on screen now, by where they started
-  private readonly sfx = new Sfx();
+  private readonly sfx = sfx;
 
   private view: PlayerView | null = null;
   private pending: Pending | null = null;
