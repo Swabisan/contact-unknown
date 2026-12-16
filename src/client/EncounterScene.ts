@@ -644,11 +644,7 @@ export class EncounterScene extends Phaser.Scene {
     this.rect(20, 62, 196, 280, hex(P.space), e.deckList ? mix(P.space, P.intel, 0.45) : hex(P.grid), 1, 0.85);
     this.label(28, 68, 'DECK LIST', 12, e.deckList ? P.intel : P.dim);
     if (e.deckList) {
-      countLines(e.deckList).forEach(({ id, line }, i) => {
-        const kind = CARDS[id].kind;
-        if (kind) this.icon(kind, 33, 96 + i * 17, 10, P.kind[kind]);
-        this.label(42, 88 + i * 17, line, 12, kindColor(id) ?? P.text);
-      });
+      countLines(e.deckList).forEach(({ id, line }, i) => this.deckLine(id, line, 28, 96 + i * 17, 180, v.range));
     } else {
       this.staticBlock(28, 88, 180, 244, 'needs Medium');
     }
@@ -657,7 +653,7 @@ export class EncounterScene extends Phaser.Scene {
     this.label(24, 368, 'HAND', 12, e.hand ? P.intel : P.dim);
     for (let i = 0; i < e.handCount; i++) {
       const x = 70 + i * 112;
-      if (e.hand) this.miniCard(e.hand[i], x, 354, 104, 46);
+      if (e.hand) this.miniCard(e.hand[i], x, 354, 104, 46, v.range);
       else this.staticBlock(x, 354, 104, 46, i === 0 ? 'needs Close' : undefined);
     }
     this.label(690, 352, 'ENERGY', 12, e.energy === null ? P.dim : P.intel);
@@ -1672,15 +1668,75 @@ export class EncounterScene extends Phaser.Scene {
     }
   }
 
-  /** One card of their hand, shown once your sensors reach it: framed in intel pink, striped in its kind's color. */
-  private miniCard(id: CardId, x: number, y: number, w: number, h: number) {
+  /**
+   * One card of their hand, shown once your sensors reach it: framed in intel pink, striped in its
+   * kind's color, with the glyphs of their deck list: a weapon's damage at the band you're in and
+   * when it lands, or any other card's type.
+   */
+  private miniCard(id: CardId, x: number, y: number, w: number, h: number, range: RangeIndex) {
+    const c = CARDS[id];
     const kind = kindColor(id);
     this.rect(x, y, w, h, hex(P.card), mix(P.card, P.intel, 0.6));
     if (kind) this.rect(x + 1, y + 1, w - 2, 2, hex(kind));
-    this.label(x + 5, y + 5, CARDS[id].name, 11, P.bright, w - 10);
+    this.label(x + 5, y + 5, c.name, 11, P.bright, w - 10);
+    const cy = y + h - 11;
+    const glyph = this.cardGlyph(this.graphics(), c, x + 10, cy, P.enemy);
+    if (c.type === 'weapon') {
+      this.bandPair(c, range, x + 19, cy);
+      timeBadge(this, this.layer, x + w - 10, cy, flightOf(c), kind!, 6);
+    } else {
+      this.label(glyph ? x + 19 : x + 5, cy, c.type.toUpperCase(), 10, reaches(c, range) ? P.dim : P.off).setOrigin(0, 0.5);
+    }
+  }
+
+  /**
+   * One line of their deck list: the card's glyph and name, and for a weapon its damage at the
+   * band you're in and when it lands. A Tackle card that can't reach this band is dimmed.
+   */
+  private deckLine(id: CardId, text: string, x: number, cy: number, w: number, range: RangeIndex) {
     const c = CARDS[id];
-    if (c.kind) this.icon(c.kind, x + 10, y + h - 9, 10, P.kind[c.kind]);
-    this.label(c.kind ? x + 18 : x + 5, y + h - 15, (c.kind ?? c.type).toUpperCase(), 10, kind ?? P.dim);
+    this.cardGlyph(this.graphics(), c, x + 5, cy, P.enemy);
+    this.label(x + 14, cy, text, 12, reaches(c, range) ? (kindColor(id) ?? P.text) : P.dim).setOrigin(0, 0.5);
+    if (c.type === 'weapon') {
+      this.bandPair(c, range, x + w - 46, cy);
+      timeBadge(this, this.layer, x + w - 6, cy, flightOf(c), P.kind[c.kind!], 6);
+    }
+  }
+
+  /**
+   * The glyph a card wears before its name in a list: its kind's icon for a weapon, the link for
+   * Tackle, and for Point Defense and Evasive Roll the icon of what they stop, in `side`'s color.
+   * Returns whether it drew one.
+   */
+  private cardGlyph(g: Phaser.GameObjects.Graphics, c: CardDef, x: number, cy: number, side: string): boolean {
+    const stops = counters(c);
+    if (c.kind) kindIcon(g, c.kind, x, cy, 10, hex(P.kind[c.kind]));
+    else if (c.type === 'tackle') tackleIcon(g, x, cy, 12, hex(P.text));
+    else if (stops) counterIcon(g, stops, x, cy, 12, hex(side));
+    else return false;
+    return true;
+  }
+
+  /**
+   * A band's key cap and a card's damage there, as on the hand card's band row: the number in the
+   * card's kind color at the band where it hits hardest. `boxed`: the band the ships are in.
+   * Returns its width.
+   */
+  private bandPair(c: CardDef, r: RangeIndex, x: number, cy: number, o: { boxed?: boolean; into?: Phaser.GameObjects.Container } = {}): number {
+    const into = o.into ?? this.layer;
+    const size = 12;
+    const g = this.add.graphics();
+    into.add(g);
+    bandIcon(g, r, x + size / 2, cy, size, hex(o.boxed ? P.bright : P.dim));
+    const best = r === bestRange(c);
+    const t = this.label(x + size + 3, cy, String(damageAt(c, r)), 12, best ? P.kind[c.kind!] : P.text, undefined, undefined, into);
+    t.setOrigin(0, 0.5);
+    const w = size + 3 + t.width;
+    if (o.boxed) {
+      g.lineStyle(1, hex(P.bright));
+      g.strokeRoundedRect(x - 3, cy - size / 2 - 3, w + 6, size + 6, 3);
+    }
+    return w;
   }
 }
 
@@ -1695,6 +1751,9 @@ const salvo = (id: CardId) => ((CARDS[id].damage ?? 0) >= SALVO.heavyAt ? 1 : SA
 const heft = (id: CardId) => ((CARDS[id].damage ?? 0) >= SALVO.heavyAt ? 1.5 : 1);
 /** An energy beam's width: wider for a harder hit. */
 const beamWidth = (id: CardId) => 2 + (CARDS[id].damage ?? 0) * 0.5;
+
+/** Whether a card works at a band: every weapon does, Tackle only where it reaches, other cards anywhere. */
+const reaches = (c: CardDef, r: RangeIndex) => rangesOf(c).length === 0 || firesAt(c, r);
 
 /** A weapon card's kind color, or null for any other card. */
 function kindColor(id: CardId): string | null {
