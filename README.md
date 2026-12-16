@@ -65,6 +65,8 @@ Each weapon hits hardest at one range and lands after a delay: missiles (Long) l
 
 Range also decides what your sensors reveal: the enemy's hull class at Long, its deck list at Medium, and its hand and pilot at Close. An Active Scan at Close also shows the enemy's stored energy. Once their hand shows, the THREAT number is the most damage it could launch this turn.
 
+Every enemy is an NPC: one of a few personas, each with a name and habits of its own, flying any hull class. Its name shows once you identify the pilot, and the log says how it tends to fight.
+
 ### Controls
 
 Everything works with a mouse, touch or the keyboard.
@@ -88,7 +90,7 @@ Everything works with a mouse, touch or the keyboard.
 |---|---|
 | `src/data/tuning.ts` | Every card stat and tuning number. |
 | `src/rules/` | The game rules in plain TypeScript, with no Phaser or DOM code, so a future server can reuse them. |
-| `src/ai/captain.ts` | The AI controller. |
+| `src/ai/captain.ts` | The AI controller. Each NPC persona flies by one of its captains. |
 | `src/ai/sim.ts` | The AI-vs-AI simulation, used by the tests and the tuning panel. |
 | `src/client/` | The Phaser screens, and the controller that turns player input into moves. |
 | `src/dev/` | The tuning panel. Dev server only. |

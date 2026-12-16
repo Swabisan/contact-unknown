@@ -1,8 +1,8 @@
 /** Hand-built encounters for the rules tests. */
 import { afterEach, beforeEach } from 'vitest';
 import { TUNING, WEAPON_KINDS, type RangeIndex, type WeaponKind } from '../src/data/tuning';
-import { NO_TACKLE, applyCommits, resolveTurn } from '../src/rules/encounter';
-import type { Commit, Encounter, Ship } from '../src/rules/types';
+import { NO_TACKLE, applyCommits, resolveTurn, type Build, type Combatant } from '../src/rules/encounter';
+import type { Commit, Encounter, NpcPilot, Ship } from '../src/rules/types';
 
 /** The layout the rules tests are written against: each weapon kind fires in one band only, at full damage. */
 export const ONE_BAND: Record<WeaponKind, number[]> = { missile: [1, 0, 0], kinetic: [0, 1, 0], energy: [0, 0, 1] };
@@ -20,6 +20,13 @@ export function pinBands(bands: Record<WeaponKind, number[]> = ONE_BAND) {
     WEAPON_KINDS.forEach((k, i) => (TUNING.weapons[k].bands = saved[i]));
   });
 }
+
+/** The NPC the hand-built encounters fly against. */
+export const NPC: NpcPilot = { kind: 'npc', persona: 'marrow' };
+
+/** One side of newEncounter: a human, or the NPC above. */
+export const human = (build: Build): Combatant => ({ build, pilot: { kind: 'human' } });
+export const npc = (build: Build): Combatant => ({ build, pilot: { ...NPC } });
 
 export function ship(over: Partial<Ship> = {}): Ship {
   return {
@@ -43,7 +50,7 @@ export function encounter(range: RangeIndex, a: Partial<Ship> = {}, b: Partial<S
     range,
     phase: 'commit',
     ships: [ship(a), ship(b)],
-    pilots: ['human', 'ghost'],
+    pilots: [{ kind: 'human' }, { ...NPC }],
     identified: [false, false],
     commits: [null, null],
     redrawUsed: [false, false],

@@ -188,13 +188,13 @@ export function mountDevPanel(boot: () => Phaser.Game) {
     say(`Running ${SIM_ENCOUNTERS} AI-vs-AI encounters…`);
     await new Promise((r) => setTimeout(r, 30)); // let the message show before the page is busy
     const started = performance.now();
-    const now = await simulate(SIM_ENCOUNTERS);
+    const now = await simulate({ encounters: SIM_ENCOUNTERS });
     let file: SimTally | null = null;
     if (overrides.size) {
       // The simulation never waits on a timer or input, so the game cannot run while the file values are in.
       for (const path of overrides.keys()) setAt(path, defaults.get(path)!);
       try {
-        file = await simulate(SIM_ENCOUNTERS);
+        file = await simulate({ encounters: SIM_ENCOUNTERS });
       } finally {
         for (const [path, value] of overrides) setAt(path, value);
       }

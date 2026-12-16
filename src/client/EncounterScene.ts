@@ -6,12 +6,12 @@
  * Add ?watch to the URL to watch two AI captains play each other.
  */
 import * as Phaser from 'phaser';
-import { Captain } from '../ai/captain';
+import { npcCaptain } from '../ai/captain';
 import {
-  CAPTAINS,
   CARDS,
   CARD_ORDER,
   HULLS,
+  PERSONAS,
   RANGE_NAMES,
   TUNING,
   UI_TIMING,
@@ -22,15 +22,16 @@ import {
   type WeaponKind,
 } from '../data/tuning';
 import { damageAt, firesAt, rangesOf } from '../rules/cards';
-import { cardText, describePlayed } from '../rules/describe';
+import { cardText, describePilot, describePlayed } from '../rules/describe';
 import { runEncounter } from '../rules/driver';
-import { commitCost, newEncounter, rollBuild, validateCommit } from '../rules/encounter';
+import { commitCost, newEncounter, rollBuild, rollNpc, validateCommit, type Combatant } from '../rules/encounter';
 import { mulberry32, pick } from '../rules/rng';
 import {
   other,
   type Commit,
   type DisengageBlock,
   type GameEvent,
+  type Pilot,
   type PlayerView,
   type CardCount,
   type ShotView,
@@ -48,7 +49,8 @@ const BLOCKED: Record<DisengageBlock, string> = {
   hull: 'Not enough hull to pay the disengage toll.',
   scrambled: 'Scrambled: you cannot disengage this turn.',
 };
-const PILOT_NAMES = { human: 'HUMAN', ghost: 'GHOST' } as const;
+/** The pilot on the contact line: an NPC persona's name, or HUMAN. */
+const pilotTag = (p: Pilot) => (p.kind === 'npc' ? PERSONAS[p.persona].name.toUpperCase() : 'HUMAN');
 
 // Layout (1280 × 720).
 const VIEW = { x: 12, y: 8, w: 936, h: 400 };
@@ -154,10 +156,12 @@ export class EncounterScene extends Phaser.Scene {
     this.resetDraft();
     this.resetViewport();
     const rng = mulberry32((Math.random() * 2 ** 32) >>> 0);
-    const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng, this.watch ? ['ghost', 'ghost'] : ['human', 'ghost']);
-    const captains = Object.values(CAPTAINS);
-    const me = this.watch ? new Captain(pick(captains, rng), rng) : new LocalController((p) => this.onPending(p));
-    const enemy = new Captain(pick(captains, rng), rng);
+    const npc = this.watch ? rollNpc(rng) : null;
+    const you: Combatant = npc ?? { build: rollBuild(rng), pilot: { kind: 'human' } };
+    const them = rollNpc(rng);
+    const e = newEncounter([you, them], rng);
+    const me = npc ? npcCaptain(npc.pilot.persona, rng) : new LocalController((p) => this.onPending(p));
+    const enemy = npcCaptain(them.pilot.persona, rng);
 
     void runEncounter(e, [me, enemy], rng, {
       onEvent: async (step, view, events) => {
@@ -459,7 +463,7 @@ export class EncounterScene extends Phaser.Scene {
 
     // HUD: who it is, its hull, the threat. Unknown-yellow until the pilot is identified, then hostile.
     const hull = e.hullClass ? HULLS[e.hullClass] : null;
-    this.label(24, 16, `CONTACT: ${e.pilot ? PILOT_NAMES[e.pilot] : 'UNKNOWN'} · ${hull ? hull.name.toUpperCase() : 'UNKNOWN HULL'}`, 16, them);
+    this.label(24, 16, `CONTACT: ${e.pilot ? pilotTag(e.pilot) : 'UNKNOWN'} · ${hull ? hull.name.toUpperCase() : 'UNKNOWN HULL'}`, 16, them);
     this.label(560, 18, 'HULL', 13, P.dim);
     this.bar(602, 18, 150, 14, e.hp, e.maxHp, them);
     this.label(758, 17, `${e.hp}/${e.maxHp}`, 13);
@@ -684,7 +688,7 @@ export class EncounterScene extends Phaser.Scene {
       title = 'BOTH DISENGAGED';
       lines.push(`Both ships leave, and nobody wins. You paid ${r.toll[me]} hull.`);
     }
-    lines.push(v.enemy.pilot ? `The pilot was ${v.enemy.pilot === 'human' ? 'a human' : 'a ghost'}.` : 'You never identified the pilot.');
+    lines.push(v.enemy.pilot ? `The pilot was ${describePilot(v.enemy.pilot)}.` : 'You never identified the pilot.');
     lines.push(this.watch ? 'Next encounter in a moment.' : 'Space or click for a new encounter.');
 
     // The box and its title in the winner's color: yours, theirs, or neither.
@@ -823,7 +827,7 @@ export class EncounterScene extends Phaser.Scene {
       case 'identified':
         if (ev.side === me) {
           this.sfx.play('identify');
-          this.float(CX, 96, 'PILOT IDENTIFIED', 15, them);
+          this.float(CX, 96, `PILOT IDENTIFIED: ${pilotTag(ev.pilot)}`, 15, them);
         }
         return false;
       case 'destroyed':

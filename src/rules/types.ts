@@ -1,4 +1,4 @@
-import type { CardId, HullClassId, RangeIndex } from '../data/tuning';
+import type { CardId, HullClassId, PersonaId, RangeIndex } from '../data/tuning';
 import type { RngState } from './rng';
 
 /** The two ships. The rules never act on which one is a human; they only carry the pilot label for sensors to reveal. */
@@ -15,8 +15,12 @@ export interface Commit {
   disengage: boolean;
 }
 
-/** Who flies a ship. Hidden from the enemy until their sensors identify it (SPEC: hidden pilot). */
-export type PilotKind = 'human' | 'ghost';
+/**
+ * Who flies a ship, hidden from the enemy until their sensors identify it (SPEC: hidden pilot):
+ * a person, or the AI flying as one of the NPC personas in tuning.ts.
+ */
+export type Pilot = { kind: 'human' } | NpcPilot;
+export type NpcPilot = { kind: 'npc'; persona: PersonaId };
 
 /** Tackle holding a ship: what landed on it last resolution, in effect for the turn after. */
 export interface TackleEffect {
@@ -127,8 +131,8 @@ export type EventBody =
   | { type: 'hit'; side: Side; target: Side; card: CardId; damage: number; blocked: number }
   /** A ship's sensors now see deeper or shallower (TUNING.reveal) for next turn. */
   | { type: 'revealLevelChanged'; side: Side; from: number; to: number }
-  /** Side `side` has identified the enemy pilot. Happens once per side. */
-  | { type: 'identified'; side: Side }
+  /** Side `side` has identified the enemy pilot, `pilot`. Happens once per side. */
+  | { type: 'identified'; side: Side; pilot: Pilot }
   /** Hull at 0. */
   | { type: 'destroyed'; side: Side }
   | { type: 'encounterOver'; result: Result };
@@ -146,7 +150,7 @@ export interface Encounter {
   range: RangeIndex;
   phase: Phase;
   ships: [Ship, Ship];
-  pilots: [PilotKind, PilotKind];
+  pilots: [Pilot, Pilot];
   /** identified[s]: side s has seen the enemy pilot. Once true, it stays true for the encounter. */
   identified: [boolean, boolean];
   commits: [Commit | null, Commit | null];
@@ -205,7 +209,7 @@ export interface PlayerView {
   };
   enemy: {
     hullClass: HullClassId | null;
-    pilot: PilotKind | null;
+    pilot: Pilot | null;
     hp: number;
     maxHp: number;
     handCount: number;

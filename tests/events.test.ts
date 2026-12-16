@@ -1,14 +1,14 @@
 /** Every gameplay moment is recorded as an event, and the log is written from them. */
 import { describe, expect, it } from 'vitest';
-import { CAPTAINS, CARDS, TUNING } from '../src/data/tuning';
-import { Captain } from '../src/ai/captain';
+import { CARDS, PERSONAS, TUNING } from '../src/data/tuning';
+import { npcCaptain } from '../src/ai/captain';
 import { logLines } from '../src/rules/describe';
 import { runEncounter } from '../src/rules/driver';
-import { applyCommits, newEncounter, rollBuild } from '../src/rules/encounter';
+import { applyCommits, newEncounter, rollNpc } from '../src/rules/encounter';
 import { mulberry32 } from '../src/rules/rng';
 import type { Encounter, EventType, GameEvent } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
-import { commit, encounter, exchange, nextTurn, pinBands } from './fixtures';
+import { NPC, commit, encounter, exchange, nextTurn, pinBands } from './fixtures';
 
 pinBands();
 
@@ -144,6 +144,8 @@ describe('events', () => {
         'Web lands: Thrust costs +1 next turn',
         'Siege Lance hits for 5 (5 blocked)',
         'Pulse Laser hits for 2',
+        `identifies the pilot: ${PERSONAS[NPC.persona].name}, an NPC. ${PERSONAS[NPC.persona].blurb}`,
+        'identifies the pilot: a human.',
         'reveals nothing',
         'reveals Thrust out',
         'range Close → Medium',
@@ -155,10 +157,10 @@ describe('events', () => {
 
   it('the driver hands every event to the screen exactly once, in order', async () => {
     const rng = mulberry32(7);
-    const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng, ['ghost', 'ghost']);
+    const e = newEncounter([rollNpc(rng, { persona: 'marrow' }), rollNpc(rng, { persona: 'quorne' })], rng);
     const seen: GameEvent[] = [];
     const steps: string[] = [];
-    await runEncounter(e, [new Captain(CAPTAINS.reckless, rng), new Captain(CAPTAINS.cagey, rng)], rng, {
+    await runEncounter(e, [npcCaptain('marrow', rng), npcCaptain('quorne', rng)], rng, {
       maxTurns: 60,
       onEvent: (step, _view, events) => {
         steps.push(step);

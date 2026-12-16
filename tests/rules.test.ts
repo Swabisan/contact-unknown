@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CARDS, HULLS, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
+import { CARDS, HULLS, PERSONAS, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
 import { runEncounter, type Controller } from '../src/rules/driver';
 import {
   NO_TACKLE,
@@ -9,6 +9,7 @@ import {
   redraw,
   redrawBlock,
   rollBuild,
+  rollNpc,
   startTurn,
   validateCommit,
 } from '../src/rules/encounter';
@@ -18,7 +19,7 @@ import { mulberry32 } from '../src/rules/rng';
 import { maxVolley } from '../src/rules/threat';
 import type { Encounter, PlayerView } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
-import { commit, encounter, exchange, nextTurn, pinBands } from './fixtures';
+import { NPC, commit, encounter, exchange, human, nextTurn, npc, pinBands } from './fixtures';
 
 pinBands();
 
@@ -37,12 +38,25 @@ describe('builds', () => {
       for (const c of counts.values()) expect(c).toBeLessThanOrEqual(TUNING.maxCopies);
     }
   });
+
+  it('an NPC flies the hull class and persona it is given, and picks any one of each that is not', () => {
+    const rng = mulberry32(3);
+    const set = rollNpc(rng, { hullClass: 'monitor', persona: 'quorne' });
+    expect(set.build.hullClass).toBe('monitor');
+    expect(set.pilot).toEqual({ kind: 'npc', persona: 'quorne' });
+    const seen = new Set<string>();
+    for (let n = 0; n < 200; n++) {
+      const c = rollNpc(rng);
+      seen.add(`${c.build.hullClass} ${c.pilot.persona}`);
+    }
+    expect(seen.size).toBe(Object.keys(HULLS).length * Object.keys(PERSONAS).length);
+  });
 });
 
 describe('turn start', () => {
   it('draws to hand size, gains energy, caps it, and starts at Long', () => {
     const rng = mulberry32(2);
-    const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng, ['human', 'ghost']);
+    const e = newEncounter([human(rollBuild(rng)), npc(rollBuild(rng))], rng);
     startTurn(e, rng);
     expect(e.range).toBe(0);
     expect(e.ships[0].hand).toHaveLength(TUNING.handSize);
@@ -495,7 +509,7 @@ describe('Redraw', () => {
 
   it('the driver asks again with the new hand, and a second request commits nothing', async () => {
     const rng = mulberry32(5);
-    const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng, ['human', 'ghost']);
+    const e = newEncounter([human(rollBuild(rng)), npc(rollBuild(rng))], rng);
     const seen: PlayerView[] = [];
     let asks = 0;
     const roomOnce: Controller = {
@@ -536,12 +550,12 @@ describe('hidden pilot', () => {
     expect(viewFor(e, 0).enemy.pilot).toBeNull();
     exchange(e, { thrust: 1 }, {});
     expect(e.range).toBe(2);
-    expect(viewFor(e, 0).enemy.pilot).toBe('ghost');
-    expect(viewFor(e, 1).enemy.pilot).toBe('human');
+    expect(viewFor(e, 0).enemy.pilot).toEqual(NPC);
+    expect(viewFor(e, 1).enemy.pilot).toEqual({ kind: 'human' });
     nextTurn(e);
     exchange(e, { thrust: -1 }, {});
     expect(e.range).toBe(1);
-    expect(viewFor(e, 0).enemy.pilot).toBe('ghost');
+    expect(viewFor(e, 0).enemy.pilot).toEqual(NPC);
   });
 });
 

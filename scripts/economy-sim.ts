@@ -11,7 +11,7 @@
  * file models it from SPEC.md (Run, Goal). PACE and PLAYERS describe the simulated people,
  * not the game, so they live here and not in tuning.ts.
  */
-import { Captain, preferredRange } from '../src/ai/captain';
+import { npcCaptain, preferredRange } from '../src/ai/captain';
 import {
   CAPTAINS,
   CARDS,
@@ -27,7 +27,7 @@ import {
 } from '../src/data/tuning';
 import { damageAt, firesAt } from '../src/rules/cards';
 import { runEncounter, type Controller } from '../src/rules/driver';
-import { EMPTY_COMMIT, buildList, commitCost, newEncounter, rollBuild, validateCommit } from '../src/rules/encounter';
+import { EMPTY_COMMIT, buildList, commitCost, newEncounter, rollBuild, rollNpc, validateCommit } from '../src/rules/encounter';
 import { mulberry32, pick, shuffle, type Rng } from '../src/rules/rng';
 import type { Commit, Played, PlayerView, Result } from '../src/rules/types';
 
@@ -347,16 +347,16 @@ async function playSession(kind: Kind, seed: number, limitSec: number): Promise<
   let run = startRun();
 
   while (now < limitSec) {
-    const enemyBuild = rollBuild(rng);
-    const captain = pick(Object.values(CAPTAINS), rng);
-    const e = newEncounter([{ hullClass: run.hullClass, cards: run.deck }, enemyBuild], rng, ['human', 'ghost']);
+    const enemy = rollNpc(rng);
+    const captain = npcCaptain(enemy.pilot.persona, rng);
+    const e = newEncounter([{ build: { hullClass: run.hullClass, cards: run.deck }, pilot: { kind: 'human' } }, enemy], rng);
     e.ships[0].hp = run.hull; // hull damage and tolls carry through the run
 
     const t = emptyTurnStats();
     const left: CardId[] = [];
     let seconds = 0;
     let energyAfterCommit = 0;
-    const result: Result | null = await runEncounter(e, [player, new Captain(captain, rng)], rng, {
+    const result: Result | null = await runEncounter(e, [player, captain], rng, {
       maxTurns: MAX_TURNS,
       onEvent: (event, view) => {
         const v = view(0);
@@ -400,7 +400,7 @@ async function playSession(kind: Kind, seed: number, limitSec: number): Promise<
     const me = e.ships[0];
     run.deck = buildList(me);
     run.hull = me.hp;
-    const vs = `vs ${captain.name} ${HULLS[enemyBuild.hullClass].name}`;
+    const vs = `vs ${captain.def.name} ${HULLS[enemy.build.hullClass].name}`;
     const fight = `fight ${s.encounters} (${e.turn} turn${e.turn === 1 ? '' : 's'}) ${vs}`;
     const ran = !!result && result.how !== 'hull' && result.winner !== 0;
     if (ran) mark('disengage');

@@ -3,12 +3,12 @@
  * The test suite uses it as a first look at balance, and the dev panel runs it
  * against whatever values are live, so two runs with different numbers compare fairly.
  */
-import { CAPTAINS, type HullClassId } from '../data/tuning';
+import type { HullClassId } from '../data/tuning';
 import { runEncounter } from '../rules/driver';
-import { newEncounter, rollBuild } from '../rules/encounter';
-import { mulberry32, pick } from '../rules/rng';
+import { newEncounter, rollNpc, type Combatant } from '../rules/encounter';
+import { mulberry32, type Rng } from '../rules/rng';
 import { SIDES, type Encounter, type Result } from '../rules/types';
-import { Captain } from './captain';
+import { npcCaptain, type Captain } from './captain';
 
 export interface WinCount {
   fights: number;
@@ -30,16 +30,20 @@ export interface SimTally {
   byCaptain: Record<string, WinCount>;
 }
 
-/**
- * Seeds 1 to `encounters`, so the same numbers always give the same result.
- * `onEncounter` sees each encounter when it ends (result null: it ran out of turns), for
- * tallies of its own from the events.
- */
-export async function simulate(
-  encounters = 500,
-  maxTurns = 60,
-  onEncounter?: (e: Encounter, result: Result | null) => void,
-): Promise<SimTally> {
+export interface SimOptions {
+  /** Fights, with seeds 1 to this, so the same numbers always give the same result. */
+  encounters?: number;
+  /** A fight still going after this many turns counts as unfinished. */
+  maxTurns?: number;
+  /** The two ships and their pilots, both NPCs. Default: a random hull class and persona each (rollNpc). */
+  combatants?: (rng: Rng) => [Combatant, Combatant];
+  /** Sees each encounter when it ends (result null: it ran out of turns), for tallies of its own from the events. */
+  onEncounter?: (e: Encounter, result: Result | null) => void;
+}
+
+/** AI against AI, each ship flown by its persona's captain. */
+export async function simulate(options: SimOptions = {}): Promise<SimTally> {
+  const { encounters = 500, maxTurns = 60, combatants = (rng: Rng) => [rollNpc(rng), rollNpc(rng)], onEncounter } = options;
   const t: SimTally = {
     encounters,
     finished: 0,
@@ -62,9 +66,11 @@ export async function simulate(
 
   for (let seed = 1; seed <= encounters; seed++) {
     const rng = mulberry32(seed);
-    const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng, ['ghost', 'ghost']);
-    const captains = Object.values(CAPTAINS);
-    const sides: [Captain, Captain] = [new Captain(pick(captains, rng), rng), new Captain(pick(captains, rng), rng)];
+    const e = newEncounter(combatants(rng), rng);
+    const sides = e.pilots.map((p) => {
+      if (p.kind !== 'npc') throw new Error('simulate: both pilots must be NPCs');
+      return npcCaptain(p.persona, rng);
+    }) as [Captain, Captain];
     const result = await runEncounter(e, sides, rng, { maxTurns });
     onEncounter?.(e, result);
     if (!result) {

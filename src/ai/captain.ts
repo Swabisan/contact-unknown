@@ -7,7 +7,7 @@
  * and plays the best. The captain's numbers are what it values, in points of damage dealt, so its
  * habits (where it heads, when it shields, when it banks, when it runs) are tells a player can learn.
  */
-import { CARDS, HULLS, TUNING, type CaptainDef, type CardId, type RangeIndex } from '../data/tuning';
+import { CAPTAINS, CARDS, HULLS, PERSONAS, TUNING, type CaptainDef, type CardId, type PersonaId, type RangeIndex } from '../data/tuning';
 import { damageAt, firesAt, landsAtOnce } from '../rules/cards';
 import type { CommitAnswer, Controller } from '../rules/driver';
 import { EMPTY_COMMIT, commitCost, validateCommit } from '../rules/encounter';
@@ -126,6 +126,11 @@ function* allCommits(handSize: number): Generator<Commit> {
       for (const brace of [false, true]) yield { cards, thrust, brace, disengage: false };
     }
   }
+}
+
+/** The AI flying an NPC: the captain its persona flies by. */
+export function npcCaptain(persona: PersonaId, rng: Rng): Captain {
+  return new Captain(CAPTAINS[PERSONAS[persona].captain], rng);
 }
 
 export class Captain implements Controller {

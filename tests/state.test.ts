@@ -4,11 +4,11 @@
  * If this fails, some state has moved outside the object: a closure, a class instance, a Map.
  */
 import { describe, expect, it } from 'vitest';
-import { CAPTAINS, type CaptainDef } from '../src/data/tuning';
-import { Captain } from '../src/ai/captain';
+import { CAPTAINS } from '../src/data/tuning';
+import { Captain, npcCaptain } from '../src/ai/captain';
 import { runEncounter } from '../src/rules/driver';
-import { newEncounter, rollBuild } from '../src/rules/encounter';
-import { mulberry32, pick, rngFrom, type Rng } from '../src/rules/rng';
+import { newEncounter, rollNpc } from '../src/rules/encounter';
+import { mulberry32, rngFrom, type Rng } from '../src/rules/rng';
 import type { Encounter } from '../src/rules/types';
 
 const SAVE_AT_TURN = 3;
@@ -18,9 +18,9 @@ describe('state in one object', () => {
     let checked = 0;
     for (let seed = 1; seed <= 40; seed++) {
       const rng = mulberry32(seed);
-      const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng, ['ghost', 'ghost']);
-      const defs: CaptainDef[] = [pick(Object.values(CAPTAINS), rng), pick(Object.values(CAPTAINS), rng)];
-      const crew = (r: Rng): [Captain, Captain] => [new Captain(defs[0], r), new Captain(defs[1], r)];
+      const sides = [rollNpc(rng), rollNpc(rng)] as const;
+      const e = newEncounter([...sides], rng);
+      const crew = (r: Rng): [Captain, Captain] => [npcCaptain(sides[0].pilot.persona, r), npcCaptain(sides[1].pilot.persona, r)];
       if (await runEncounter(e, crew(rng), rng, { maxTurns: SAVE_AT_TURN })) continue; // over before the save point
 
       const saved = JSON.parse(JSON.stringify(e)) as Encounter;
@@ -37,7 +37,7 @@ describe('state in one object', () => {
 
   it('refuses a random stream that is not the encounter’s own', async () => {
     const rng = mulberry32(1);
-    const e = newEncounter([rollBuild(rng), rollBuild(rng)], rng, ['ghost', 'ghost']);
+    const e = newEncounter([rollNpc(rng), rollNpc(rng)], rng);
     const other = mulberry32(1);
     await expect(runEncounter(e, [new Captain(CAPTAINS.cagey, other), new Captain(CAPTAINS.cagey, other)], other)).rejects.toThrow(
       /random stream/,

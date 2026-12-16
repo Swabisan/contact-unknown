@@ -6,10 +6,12 @@ import {
   CARDS,
   CARD_ORDER,
   HULLS,
+  PERSONAS,
   TUNING,
   type CardDef,
   type CardId,
   type HullClassId,
+  type PersonaId,
   type RangeIndex,
   type WeaponKind,
 } from '../data/tuning';
@@ -22,7 +24,8 @@ import {
   type DisengageBlock,
   type Encounter,
   type EventBody,
-  type PilotKind,
+  type NpcPilot,
+  type Pilot,
   type Played,
   type Result,
   type Ship,
@@ -33,6 +36,12 @@ import {
 export interface Build {
   hullClass: HullClassId;
   cards: CardId[];
+}
+
+/** One side of an encounter: the ship's build and who flies it. */
+export interface Combatant {
+  build: Build;
+  pilot: Pilot;
 }
 
 export const EMPTY_COMMIT: Commit = { cards: [], thrust: 0, brace: false, disengage: false };
@@ -58,6 +67,16 @@ export function rollBuild(rng: Rng, hullClass?: HullClassId): Build {
   return { hullClass: hc, cards };
 }
 
+/**
+ * An NPC: a random build of `hullClass` flown by `persona` (SPEC, Multiplayer: hidden pilot).
+ * Either one not given is picked at random, so an encounter can set the ship, the pilot, both or neither.
+ */
+export function rollNpc(rng: Rng, choice: { hullClass?: HullClassId; persona?: PersonaId } = {}): Combatant & { pilot: NpcPilot } {
+  const build = rollBuild(rng, choice.hullClass);
+  const persona = choice.persona ?? pick(Object.keys(PERSONAS) as PersonaId[], rng);
+  return { build, pilot: { kind: 'npc', persona } };
+}
+
 export function newShip(build: Build, rng: Rng): Ship {
   const hull = HULLS[build.hullClass].hull;
   return {
@@ -77,13 +96,13 @@ export function newShip(build: Build, rng: Rng): Ship {
  * A new encounter. It keeps `rng`'s state (Encounter.rng), so pass the same `rng` to
  * runEncounter and to the AI captains, and the saved encounter knows where the stream is.
  */
-export function newEncounter(builds: [Build, Build], rng: SeededRng, pilots: [PilotKind, PilotKind]): Encounter {
+export function newEncounter(sides: [Combatant, Combatant], rng: SeededRng): Encounter {
   const e: Encounter = {
     turn: 0,
     range: TUNING.startRange,
     phase: 'commit',
-    ships: [newShip(builds[0], rng), newShip(builds[1], rng)],
-    pilots,
+    ships: [newShip(sides[0].build, rng), newShip(sides[1].build, rng)],
+    pilots: [{ ...sides[0].pilot }, { ...sides[1].pilot }],
     identified: [false, false],
     commits: [null, null],
     redrawUsed: [false, false],
@@ -458,6 +477,6 @@ export function noteIdentification(e: Encounter) {
   for (const s of SIDES) {
     if (e.identified[s] || revealLevel(e, s) < TUNING.reveal.pilot) continue;
     e.identified[s] = true;
-    emit(e, { type: 'identified', side: s });
+    emit(e, { type: 'identified', side: s, pilot: { ...e.pilots[other(s)] } });
   }
 }

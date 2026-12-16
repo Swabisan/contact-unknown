@@ -94,7 +94,7 @@ async function measure(bands: Bands, fights: number): Promise<Stats> {
   const saved = WEAPON_KINDS.map((k) => TUNING.weapons[k].bands);
   for (const k of WEAPON_KINDS) TUNING.weapons[k].bands = [...bands[k]];
   try {
-    const tally = await simulate(fights, 60, collect);
+    const tally = await simulate({ encounters: fights, onEncounter: collect });
     return { ...stats, tally };
   } finally {
     WEAPON_KINDS.forEach((k, i) => (TUNING.weapons[k].bands = saved[i]));

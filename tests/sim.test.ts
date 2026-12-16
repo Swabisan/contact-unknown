@@ -4,7 +4,7 @@ import { formatTally, simulate } from '../src/ai/sim';
 
 describe('AI vs AI', () => {
   it('500 encounters all finish', async () => {
-    const tally = await simulate(500);
+    const tally = await simulate({ encounters: 500 });
     console.log(formatTally(tally));
     expect(tally.unfinished).toBe(0);
   });

@@ -181,7 +181,9 @@ export interface CaptainDef {
   threatNoiseSpread: number; // up to threatNoiseMin + threatNoiseSpread
 }
 
-export const CAPTAINS: Record<'reckless' | 'cagey', CaptainDef> = {
+export type CaptainId = 'reckless' | 'cagey';
+
+export const CAPTAINS: Record<CaptainId, CaptainDef> = {
   reckless: {
     name: 'Reckless',
     closeBias: 0.6,
@@ -230,6 +232,25 @@ export const CAPTAINS: Record<'reckless' | 'cagey', CaptainDef> = {
     threatNoiseMin: 0.75,
     threatNoiseSpread: 0.5,
   },
+};
+
+/**
+ * The NPC pilots (SPEC, Multiplayer: hidden pilot). A persona is the name the enemy's sensors
+ * reveal at Close and the captain it flies by, so its habits are tells a player can learn.
+ * Any persona can fly any hull class: an encounter picks the two apart (rollNpc).
+ */
+export interface PersonaDef {
+  name: string;
+  captain: CaptainId;
+  /** Its habits in one line, for the log when its pilot is identified. */
+  blurb: string;
+}
+
+export type PersonaId = 'marrow' | 'quorne';
+
+export const PERSONAS: Record<PersonaId, PersonaDef> = {
+  marrow: { name: 'Kesh Marrow', captain: 'reckless', blurb: 'Closes in fast and rarely runs.' },
+  quorne: { name: 'Ilse Quorne', captain: 'cagey', blurb: 'Keeps the range open, shields early, runs when hurt.' },
 };
 
 export const UI_TIMING = {

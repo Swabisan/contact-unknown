@@ -1,7 +1,7 @@
 /** Short text for log lines and result screens. Shared by the rules and the client. */
-import { CARDS, RANGE_NAMES, type CardDef, type CardId } from '../data/tuning';
+import { CARDS, PERSONAS, RANGE_NAMES, type CardDef, type CardId } from '../data/tuning';
 import { bestRange } from './cards';
-import type { GameEvent, LogLine, Played, Side } from './types';
+import type { GameEvent, LogLine, Pilot, Played, Side } from './types';
 
 /**
  * A card's rules text with its current stats filled in, so the text follows any change to the numbers.
@@ -29,6 +29,11 @@ function tackleText(id: CardId): string {
   if (c.scramble) return 'no Thrust, maneuvers or disengage next turn';
   if (c.tractor) return `pulled ${c.tractor} band${c.tractor === 1 ? '' : 's'} closer next turn`;
   return `Thrust costs +${c.web ?? 0} next turn`;
+}
+
+/** Who a pilot is: an NPC persona's name, or a human. */
+export function describePilot(p: Pilot): string {
+  return p.kind === 'npc' ? `${PERSONAS[p.persona].name}, an NPC` : 'a human';
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -76,10 +81,13 @@ export function describeEvent(ev: GameEvent): { actor: Side | null; text: string
       return { actor: ev.side, text: `${CARDS[ev.card].name} hits for ${ev.damage}${ev.blocked ? ` (${ev.blocked} blocked)` : ''}` };
     case 'destroyed':
       return { actor: ev.side, text: 'hull breached: destroyed' };
+    case 'identified': {
+      const habits = ev.pilot.kind === 'npc' ? ` ${PERSONAS[ev.pilot.persona].blurb}` : '';
+      return { actor: ev.side, text: `identifies the pilot: ${describePilot(ev.pilot)}.${habits}` };
+    }
     case 'turnStarted':
     case 'committed':
     case 'revealLevelChanged':
-    case 'identified':
     case 'encounterOver':
       return null;
   }
