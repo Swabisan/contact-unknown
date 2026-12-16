@@ -39,6 +39,7 @@ import {
 } from '../rules/types';
 import { countCards } from '../rules/view';
 import { LocalController, type Pending } from './LocalController';
+import { Effects, bend, fixed, lerp, toward, type Anchor, type Point, type Tint } from './fx';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { Sfx } from './sfx';
 
@@ -78,9 +79,18 @@ const STARS = { count: 160, brightShare: 0.07, seed: 1977, farthest: 0.25 };
 const STAR_QUIET = { top: 58, right: 180, fade: 30 };
 /** How far the enemy ship bobs and rolls at full size, in pixels and degrees: it shrinks with the ship at Long. */
 const BOB = { px: 4, rollDeg: 1.2 };
+/** Your shield: an arc across the bottom of the canopy, centered below it. */
+const CANOPY = { y: GRID_BOTTOM + 260, r: 330, from: Math.PI * 1.22, to: Math.PI * 1.78 };
+/** The enemy's shield, and Tackle closing on it: an ellipse round the ship at full size. */
+const SHIELD = { rx: 118, ry: 54 };
+/** How far from the middle of the canopy's bottom edge each kind of your weapon fires from. */
+const LAUNCHER: Record<WeaponKind, number> = { missile: 320, kinetic: 120, energy: 36 };
+/** A weapon dealing `heavyAt` or more is drawn as one heavy shot; a lighter one as a salvo of `count`. */
+const SALVO = { heavyAt: 6, count: 3 };
 const halfWidth = (y: number) => ((y - HORIZON) / (GRID_BOTTOM - HORIZON)) * RAIL_SPREAD;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /** 0 → 1 → 0 once every `ms`, smoothly. */
 const wave = (now: number, ms: number, phase = 0) => 0.5 - 0.5 * Math.cos(((now / ms + phase) % 1) * Math.PI * 2);
 
@@ -119,9 +129,12 @@ type ButtonState = 'idle' | 'on' | 'off' | 'main';
 /** A shot in flight toward you, drawn on the grid: it steps one band nearer each turn. */
 interface ShotMark {
   obj: Phaser.GameObjects.Container;
-  x: number;
+  x: number; // where it sits on the grid
   y: number;
+  card: CardId;
 }
+
+type HitEvent = Extract<GameEvent, { type: 'hit' }>;
 
 export class EncounterScene extends Phaser.Scene {
   private backdrop!: Phaser.GameObjects.Container; // space, under everything: redrawn when the palette changes
@@ -141,6 +154,12 @@ export class EncounterScene extends Phaser.Scene {
   private shipRange: RangeIndex | null = null;
   private shipGone = false;
   private shots = new Map<string, ShotMark>();
+  private unlaunched: ShotMark[] = []; // new marks, unseen at the enemy ship until their launch effect sends them out
+  private landing: ShotMark[] = []; // marks whose shot landed, waiting for the hit, intercept or dodge that ends them
+  private charged: { mine: boolean; card: CardId; from: Anchor }[] = []; // energy weapons that charged this turn, to fire as they hit
+  private effects!: Effects;
+  private jink = { x: 0 }; // the enemy ship's sideways jink from a dodge, at full size
+  private salvoSide = 1; // which side of the canopy your next weapon fires from
   private resultReady = false;
   private banners = 0; // banners on screen now
   private floats = new Map<string, number>(); // floating texts on screen now, by where they started
@@ -174,6 +193,7 @@ export class EncounterScene extends Phaser.Scene {
     this.shipBody = this.add.container(0, 0);
     this.ship.add(this.shipBody);
     this.shotLayer = this.add.container(0, 0).setDepth(2);
+    this.effects = new Effects(this, 2.5, VIEW);
     this.fx = this.add.container(0, 0).setDepth(3);
     this.overlay = this.add.container(0, 0).setDepth(4);
     const onKey = (ev: KeyboardEvent) => this.onKey(ev);
@@ -230,8 +250,17 @@ export class EncounterScene extends Phaser.Scene {
     this.shipLook = '';
     this.shipRange = null;
     this.shipGone = false;
-    for (const s of this.shots.values()) s.obj.destroy();
+    for (const m of [...this.shots.values(), ...this.landing]) {
+      this.tweens.killTweensOf(m.obj);
+      m.obj.destroy();
+    }
     this.shots.clear();
+    this.unlaunched = [];
+    this.landing = [];
+    this.charged = [];
+    this.effects.clear();
+    this.tweens.killTweensOf(this.jink);
+    this.jink.x = 0;
     this.tweens.killTweensOf(this.fx.list);
     this.fx.removeAll(true);
     this.banners = 0;
@@ -477,11 +506,13 @@ export class EncounterScene extends Phaser.Scene {
     }
   }
 
-  /** Motion that never stops: drifting stars, the bobbing ship, the active band's pulse and crawling static. */
+  /** Every frame: the combat effects, and motion that never stops: drifting stars, the bobbing ship, the active band's pulse and crawling static. */
   update() {
     const now = this.time.now;
     const a = UI_TIMING.ambient;
     this.drawStars(now);
+    this.effects.update(now);
+    this.shipBody.x = this.jink.x;
     this.shipBody.y = (wave(now, a.bobMs) - 0.5) * 2 * BOB.px;
     this.shipBody.angle = (wave(now, a.bobMs * 1.618, 0.3) - 0.5) * 2 * BOB.rollDeg;
     this.drawPulse(now);
@@ -625,8 +656,9 @@ export class EncounterScene extends Phaser.Scene {
 
   /**
    * Shots in flight toward you, on the grid line of the turn they land: two turns out on the
-   * Long line, one on Medium, this turn on Close. New ones fly out of the enemy, waiting ones
-   * step one line nearer each turn, and landed ones drop out of sight.
+   * Long line, one on Medium, this turn on Close. Waiting ones step one line nearer each turn.
+   * A new one waits unseen at the enemy ship until its launch effect sends it out (launchMark),
+   * and a landed one waits in place for its hit, intercept or dodge (takeLanding).
    */
   private placeShots(v: PlayerView) {
     const want = new Map<string, { shot: ShotView; x: number; y: number; lane: number }>();
@@ -645,14 +677,8 @@ export class EncounterScene extends Phaser.Scene {
     for (const [key, mark] of this.shots) {
       if (want.has(key)) continue;
       this.shots.delete(key);
-      this.tweens.add({
-        targets: mark.obj,
-        y: GRID_BOTTOM + 30,
-        alpha: 0,
-        scale: 1.6,
-        duration: UI_TIMING.moveMs,
-        onComplete: () => mark.obj.destroy(),
-      });
+      this.unlaunched = this.unlaunched.filter((m) => m !== mark);
+      this.landing.push(mark);
     }
     for (const [key, w] of want) {
       const old = this.shots.get(key);
@@ -666,12 +692,45 @@ export class EncounterScene extends Phaser.Scene {
         }
         continue;
       }
-      const obj = this.add.container(this.ship.x, this.ship.y);
+      const obj = this.add.container(this.ship.x, this.ship.y).setAlpha(0);
       drawShotMark(this, obj, w.shot);
       this.shotLayer.add(obj);
-      this.tweens.add({ targets: obj, x: w.x, y: w.y, duration: UI_TIMING.moveMs, ease: 'Sine.easeOut' });
-      this.shots.set(key, { obj, x: w.x, y: w.y });
+      const mark = { obj, x: w.x, y: w.y, card: w.shot.card };
+      this.shots.set(key, mark);
+      this.unlaunched.push(mark);
     }
+  }
+
+  /** Send out the mark waiting at the enemy ship for this card's launch; null if none waits. */
+  private launchMark(card: CardId): ShotMark | null {
+    const i = this.unlaunched.findIndex((m) => m.card === card);
+    if (i < 0) return null;
+    const [mark] = this.unlaunched.splice(i, 1);
+    this.flyMark(mark);
+    return mark;
+  }
+
+  /** A mark flies out of the enemy ship to its place on the grid. */
+  private flyMark(m: ShotMark) {
+    this.tweens.killTweensOf(m.obj);
+    m.obj.setPosition(this.ship.x, this.ship.y).setAlpha(1).setScale(0.4);
+    this.tweens.add({ targets: m.obj, x: m.x, y: m.y, scale: 1, duration: UI_TIMING.moveMs, ease: 'Sine.easeOut' });
+  }
+
+  /** A landed mark no event called for (the shot escaped by a disengage, say) drops out of sight. */
+  private dropMark(m: ShotMark) {
+    this.tweens.add({ targets: m.obj, y: GRID_BOTTOM + 30, alpha: 0, scale: 1.6, duration: UI_TIMING.moveMs, onComplete: () => m.obj.destroy() });
+  }
+
+  /** Take away the mark of a shot landing on you, and say where it was; null if it has none (energy lands the turn it fires). */
+  private takeLanding(card: CardId): Point | null {
+    const i = this.landing.findIndex((m) => m.card === card);
+    if (i < 0) return null;
+    const [mark] = this.landing.splice(i, 1);
+    this.tweens.killTweensOf(mark.obj);
+    const at = { x: mark.obj.x, y: mark.obj.y };
+    mark.obj.destroy();
+    return at;
   }
 
   private drawPlayer(v: PlayerView) {
@@ -859,94 +918,90 @@ export class EncounterScene extends Phaser.Scene {
 
   // ── Effects, from the events of a resolved turn ───────────────────
 
-  /** Play each event's effect in order, a beat apart. Stops early if a new encounter has begun. */
+  /**
+   * Play each event's effect in order, a beat apart. Effects overlap, so they make the turn no
+   * longer. Stops early if a new encounter has begun. Afterwards, shot marks no event called for
+   * go too: new ones fly out, landed ones drop out of sight.
+   */
   private async playEffects(events: GameEvent[], id: number) {
     for (const ev of events) {
       if (id !== this.encounterId) return;
-      if (this.effect(ev)) await wait(UI_TIMING.effectGapMs);
+      const ms = this.effect(ev);
+      if (ms > 0) await wait(ms);
     }
+    if (id !== this.encounterId) return;
+    for (const m of this.unlaunched.splice(0)) this.flyMark(m);
+    for (const m of this.landing.splice(0)) this.dropMark(m);
+    this.charged = [];
   }
 
-  /** The effect for one event. Returns whether it is worth a beat before the next. */
-  private effect(ev: GameEvent): boolean {
+  /** The effect for one event. Returns how long to wait before the next: a beat, longer for an explosion, or none. */
+  private effect(ev: GameEvent): number {
     const me = this.view?.side ?? 0;
     // Each effect in the color of the side that caused it.
     const them = P.enemy;
     const by = (side: number) => (side === me ? P.you : them);
     const shipY = () => this.ship.y;
+    const beat = UI_TIMING.effectGapMs;
     switch (ev.type) {
       case 'revealed':
         if (ev.side !== me) this.banner(`ENEMY · ${describePlayed(ev.played)}`, them);
-        return false;
+        return 0;
       case 'disengaged':
         this.sfx.play('disengage');
         if (ev.side === me) this.banner('YOU DISENGAGE', P.you);
         else this.shipLeaves();
-        return true;
+        return beat;
       case 'rangeChanged':
         this.sfx.play('move');
-        return true;
+        return beat;
       case 'redraw':
         if (ev.side !== me) this.banner('ENEMY · Redraw: a new hand', them);
-        return false;
+        return 0;
       case 'pulled':
         this.float(CX, ev.side === me ? 330 : shipY() - 40, ev.side === me ? 'TRACTOR PULLS YOU IN' : 'PULLED IN', 15, by(other(ev.side)));
-        return true;
+        return beat;
       case 'tackleBroken':
         this.float(CX, ev.side === me ? 330 : shipY() - 40, 'TACKLE BROKEN', 15, by(ev.side));
-        return true;
+        return beat;
       case 'shieldsUp':
         this.sfx.play('shield');
-        if (ev.side === me) this.shieldArc(P.you);
-        else this.ring(this.ship.x, shipY(), 90 * this.ship.scale, 50 * this.ship.scale, them);
-        return true;
+        if (ev.side === me) this.effects.canopy({ x: CX, y: CANOPY.y }, CANOPY.r, CANOPY.from, CANOPY.to, { ...tint(P.you), ms: UI_TIMING.fx.shieldMs });
+        else this.effects.bubble(this.onShip(), { ...tint(them), ms: UI_TIMING.fx.shieldMs, ...this.shieldSize() });
+        return beat;
       case 'launched':
         this.sfx.play('launch');
-        if (ev.side === me) this.streak(CX, VIEW.y + VIEW.h, this.ship.x, shipY(), kindColor(ev.card) ?? P.you);
-        return true;
+        if (ev.side === me) this.launchOut(ev.card);
+        else this.launchIn(ev.card);
+        return beat;
       case 'tackled':
         this.sfx.play('tackle');
         if (ev.target === me) this.banner(`${CARDS[ev.card].name.toUpperCase()} ON YOU · next turn: ${tackleOf(ev.card)}`, them);
-        else this.ring(this.ship.x, shipY(), 110 * this.ship.scale, 70 * this.ship.scale, P.you, 4);
-        return true;
+        else this.effects.net(this.onShip(), { ...tint(P.you), ms: UI_TIMING.fx.netMs, ...this.shieldSize() });
+        return beat;
       case 'shotDown':
         this.sfx.play('intercept');
-        this.float(ev.target === me ? CX + 160 : this.ship.x, ev.target === me ? GRID_BOTTOM - 20 : shipY() - 40, 'INTERCEPTED', 15, by(ev.target));
-        return true;
+        this.intercepted(ev.target === me, ev.card);
+        return beat;
       case 'dodged':
         this.sfx.play('dodge');
-        this.float(ev.target === me ? CX + 160 : this.ship.x, ev.target === me ? GRID_BOTTOM - 20 : shipY() - 40, 'DODGED', 15, by(ev.target));
-        return true;
-      case 'hit': {
-        const through = ev.damage - ev.blocked;
-        const text = through > 0 ? `−${through}` : 'BLOCKED';
-        if (ev.target === me) {
-          this.sfx.play('hit');
-          if (through > 0) {
-            this.cameras.main.shake(UI_TIMING.shakeMs, 0.006);
-            this.flashRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 0.25, them);
-          }
-          this.float(CX, 330, `${CARDS[ev.card].name} ${text}`, 22, through > 0 ? them : P.you);
-        } else {
-          this.sfx.play('hitEnemy');
-          this.tweens.add({ targets: this.ship, alpha: 0.25, duration: UI_TIMING.flashMs / 4, yoyo: true, repeat: 1 });
-          this.float(this.ship.x, shipY() - 50, text, 20, through > 0 ? P.you : them);
-        }
-        return true;
-      }
+        this.dodge(ev.target === me, ev.card);
+        return beat;
+      case 'hit':
+        this.sfx.play(ev.target === me ? 'hit' : 'hitEnemy');
+        this.shotLands(ev, ev.target === me);
+        return beat;
       case 'identified':
         if (ev.side === me) {
           this.sfx.play('identify');
           this.float(CX, 96, `PILOT IDENTIFIED: ${pilotTag(ev.pilot)}`, 15, P.intel);
         }
-        return false;
+        return 0;
       case 'destroyed':
         this.sfx.play('destroyed');
-        if (ev.side === me) {
-          this.cameras.main.shake(UI_TIMING.shakeMs * 3, 0.012);
-          this.flashRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 0.6, them);
-        } else this.shipExplodes(them);
-        return true;
+        if (ev.side === me) this.youExplode();
+        else this.shipExplodes();
+        return UI_TIMING.fx.explodeHoldMs;
       case 'commitRejected':
       case 'turnStarted':
       case 'committed':
@@ -955,8 +1010,253 @@ export class EncounterScene extends Phaser.Scene {
       case 'outOfRange':
       case 'revealLevelChanged':
       case 'encounterOver':
-        return false;
+        return 0;
     }
+  }
+
+  /**
+   * A spot on the enemy ship, (dx, dy) from its middle at full size. It follows the ship as it
+   * slides between bands and bobs, and its size is the ship's.
+   */
+  private onShip(dx = 0, dy = 0): Anchor {
+    return () => {
+      const s = this.ship.scale;
+      return { x: this.ship.x + (this.shipBody.x + dx) * s, y: this.ship.y + (this.shipBody.y + dy) * s, s };
+    };
+  }
+
+  /** A shield or a net round the enemy ship, at full size. */
+  private shieldSize() {
+    return { rx: SHIELD.rx, ry: SHIELD.ry };
+  }
+
+  /** Where one of your weapons fires from: the bottom edge of the canopy, missiles out wide, energy in the middle, sides taking turns. */
+  private launcher(kind: WeaponKind): Point {
+    this.salvoSide = -this.salvoSide;
+    return { x: CX + this.salvoSide * LAUNCHER[kind] + rand(-12, 12), y: VIEW.y + VIEW.h - 2 };
+  }
+
+  /** Somewhere on your ship for a shot to strike: the bottom edge of the canopy. */
+  private cockpitSpot(): Point {
+    return { x: CX + rand(-200, 200), y: VIEW.y + VIEW.h - 2 };
+  }
+
+  /** The point on your shield's arc above x: where a shot stops when the shield holds it. */
+  private canopyPoint(x: number): Point {
+    const dx = Math.max(-CANOPY.r, Math.min(CANOPY.r, x - CX));
+    return { x, y: CANOPY.y - Math.sqrt(CANOPY.r * CANOPY.r - dx * dx) };
+  }
+
+  /**
+   * Your weapon fires from below the canopy. A missile climbs away and a kinetic slug fades into
+   * the distance: they land on a later turn. An energy weapon gathers its charge, and its beam
+   * fires as its hit lands, later in this same turn.
+   */
+  private launchOut(card: CardId) {
+    const kind = CARDS[card].kind!;
+    const t = tint(P.kind[kind]);
+    const f = UI_TIMING.fx;
+    if (kind === 'energy') {
+      const from = fixed(this.launcher(kind));
+      this.effects.charge(from, { ...t, ms: f.chargeMs });
+      this.charged.push({ mine: true, card, from });
+      return;
+    }
+    for (let i = 0; i < salvo(card); i++) {
+      const from = this.launcher(kind);
+      const delay = i * f.tracerGapMs;
+      if (kind === 'missile') {
+        const side = from.x < CX ? -1 : 1;
+        const to = fixed({ x: CX + side * rand(230, 320), y: HORIZON + rand(0, 14) });
+        const via = { x: from.x + side * 70, y: from.y - 240 };
+        this.effects.missile(from, via, to, { ...t, smoke: smoke(), ms: f.missileOutMs, size: [3.5 * heft(card), 0.8], linger: true, delay });
+      } else {
+        this.effects.tracer(from, this.onShip(rand(-30, 30), 0), { ...t, ms: f.tracerMs, width: [3 * heft(card), 1.2], reach: 0.6, delay });
+      }
+    }
+  }
+
+  /**
+   * Their weapon fires from the ship: a muzzle flash, and the shot's mark flies out to the grid
+   * line it waits on, trailing smoke or a tracer line. Energy gathers its charge instead, and
+   * fires as its hit lands.
+   */
+  private launchIn(card: CardId) {
+    const kind = CARDS[card].kind!;
+    const t = tint(P.kind[kind]);
+    const f = UI_TIMING.fx;
+    const muzzle = this.onShip(rand(-40, 40), rand(-8, 8));
+    if (kind === 'energy') {
+      this.effects.charge(muzzle, { ...t, ms: f.chargeMs });
+      this.charged.push({ mine: false, card, from: muzzle });
+      return;
+    }
+    const at = muzzle();
+    this.effects.flash(at, { ...t, ms: f.sparkMs * 0.5, radius: 28 * at.s });
+    const mark = this.launchMark(card);
+    if (!mark) return;
+    const head = () => ({ x: mark.obj.x, y: mark.obj.y, s: 1 });
+    const missile = kind === 'missile';
+    this.effects.contrail(at, head, { ...t, smoke: missile ? smoke() : undefined, ms: UI_TIMING.moveMs * 1.4, width: missile ? 2 : 1.5 });
+  }
+
+  /** A shot lands on its target, after closing the last stretch: on the hull, or on a shield. */
+  private shotLands(ev: HitEvent, onYou: boolean) {
+    const kind = CARDS[ev.card].kind!;
+    const t = tint(P.kind[kind]);
+    const f = UI_TIMING.fx;
+    const charge = kind === 'energy' ? this.takeCharge(!onYou, ev.card) : null;
+    if (onYou) {
+      const spot = this.cockpitSpot();
+      // A shot your shield stops all of stops on the shield; any other reaches the hull.
+      const at = ev.damage > ev.blocked ? spot : this.canopyPoint(spot.x);
+      const strike = () => this.strikeYou(ev, at, kind);
+      if (kind === 'energy') {
+        this.effects.beam(charge ?? this.onShip(), fixed(at), { ...t, ms: f.beamMs, width: beamWidth(ev.card) });
+        strike();
+      } else this.closeIn(kind, ev.card, this.takeLanding(ev.card), at, strike);
+    } else {
+      const spot = this.onShip(rand(-46, 46), rand(-12, 10));
+      const strike = () => this.strikeThem(ev, spot, kind);
+      if (kind === 'energy') {
+        this.effects.beam(charge ?? fixed(this.launcher(kind)), spot, { ...t, ms: f.beamMs, width: beamWidth(ev.card) });
+        strike();
+      } else this.closeOn(kind, ev.card, spot, strike);
+    }
+  }
+
+  /**
+   * One of their shots on its last stretch, from where its mark waited (or the ship) to `to`,
+   * calling `then` as it gets there. A missile comes in on a slight curve; kinetic slugs straight.
+   */
+  private closeIn(kind: WeaponKind, card: CardId, from: Point | null, to: Point, then: () => void) {
+    const start = from ?? this.onShip()();
+    const t = tint(P.kind[kind]);
+    const f = UI_TIMING.fx;
+    const end = fixed(to);
+    if (kind === 'missile') {
+      const via = { x: lerp(start.x, to.x, 0.2) + (to.x < start.x ? 50 : -50), y: lerp(start.y, to.y, 0.55) };
+      this.effects.missile(start, via, end, { ...t, smoke: smoke(), ms: f.arriveMs, size: [2.2, 5 * heft(card)], onEnd: then });
+    } else {
+      for (let i = 0; i < salvo(card); i++) {
+        const from = { x: start.x + rand(-10, 10), y: start.y + rand(-6, 6) };
+        this.effects.tracer(from, end, { ...t, ms: f.arriveMs, width: [1.5, 4 * heft(card)], reach: 1, delay: i * f.tracerGapMs, onEnd: i === 0 ? then : undefined });
+      }
+    }
+  }
+
+  /**
+   * One of your shots closing on the enemy ship, calling `then` as it gets there: a missile
+   * arcing down from high on one side, or tracers from mid-way, where they faded last turn.
+   * `short`: the share of the way it gets, for a missile their point defense stops. Returns
+   * where the first shot ends up.
+   */
+  private closeOn(kind: WeaponKind, card: CardId, to: Anchor, then: () => void, short = 1): Anchor {
+    const t = tint(P.kind[kind]);
+    const f = UI_TIMING.fx;
+    let first = to;
+    for (let i = 0; i < salvo(card); i++) {
+      const delay = i * f.tracerGapMs;
+      const onEnd = i === 0 ? then : undefined;
+      const end = to();
+      if (kind === 'missile') {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const from = { x: CX + side * rand(360, 430), y: VIEW.y + rand(30, 60) };
+        const via = { x: end.x + side * 130 * end.s, y: Math.min(from.y, end.y - 70 * end.s) };
+        // Stopped short, it flies the first part of the same curve.
+        const target = short < 1 ? fixed(bend(from, via, end, short), end.s) : to;
+        if (i === 0) first = target;
+        const bent = short < 1 ? toward(from, via, short) : via;
+        this.effects.missile(from, bent, target, { ...t, smoke: smoke(), ms: f.arriveMs * short, size: [2.5, 3 * heft(card) * end.s], delay, onEnd });
+      } else {
+        const from = toward(this.launcher(kind), end, 0.5);
+        this.effects.tracer(from, to, { ...t, ms: f.arriveMs, width: [2 * heft(card), 1.5 * heft(card)], reach: 1, delay, onEnd });
+      }
+    }
+    return first;
+  }
+
+  /** Their shot strikes you: on your shield, your hull, or both. */
+  private strikeYou(ev: HitEvent, at: Point, kind: WeaponKind) {
+    const through = ev.damage - ev.blocked;
+    const f = UI_TIMING.fx;
+    if (ev.blocked > 0) this.effects.ripple(this.canopyPoint(at.x), { ...tint(P.you), ms: f.rippleMs, scale: 1.3 });
+    if (through > 0) {
+      this.cameras.main.shake(UI_TIMING.shakeMs, 0.006);
+      this.flashRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 0.25, P.enemy);
+      this.effects.cockpitHit(at.x, { ...tint(P.kind[kind]), ms: f.sparkMs, size: 60 + 8 * through });
+    } else {
+      this.effects.sparks(at, { ...tint(P.you), count: 10, reach: 50, ms: f.sparkMs, aim: -Math.PI / 2, spread: 2.6 });
+    }
+    this.float(CX, 330, `${CARDS[ev.card].name} ${through > 0 ? `−${through}` : 'BLOCKED'}`, 22, through > 0 ? P.enemy : P.you);
+  }
+
+  /** Your shot strikes them: on their shield, their hull, or both. */
+  private strikeThem(ev: HitEvent, spot: Anchor, kind: WeaponKind) {
+    const through = ev.damage - ev.blocked;
+    const f = UI_TIMING.fx;
+    const at = spot();
+    if (ev.blocked > 0) this.effects.ripple(at, { ...tint(P.enemy), ms: f.rippleMs, scale: at.s });
+    if (through > 0) {
+      this.tweens.add({ targets: this.ship, alpha: 0.25, duration: UI_TIMING.flashMs / 4, yoyo: true, repeat: 1 });
+      this.effects.impact(at, { ...tint(P.kind[kind]), ms: f.sparkMs, scale: at.s * (0.8 + 0.05 * through) });
+    } else {
+      this.effects.sparks(at, { ...tint(P.enemy), count: 8, reach: 40 * at.s, ms: f.sparkMs });
+    }
+    this.float(this.ship.x, this.ship.y - 50, through > 0 ? `−${through}` : 'BLOCKED', 20, through > 0 ? P.you : P.enemy);
+  }
+
+  /** Point defense shoots a missile down short of its target: tracers from the defender meet it, and it pops. */
+  private intercepted(onYou: boolean, card: CardId) {
+    const f = UI_TIMING.fx;
+    const t = tint(onYou ? P.you : P.enemy);
+    const short = 0.6;
+    const pop = (at: Point, s: number) => {
+      this.effects.pop(at, { ...t, smoke: smoke(), ms: f.sparkMs, scale: s });
+      this.float(at.x, at.y - 24, 'INTERCEPTED', 15, onYou ? P.you : P.enemy);
+    };
+    if (onYou) {
+      const from = this.takeLanding(card) ?? this.onShip()();
+      const end = toward(from, this.cockpitSpot(), short);
+      this.closeIn('missile', card, from, end, () => pop(end, 1));
+      for (let i = 0; i < 3; i++) {
+        this.effects.tracer(this.launcher('kinetic'), fixed(end), { ...t, ms: f.arriveMs * 0.7, width: [1.6, 1], reach: 1, delay: f.arriveMs * 0.3 + i * 30 });
+      }
+    } else {
+      const stop = this.closeOn('missile', card, this.onShip(rand(-40, 40), 0), () => pop(stop(), stop().s), short);
+      for (let i = 0; i < 3; i++) {
+        const from = this.onShip(rand(-50, 50), rand(-10, 10))();
+        const ms = f.arriveMs * short * 0.6;
+        this.effects.tracer(from, stop, { ...t, ms, width: [1.4, 1], reach: 1, delay: f.arriveMs * short - ms + i * 30 });
+      }
+    }
+  }
+
+  /** A kinetic shot dodged: it streaks past, and if the enemy dodged it, the ship jinks aside. */
+  private dodge(onYou: boolean, card: CardId) {
+    const f = UI_TIMING.fx;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const say = (x: number, y: number) => this.float(x, y, 'DODGED', 15, onYou ? P.you : P.enemy);
+    if (onYou) {
+      const from = this.takeLanding(card) ?? this.onShip()();
+      const past = { x: CX + side * 430, y: VIEW.y + VIEW.h - 40 };
+      this.closeIn('kinetic', card, from, past, () => say(CX + 160, GRID_BOTTOM - 20));
+    } else {
+      this.tweens.killTweensOf(this.jink);
+      this.tweens.add({ targets: this.jink, x: side * 34, duration: f.jinkMs, ease: 'Sine.easeOut', yoyo: true, hold: f.jinkMs / 2 });
+      // Aimed where the ship was: beside it now, and on past.
+      const past = () => {
+        const c = this.onShip()();
+        return { x: c.x - side * 80 * c.s, y: c.y - 46 * c.s, s: c.s };
+      };
+      this.closeOn('kinetic', card, past, () => say(this.ship.x, this.ship.y - 40));
+    }
+  }
+
+  /** The charge an energy weapon gathered at launch, where its beam fires from; null if none was seen. */
+  private takeCharge(mine: boolean, card: CardId): Anchor | null {
+    const i = this.charged.findIndex((c) => c.mine === mine && c.card === card);
+    return i < 0 ? null : this.charged.splice(i, 1)[0].from;
   }
 
   /** A line of text across the viewport. Banners shown together stack downward. */
@@ -1006,65 +1306,39 @@ export class EncounterScene extends Phaser.Scene {
     this.tweens.add({ targets: r, alpha: 0, duration: UI_TIMING.flashMs, onComplete: () => r.destroy() });
   }
 
-  /** Your shields: an arc across the bottom of the canopy. */
-  private shieldArc(color: string) {
-    const g = this.add.graphics();
-    g.lineStyle(3, hex(color), 0.9);
-    g.beginPath();
-    g.arc(CX, GRID_BOTTOM + 260, 330, Math.PI * 1.22, Math.PI * 1.78);
-    g.strokePath();
-    this.fx.add(g);
-    this.tweens.add({ targets: g, alpha: 0, duration: UI_TIMING.flashMs * 2, onComplete: () => g.destroy() });
-  }
-
-  /** A ring around the enemy: its shields, or Tackle closing on it. */
-  private ring(x: number, y: number, rx: number, ry: number, color: string, rings = 1) {
-    const g = this.add.graphics();
-    for (let i = 0; i < rings; i++) {
-      g.lineStyle(2, hex(color), 0.9 - i * 0.18);
-      g.strokeEllipse(x, y, (rx - i * 8) * 2, (ry - i * 5) * 2);
-    }
-    this.fx.add(g);
-    this.tweens.add({ targets: g, alpha: 0, duration: UI_TIMING.flashMs * 2, onComplete: () => g.destroy() });
-  }
-
-  /** Your shot leaving for the enemy. */
-  private streak(x0: number, y0: number, x1: number, y1: number, color: string) {
-    const g = this.add.graphics();
-    g.lineStyle(2, hex(color), 1);
-    g.lineBetween(x0, y0, x1, y1);
-    this.fx.add(g);
-    this.tweens.add({ targets: g, alpha: 0, duration: UI_TIMING.flashMs, onComplete: () => g.destroy() });
-  }
-
+  /** The enemy jumps out: it shrinks away to the horizon, its engines streaking. */
   private shipLeaves() {
     this.shipGone = true;
     this.tweens.killTweensOf(this.ship);
     this.ship.setAlpha(1);
+    this.effects.jump(this.onShip(), { x: CX, y: HORIZON }, { ...tint(P.enemy), ms: UI_TIMING.moveMs * 2 });
     this.tweens.add({ targets: this.ship, y: HORIZON, scale: 0.05, alpha: 0, duration: UI_TIMING.moveMs * 2, ease: 'Sine.easeIn' });
   }
 
-  private shipExplodes(color: string) {
+  /** The enemy blows apart. Its fire takes your color: you did it. */
+  private shipExplodes() {
     this.shipGone = true;
     this.tweens.killTweensOf(this.ship);
-    const { x, y, scale } = this.ship;
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2;
-      const bit = this.add.rectangle(x, y, 6 * scale, 6 * scale, hex(i % 2 ? color : P.bright));
-      this.fx.add(bit);
-      this.tweens.add({
-        targets: bit,
-        x: x + Math.cos(a) * 140 * scale,
-        y: y + Math.sin(a) * 90 * scale,
-        angle: 180,
-        alpha: 0,
-        duration: UI_TIMING.floatMs,
-        ease: 'Sine.easeOut',
-        onComplete: () => bit.destroy(),
-      });
-    }
-    this.flashRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 0.35);
-    this.tweens.add({ targets: this.ship, scale: scale * 1.5, alpha: 0, duration: UI_TIMING.flashMs });
+    const at = this.onShip()();
+    this.effects.explosion(at, {
+      color: hex(P.enemy),
+      hot: hex(P.bright),
+      fire: mix(P.you, P.bright, 0.55),
+      smoke: smoke(),
+      hull: mix(P.space, P.enemy, 0.35),
+      ms: UI_TIMING.fx.explodeMs,
+      scale: at.s,
+    });
+    this.flashRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 0.3);
+    this.cameras.main.shake(UI_TIMING.shakeMs, 0.004);
+    this.tweens.add({ targets: this.ship, scale: at.s * 1.3, alpha: 0, duration: UI_TIMING.flashMs * 0.6 });
+  }
+
+  /** Your ship breaks up, in their fire. */
+  private youExplode() {
+    this.cameras.main.shake(UI_TIMING.shakeMs * 3, 0.012);
+    this.flashRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 0.6, P.enemy);
+    this.effects.cockpitBlast({ color: hex(P.enemy), hot: hex(P.bright), fire: mix(P.enemy, P.bright, 0.55), smoke: smoke(), ms: UI_TIMING.fx.explodeMs });
   }
 
   // ── Shape helpers ─────────────────────────────────────────────────
@@ -1250,6 +1524,16 @@ export class EncounterScene extends Phaser.Scene {
 }
 
 type PipState = 'full' | 'spend' | 'empty';
+
+/** A palette color as an effect's tint: the color, with the palette's brightest white in its middle. */
+const tint = (color: string): Tint => ({ color: hex(color), hot: hex(P.bright) });
+/** Smoke: dark, a little warm. */
+const smoke = () => mix(P.space, P.dim, 0.3);
+/** How many shots a weapon's salvo shows, and how heavy each is drawn. */
+const salvo = (id: CardId) => ((CARDS[id].damage ?? 0) >= SALVO.heavyAt ? 1 : SALVO.count);
+const heft = (id: CardId) => ((CARDS[id].damage ?? 0) >= SALVO.heavyAt ? 1.5 : 1);
+/** An energy beam's width: wider for a harder hit. */
+const beamWidth = (id: CardId) => 2 + (CARDS[id].damage ?? 0) * 0.5;
 
 /** A weapon card's kind color, or null for any other card. */
 function kindColor(id: CardId): string | null {

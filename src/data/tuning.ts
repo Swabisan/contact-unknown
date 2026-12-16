@@ -316,6 +316,23 @@ export const UI_TIMING = {
     staticStepMs: 90, // sensor static moves on a step this often
     staticCrawl: 36, // pixels a second sensor static crawls sideways
   },
+  // Combat effects (src/client/fx.ts), each played from the event it shows. They overlap: only
+  // effectGapMs separates one event's effect from the next.
+  fx: {
+    missileOutMs: 750, // your missile climbing away after launch, to come down when it lands
+    tracerMs: 300, // one kinetic tracer crossing the view
+    tracerGapMs: 70, // between the tracers of one burst
+    chargeMs: 280, // an energy weapon gathering its charge at launch
+    arriveMs: 240, // a missile or kinetic shot closing the last stretch before it lands
+    beamMs: 420, // an energy beam, from flash to fade
+    sparkMs: 520, // hit sparks flying out and fading
+    shieldMs: 1200, // a shield shimmering up, holding while the shots land, and fading
+    rippleMs: 420, // a shot stopped on a shield
+    netMs: 700, // Tackle closing round the enemy ship
+    jinkMs: 220, // the enemy ship jinking aside from a dodged shot
+    explodeMs: 1600, // a ship blowing apart, from the flash to the last smoke
+    explodeHoldMs: 700, // how long the result waits for the explosion
+  },
 };
 
 /**
