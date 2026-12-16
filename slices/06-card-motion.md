@@ -26,11 +26,11 @@ Card motion is the third part of the owner's "life" list (SPEC, Screen, Art dire
 - **Settle identity first.** Either match cards on the client by id and position, or give cards an identity in the rules (an event per draw, or ids in the view). A rules change follows CLAUDE.md rules 5 and 6 (plain data in `Encounter`, an event for every gameplay moment), and `tests/state.test.ts` must still pass. Raise this choice with the owner before building on it.
 - **Today's code:**
   - `drawPlayer` lays out the hand: cards 160×146, a picked card raised 12px.
-  - `card()` draws one card.
+  - `card()` draws one card. Since slice 07: key and COMMIT top left, cost pips, name, the type line at y+52, the band row from y+72.
   - `clickable()` and `focusables` handle clicks and keyboard focus, and are rebuilt on every render.
   - The `revealed` event carries `played` (the enemy's commit), shown today as a banner.
 - **A Redraw bug to fix here.** The enemy's Redraw banner ("ENEMY · Redraw: a new hand") never shows. The driver sends the `redraw` event with the `committed` step, and the scene plays effects only for `resolved`. Handle `redraw` in the `committed` branch of `onEvent`, as `commitRejected` is. The same event deals your new hand after a Redraw. (Found by slice 02's builder.)
-- **Start after slice 07 merges.** Slice 02 has merged: kind icons are on the cards (`src/client/icons.ts`), and its effects live in `fx.ts`. Slice 07, building now, redraws the card faces with icons for damage, timing and range. Building card motion on top of that saves a conflict in `card()` and `drawPlayer`.
+- **Ready to start.** Slices 02 and 07 have merged: the card faces carry icons for kind, damage, timing and range (`src/client/icons.ts`), and the effects live in `fx.ts`.
 - **Slice 04** (card details on hover and focus) will share the hover. Keep the lift and the details from fighting.
 
 ## Hand-back

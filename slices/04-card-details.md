@@ -19,4 +19,5 @@ Card details on hover and on keyboard focus, for every card shown.
 ## Pointers
 - `cardText` in src/rules/describe.ts fills numbers in from card stats.
 - Screens draw only from a `PlayerView`.
+- Since slice 07 (2026-12-16), hand cards no longer print a weapon's prose: damage, timing and range are icons, and the deck inspector's icon key is the only place to read what they mean. The details here are where a card's full text comes back.
 - Open for the owner: a tooltip or a detail panel. Whether cards can take keyboard focus today needs checking.
