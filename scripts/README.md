@@ -8,6 +8,7 @@ The project's tools. An npm script in `package.json` runs each one; none of them
 | `npm run economy` | `economy.mjs` → `economy-sim.ts` | A good and a bad player through the run loop |
 | `npm run weapons` | `weapons.mjs` → `weapons-sim.ts` | Compare weapon band layouts |
 | `npm run roster` | `roster.mjs` → `roster-sim.ts` | Score each hull class and NPC persona |
+| `npm run runs` | `runs.mjs` → `runs-sim.ts` | How many encounters a run survives |
 | `npm run progression` | `progression-mc.mjs` | Monte Carlo of the redesigned run progression |
 | `npm run wiki` | `wiki.mjs` → `wiki-page.ts` | Write WIKI.md from tuning.ts |
 | `npm run shots` | `shots.mjs` | Screenshots of a seeded encounter at chosen turns |
@@ -29,11 +30,11 @@ The rest stand alone:
 
 ## Simulations
 
-economy, weapons, roster and progression have these in common:
+economy, weapons, roster, runs and progression have these in common:
 
 - **Seeded.** The same command prints the same numbers. A comparison runs every config on the same seeds, so a difference comes from the numbers, not the dice.
 - **Game numbers come from tuning.ts.** A number that describes a simulated person (economy's `PACE` and `PLAYERS`, progression's `PLAYER`) or a design candidate (weapons' `LAYOUTS`, progression's `BASE` and `CAND`) stays in its script, with a comment saying so. It isn't a game number, so CLAUDE.md rule 1 doesn't move it; a candidate moves to tuning.ts once it is chosen.
-- **Changes are put back.** weapons and roster change the config in memory for a run and restore it in a `finally`. They never write tuning.ts.
+- **Changes are put back.** weapons, roster and runs change the config in memory for a run and restore it in a `finally`. They never write tuning.ts.
 
 Rerun them after changing tuning.ts.
 
@@ -93,6 +94,20 @@ Give changes to compare them with tuning.ts on the same seeds:
 - `PATH=NUMBER`: any number in tuning.ts, by the path the dev panel uses (`CARDS.laser.damage=4`, `HULLS.corvette.hull=14`).
 - `HULLS.<id>.pool.<card>=N`: a deck pool weight, for any card. 0 takes the card out.
 - `HULLS.<id>.core=card,card,...`: a hull class's core cards.
+
+### runs
+
+`npm run runs -- [PATH=NUMBER ...] [--runs 1000] [--pilot marrow|quorne|rook] [--no-loot]`
+
+Plays runs through the real run loop (`src/rules/run.ts`, `simulateRuns` in `src/ai/sim.ts`): a new run's random build at the run's hull, against each encounter's contact from `RUN.tiers`, until its hull is gone. It never extracts. The AI flies your ship: `--pilot` picks the persona whose captain flies it, otherwise the personas take turns run by run. Each kill loots a random card from the enemy's deck, unless `--no-loot`. Runs use seeds 1 to `--runs`.
+
+It prints:
+
+- **Encounters survived**, a run's count of encounters it came through alive (destroyed in its first fight: 0): the median, the 10th and 90th percentiles (nearest-rank) and the share that lived to fight encounter 5; the streak at the end and the haul lost.
+- The same **by who flies your ship** and **by your hull class**.
+- **By encounter number:** how that encounter's fights end (kill, they ran, you ran, both ran, destroyed), turns, your hull going in as a share of max, and the hull the fight cost. Encounters past 10 share the last row.
+
+Give `PATH=NUMBER` changes, any number the dev panel reaches (`RUN.hullScale=4`, `RUN.contact.arriveMax=0.3`, `RUN.tiers.1.from=4`), to compare them with tuning.ts on the same seeds.
 
 ### progression
 

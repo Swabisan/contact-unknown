@@ -14,6 +14,7 @@
     "progression": "node scripts/progression-mc.mjs",
     "weapons": "node scripts/weapons.mjs",
     "roster": "node scripts/roster.mjs",
+    "runs": "node scripts/runs.mjs",
     "wiki": "node scripts/wiki.mjs",
     "shots": "node scripts/shots.mjs",
     "slice:list": "node scripts/slice.mjs list",
