@@ -262,3 +262,10 @@ export const SOUNDS = {
   redraw: { from: 300, to: 600, ms: 220, noise: 0.3, volume: 0.2 },
 };
 export type SoundId = keyof typeof SOUNDS;
+
+/** The music loop (src/client/music.ts), at `volume` (0–1). */
+export const MUSIC = {
+  volume: 0.35,
+  fadeInMs: 2000, // when the loop first starts
+  muteFadeMs: 150, // when M turns it off or back on
+};

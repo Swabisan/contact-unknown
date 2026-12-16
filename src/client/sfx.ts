@@ -1,20 +1,24 @@
 /**
  * Sound effects synthesized with Web Audio, so there are no files to load yet: each one is a
  * tone sliding between two pitches with some noise mixed in (SOUNDS in the data file). Real
- * jsfxr sounds can replace these later behind the same play(id).
+ * jsfxr sounds can replace these later behind the same play(id). It also starts the music
+ * loop (music.ts) on the same audio context, so one unlock and one mute cover both.
  */
 import { SOUNDS, type SoundId } from '../data/tuning';
+import { Music } from './music';
 
 const MUTE_KEY = 'contact-unknown:muted';
 
 export class Sfx {
   private ctx: AudioContext | null = null;
   private noise: AudioBuffer | null = null;
+  private readonly music = new Music();
   muted = localStorage.getItem(MUTE_KEY) === '1';
 
   toggleMute(): boolean {
     this.muted = !this.muted;
     localStorage.setItem(MUTE_KEY, this.muted ? '1' : '');
+    this.music.setMuted(this.muted);
     return this.muted;
   }
 
@@ -29,6 +33,7 @@ export class Sfx {
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
+    this.music.start(this.ctx, this.muted);
   }
 
   play(id: SoundId) {
