@@ -5,7 +5,7 @@
  * Until the run loop is built (slice 10: src/rules/run.ts), there is no best score or stash to
  * show and nothing to carry between fights: the title starts a fight, and each fight's result box
  * starts the next, as before. Slice 10's run takes over here: the title reads the best score and
- * stash it saves.
+ * stash it saves, and the end of a fight opens loot, jump or destroyed with the run's numbers.
  */
 import * as Phaser from 'phaser';
 import type { TitleData } from './TitleScene';
@@ -17,7 +17,10 @@ export function titleScreen(): Next {
   return { key: 'title', data };
 }
 
-/** The first scene: it opens the title, or with ?watch the AI-vs-AI fights straight away. */
+/**
+ * The first scene: it opens the title, or with ?watch the AI-vs-AI fights straight away. Under
+ * `npm run dev`, ?screen=<name> opens a screen with sample data (sampleScreens.ts).
+ */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('boot');
@@ -26,7 +29,9 @@ export class BootScene extends Phaser.Scene {
   create() {
     const q = new URLSearchParams(location.search);
     if (q.has('watch')) return void this.scene.start('encounter');
-    this.open(titleScreen());
+    const sample = import.meta.env.DEV ? q.get('screen') : null;
+    if (!sample) return this.open(titleScreen());
+    void import('./sampleScreens').then(({ sampleScreen }) => this.open(sampleScreen(sample) ?? titleScreen()));
   }
 
   private open(next: Next) {

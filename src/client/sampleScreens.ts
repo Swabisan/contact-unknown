@@ -1,0 +1,91 @@
+/**
+ * Sample data for the screens between fights, so each opens on its own under `npm run dev`
+ * before the run loop feeds them (slice 10): ?screen=title, first (a title with no record yet),
+ * loot, jump or destroyed. Their choices lead on through the other samples, so the whole loop can
+ * be clicked through by mouse or keys: loot → jump → fight on → destroyed → a real fight, or
+ * jump → extract → stash → title. ?seed=<n> rolls different decks. Dev only: the release build
+ * never loads this file.
+ */
+import { CARDS, type CardId } from '../data/tuning';
+import { rollBuild, rollNpc } from '../rules/encounter';
+import { mulberry32 } from '../rules/rng';
+import type { DestroyedData } from './DestroyedScene';
+import type { JumpData } from './JumpScene';
+import type { LootData } from './LootScene';
+import { amount } from './screenText';
+import type { TitleData } from './TitleScene';
+import type { Next } from './ui';
+
+export function sampleScreen(name: string): Next | null {
+  const seed = Number(new URLSearchParams(location.search).get('seed') ?? 11);
+  const rng = mulberry32(seed);
+  const you = rollBuild(rng, 'frigate');
+  const enemy = rollNpc(rng, { hullClass: 'corvette', persona: 'marrow' });
+  const nextBuild = rollBuild(rng, 'monitor');
+  const stash: CardId = 'railgun';
+  const best = 1230;
+  const haul = 1469;
+  const fight = (): Next => ({ key: 'encounter' });
+
+  const title = (data: Omit<TitleData, 'onStart'>): Next => ({ key: 'title', data: { ...data, onStart: fight } satisfies TitleData });
+
+  const destroyed = (): Next => {
+    const data: DestroyedData = {
+      cause: { card: 'lance', hullClass: 'corvette', pilot: enemy.pilot, mutual: false },
+      streak: 3,
+      encounter: 4,
+      haul,
+      best,
+      build: { hullClass: 'monitor', hull: 42, cards: [...nextBuild.cards, stash] },
+      stash,
+      onNext: fight,
+    };
+    return { key: 'destroyed', data };
+  };
+
+  const jump = (deck: CardId[], outcome: string): Next => {
+    const data: JumpData = {
+      outcome,
+      hullClass: 'frigate',
+      hull: 27,
+      maxHull: 42,
+      streak: 3,
+      haul,
+      best,
+      next: 4,
+      deck,
+      stash,
+      stashOn: true,
+      onFightOn: destroyed,
+      onExtract: (card) =>
+        title({ best: Math.max(best, haul), stash: card, note: `Extracted: ${amount(haul)} banked, a new best score.` }),
+    };
+    return { key: 'jump', data };
+  };
+
+  const loot = (): Next => {
+    const data: LootData = {
+      enemy: { hullClass: 'corvette', pilot: enemy.pilot },
+      cards: [...new Set(enemy.build.cards)],
+      deck: you.cards,
+      onPick: (card) => jump([...you.cards, card], `Enemy destroyed: +${amount(339)} haul, and the ${CARDS[card].name} joins your deck.`),
+      onPass: () => jump(you.cards, `Enemy destroyed: +${amount(339)} haul. You left its cards behind.`),
+    };
+    return { key: 'loot', data };
+  };
+
+  switch (name) {
+    case 'title':
+      return title({ best, stash });
+    case 'first':
+      return title({ best: null, stash: null });
+    case 'loot':
+      return loot();
+    case 'jump':
+      return jump(you.cards, 'The enemy disengaged: your streak grows, with no loot and no haul.');
+    case 'destroyed':
+      return destroyed();
+    default:
+      return null;
+  }
+}
