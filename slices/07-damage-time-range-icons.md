@@ -1,5 +1,5 @@
 ---
-status: building
+status: review
 branch: slice/07-damage-time-range-icons
 worktree: .worktrees/07-damage-time-range-icons
 port: 5180
@@ -59,7 +59,32 @@ One idea runs through all four. Damage, flight time and range are the numbers ea
 - Counters: every missile shows the Point Defense icon and every kinetic shot the Evasive Roll icon, dim, lit when that card is in the hand of the ship it flies at. The same icons sit on those two cards.
 - A first try on the hand cards, the band labels and the shots, for the owner to look at before the deck list, the inspector and their hand get the icons.
 
-<Builder: what changed, how to see it (port, seed, what to look at), the evidence, the critic's findings.>
+**Decided with the owner after the first try:**
+- The range band icon is the band's letter, L, M or C, in a key cap: option E of six drawn on a canvas (grid lines, ship size, gap, range rings, letters, grid and letter), https://claude.ai/artifact/S6x5qoKNjtRokMBZuK32jo.
+
+**What changed:**
+- **One icon set**, in src/client/icons.ts: 02's kind icons, plus the band key cap (`bandIcon`, its letter drawn in strokes), Tackle's link, the disengage arrow, the counter icons (crosshair for Point Defense, swerve for Evasive Roll) and a meter. Turns until impact is a number in a ring, a solid "!" disc on the turn it lands (`timeBadge` in the scene).
+- **Hand cards:** a weapon's type line is its kind icon, kind and flight ring; below it a band row of key caps over the damage at each band, the best band's number large in the kind's color, the band you're in boxed. The prose line and the "not here" tag are gone. Point Defense and Evasive Roll show their counter icon and the kind they stop. Tackle cards keep their text, shrunk to fit if needed (the Scrambler), above a band row of links, with a slash where it doesn't reach.
+- **Band labels:** the name with its key cap, then a row: each kind's icon and a meter of its strength there, Tackle's link where it reaches, the disengage arrow and its toll (barred where disengaging isn't allowed). 02's single best-kind icon by the name gave way to the key cap, since the meters show every kind.
+- **Shots in flight:** yours climb the left half of the grid and land from the Long line; 02's YOUR SHOTS list is gone. Theirs fall down the right half, growing and brightening a step each turn nearer; on the landing turn the ring turns solid and the mark pulses (`UI_TIMING.ambient.landingMs`). Each shows kind, damage, the ring, and the counter's icon: dim, lit in the defender's color when the ship it flies at holds that card. Your marks follow 02's lifecycle: they rise from below the canopy as the launch effect plays and fade as the hit, intercept or dodge plays (`launchMark(card, true)`, `landOut`).
+- **Their deck list and hand:** each card's glyph (kind, Tackle link, or counter icon in the enemy's color); a weapon shows the key cap of the band you're in with its damage there, and its flight ring. Tackle that can't reach your band is dimmed.
+- **Deck inspector:** your deck as a table, key caps across the top, each weapon's damage per band, the band you're in boxed, flight rings, Tackle's links. Hand, draw pile and discard list each card with its glyph. A key under the title says what every icon stands for: that is where the weapon prose that left the cards can be read until slice 04. Rows tighten when a pile is long, down to 21 pixels for the largest possible deck (11 distinct cards).
+- `counters()` in src/rules/cards.ts (which kind of shot a card stops). The prose helpers (`bandLabel`, `bandKind`, `shotLine`, `kindLine`) and 02's `icon()` helper went with their last callers.
+
+**How to see it:** in a terminal in this worktree, `npm run dev` (port 5180), then http://localhost:5180. `?watch` shows AI vs AI with shots both ways soonest; P cycles to the greybox palette; I opens the inspector. Look at: a weapon card's band row as the range changes; the band labels at each band; an incoming missile two turns out growing as it nears, pulsing on its landing turn, its crosshair lit when you hold Point Defense; your shots climbing the left half; their deck list and hand once revealed (Medium, Close); the inspector's table and key.
+
+**Evidence:** `tsc --noEmit` exit 0; `npm test` 6 files, 67 tests passed; `npm run build` passed (the usual chunk-size warning); `npm run wiki` left WIKI.md unchanged; rebased on main at de45e70. Layout checked by arithmetic, not on screen: no screenshot tool yet (slice 01), and I haven't seen it rendered. Band labels span x 733 to 938 above their lines; shot marks sit below their lines, incoming ones from x 560, yours left of x 400, clear of their deck list (x 20 to 216) unless three of your shots share a line. The inspector's key ends at y 124 and its last row's middle is at y 380 for the largest deck, inside the box (to y 398).
+
+**Critic** (qwen3.5:9b), three findings, all rejected:
+- "`bestRange` isn't exported from cards.ts": it is (src/rules/cards.ts:32); it predates the diff, and typecheck passes.
+- "Nothing moves marks into `landing`, so landing handlers never find them": `placeShots` does, in its unchanged loop over `this.shots`, which pushes each mark whose shot has gone.
+- "`cardGlyph`'s return value is ignored in `deckLine`": on purpose. Deck list names start in a fixed column, so they line up whether or not a card has a glyph.
 
 ## For main
-<Builder: SPEC changes you want, follow-up slices, anything you noticed outside this slice.>
+- **SPEC, Art direction:** record the icon set: a band is its letter in a key cap; turns until impact a number in a ring, solid on the landing turn; a shot's counter icon dim, lit in the defender's color when the ship it flies at holds Point Defense or Evasive Roll; your shots climb the left half of the grid, theirs fall down the right and grow as they near.
+- **Slice 03:** its band-label fit and the Scrambler's text running into its band row are done here; 03 can drop them.
+- **Slice 04:** hand cards no longer print a weapon's prose; the inspector's key stands in until 04's details panel shows a card's full text.
+- **Slice 06:** `card()` has a new layout (key and COMMIT top left, cost pips, name, type line at y+52, band row from y+72); 06 rebases onto it.
+- **Rules:** encounter.ts and captain.ts hard-code which card stops which kind (`intercept` for missiles, `dodge` for kinetic); they could read `counters()` in src/rules/cards.ts. Not done here: it touches the rules.
+- **Known edge:** three or more of your shots landing on the same turn put the third in a second column that can reach their deck list box at Medium and Close.
+- **Greybox:** the best band's number is marked by size on the hand card; in the lists and the inspector only by color, which greybox doesn't have. The number itself still reads.
