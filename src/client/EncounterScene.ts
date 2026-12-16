@@ -879,8 +879,9 @@ export class EncounterScene extends Phaser.Scene {
     lines.push(v.enemy.pilot ? `The pilot was ${describePilot(v.enemy.pilot)}.` : 'You never identified the pilot.');
     lines.push(this.watch ? 'Next encounter in a moment.' : 'Space or click for a new encounter.');
 
-    // The box and its title in the winner's color: yours, theirs, or neither.
-    const tone = r.winner === null ? P.bright : r.winner === me ? P.you : P.enemy;
+    // The box and its title in the winner's color: yours, theirs, or neither; danger red if your hull is gone.
+    const lost = r.how === 'hull' && r.winner === them;
+    const tone = r.winner === null ? P.bright : r.winner === me ? P.you : lost ? P.danger : P.enemy;
     const box = this.rect(170, 120, 620, 200, hex(P.overlay), hex(tone), 2, 0.96, this.overlay);
     if (!this.watch) {
       box.setInteractive({ useHandCursor: true });

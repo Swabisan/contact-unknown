@@ -44,6 +44,8 @@ export interface Palette {
   enemy: string;
   /** Sensors and intel: the reveal level, the pilot identified, and their deck list and hand once revealed. */
   intel: string;
+  /** Danger: your hull is gone. */
+  danger: string;
   /** Each weapon kind: its icon, its cards and its shots in flight. */
   kind: Record<WeaponKind, string>;
   /** The starfield out of the cockpit: each star takes one of these. None: no stars. */
@@ -81,6 +83,7 @@ const DUSK: Palette = {
   you: '#ff8a3d',
   enemy: '#9b7bff',
   intel: '#ff4f8f',
+  danger: '#ff3b3b',
   kind: { missile: '#ffcf6b', kinetic: '#efe6d2', energy: '#5fdcff' },
   stars: ['#fff8ea', '#efe6d2', '#efe6d2', '#ffd6a8', '#ffc4de', '#c9c0ff'],
 };
@@ -115,6 +118,7 @@ export const PALETTES = {
     you: '#c8c8c8',
     enemy: '#d8d8d8',
     intel: '#f0f0f0',
+    danger: '#ffffff',
     kind: { missile: '#ffffff', kinetic: '#ffffff', energy: '#ffffff' },
     stars: [],
   },
