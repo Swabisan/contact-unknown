@@ -83,6 +83,8 @@ It prints two tables:
 
 Plays AI-vs-AI fights with a random hull class and persona on each side and reports:
 
+- how fights go: turns per fight, the share lasting 4–6 turns, kills, both destroyed, disengages;
+- what becomes of the kinetic shots that land: hit, dodged by a move (`TUNING.moveDodge`), or dodged by Evasive Roll;
 - each hull class's score, kills and runs, and the hull-vs-hull matchups;
 - each persona's score, overall and on each hull class;
 - each persona's habits, read from the events: moves in and out, guards, weapons fired, the share fired off-band, energy spent, big volleys, runs.

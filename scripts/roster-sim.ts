@@ -15,7 +15,7 @@ import { simulate, type SimTally } from '../src/ai/sim';
 import { getAt, setAt } from '../src/dev/tunables';
 import { CARDS, HULLS, PERSONAS, TUNING, type CardId, type HullClassId, type PersonaId } from '../src/data/tuning';
 import { bandFactor } from '../src/rules/cards';
-import { SIDES, other, type Encounter, type Result, type Side } from '../src/rules/types';
+import { SIDES, other, type DodgeBy, type Encounter, type Result, type Side } from '../src/rules/types';
 
 const HULL_IDS = Object.keys(HULLS) as HullClassId[];
 const PERSONA_IDS = Object.keys(PERSONAS) as PersonaId[];
@@ -54,7 +54,9 @@ const habits = (): Habits => ({ fights: 0, turns: 0, closer: 0, away: 0, guard: 
 export interface Stats {
   tally: SimTally;
   hulls: Record<HullClassId, number>; // each class's hull during the run, config changes included
+  moveDodge: number; // TUNING.moveDodge during the run
   inTarget: number; // finished fights of 4–6 turns
+  kinetic: Record<'hit' | DodgeBy, number>; // kinetic shots that landed: hit, or dodged by a card (Evasive Roll) or a move
   byHull: Record<HullClassId, Score & { kills: number; ran: number }>;
   matchup: Record<HullClassId, Record<HullClassId, Score>>;
   byPersona: Record<PersonaId, Score>;
@@ -64,8 +66,9 @@ export interface Stats {
 
 function collector() {
   const table = <K extends string, V>(keys: readonly K[], make: () => V) => Object.fromEntries(keys.map((k) => [k, make()])) as Record<K, V>;
-  const stats: Omit<Stats, 'tally' | 'hulls'> = {
+  const stats: Omit<Stats, 'tally' | 'hulls' | 'moveDodge'> = {
     inTarget: 0,
+    kinetic: { hit: 0, card: 0, move: 0 },
     byHull: table(HULL_IDS, () => ({ ...score(), kills: 0, ran: 0 })),
     matchup: table(HULL_IDS, () => table(HULL_IDS, score)),
     byPersona: table(PERSONA_IDS, score),
@@ -104,6 +107,8 @@ function collector() {
         h.fired++;
         if (bandFactor(CARDS[ev.card as CardId], range as 0 | 1 | 2) < 1) h.offBand++;
       } else if (ev.type === 'disengaged') stats.habits[persona(ev.side)].ran++;
+      else if (ev.type === 'hit' && CARDS[ev.card].kind === 'kinetic') stats.kinetic.hit++;
+      else if (ev.type === 'dodged') stats.kinetic[ev.by]++;
     }
     for (const s of SIDES) stats.habits[persona(s)].fights++;
 
@@ -132,7 +137,7 @@ export async function measure(fights: number): Promise<Stats> {
   const { stats, collect } = collector();
   const tally = await simulate({ encounters: fights, onEncounter: collect });
   const hulls = Object.fromEntries(HULL_IDS.map((h) => [h, HULLS[h].hull])) as Record<HullClassId, number>;
-  return { ...stats, tally, hulls };
+  return { ...stats, tally, hulls, moveDodge: TUNING.moveDodge };
 }
 
 // ── Config changes from the command line ─────────────────────────────
@@ -184,6 +189,12 @@ function printRun(name: string, s: Stats) {
       `${pct(t.hull, t.finished)} end in a kill, ${pct(t.draws - t.bothDisengage, t.finished)} with both destroyed, ` +
       `${pct(t.disengage + t.bothDisengage, t.finished)} in a disengage` +
       (t.unfinished ? `; ${t.unfinished} unfinished` : ''),
+  );
+  const k = s.kinetic;
+  const landed = k.hit + k.card + k.move;
+  console.log(
+    `Kinetic shots landing: ${landed}; ${pct(k.hit, landed)} hit, ${pct(k.move, landed)} dodged by a move, ` +
+      `${pct(k.card, landed)} by Evasive Roll (moving dodges ${s.moveDodge})`,
   );
 
   console.log(`\nHull classes (against other classes; kills and ran away: share of its fights)`);
