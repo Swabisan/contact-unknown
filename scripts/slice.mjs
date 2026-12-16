@@ -154,7 +154,8 @@ Slice ${slice.id} is ready to build: ${slice.title}
   branch  ${branch}
   port    ${port}   npm run dev -- --port ${port} --strictPort
 
-Open a Claude Code session in that folder (code ${worktree}) and ask it to build the slice.`);
+Open a Claude Code session at that folder's root (code ${worktree}), not in a subfolder, and ask it to build the slice.
+To play it, run the npm run dev line above in a terminal in that folder.`);
 }
 
 // True for an empty file or a folder holding only empty things: the sandbox's placeholders.
