@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "package": "npm run build && node scripts/package-itch.mjs",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "economy": "node scripts/economy.mjs",
+    "progression": "node scripts/progression-mc.mjs"
   },
   "dependencies": {
     "phaser": "^4.3.0"
