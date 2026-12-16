@@ -53,6 +53,7 @@ const habits = (): Habits => ({ fights: 0, turns: 0, closer: 0, away: 0, guard: 
 
 export interface Stats {
   tally: SimTally;
+  hulls: Record<HullClassId, number>; // each class's hull during the run, config changes included
   inTarget: number; // finished fights of 4–6 turns
   byHull: Record<HullClassId, Score & { kills: number; ran: number }>;
   matchup: Record<HullClassId, Record<HullClassId, Score>>;
@@ -63,7 +64,7 @@ export interface Stats {
 
 function collector() {
   const table = <K extends string, V>(keys: readonly K[], make: () => V) => Object.fromEntries(keys.map((k) => [k, make()])) as Record<K, V>;
-  const stats: Omit<Stats, 'tally'> = {
+  const stats: Omit<Stats, 'tally' | 'hulls'> = {
     inTarget: 0,
     byHull: table(HULL_IDS, () => ({ ...score(), kills: 0, ran: 0 })),
     matchup: table(HULL_IDS, () => table(HULL_IDS, score)),
@@ -130,7 +131,8 @@ function collector() {
 export async function measure(fights: number): Promise<Stats> {
   const { stats, collect } = collector();
   const tally = await simulate({ encounters: fights, onEncounter: collect });
-  return { ...stats, tally };
+  const hulls = Object.fromEntries(HULL_IDS.map((h) => [h, HULLS[h].hull])) as Record<HullClassId, number>;
+  return { ...stats, tally, hulls };
 }
 
 // ── Config changes from the command line ─────────────────────────────
@@ -189,7 +191,7 @@ function printRun(name: string, s: Stats) {
   for (const h of HULL_IDS) {
     const r = s.byHull[h];
     const vs = HULL_IDS.map((o) => pad(o === h ? '·' : showScore(s.matchup[h][o]), HW + 2)).join('');
-    console.log(`  ${pad(h, HW)} ${pad(HULLS[h].hull, 5)} ${pad(showScore(r), 6)} ${pad(pct(r.kills, r.fights), 6)} ${pad(pct(r.ran, r.fights), 5)} ${vs}`);
+    console.log(`  ${pad(h, HW)} ${pad(s.hulls[h], 5)} ${pad(showScore(r), 6)} ${pad(pct(r.kills, r.fights), 6)} ${pad(pct(r.ran, r.fights), 5)} ${vs}`);
   }
 
   console.log(`\nPersonas (score against other personas, and on each hull class)`);
