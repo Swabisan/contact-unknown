@@ -592,7 +592,7 @@ export class EncounterScene extends Phaser.Scene {
       const dim = !!p && !picked && (this.disengaging || CARDS[id].cost > me.energy - spend);
       const fires = rangesOf(CARDS[id]).length > 0;
       const tag = picked ? 'COMMIT' : fires && !firesAt(CARDS[id], v.range) ? 'not here' : '';
-      const r = this.card(id, x, picked ? y0 - 12 : y0, cardW, cardH, { picked, tag, dim, key: String(i + 1) });
+      const r = this.card(id, x, picked ? y0 - 12 : y0, cardW, cardH, { picked, tag, dim, key: String(i + 1), range: v.range });
       if (p) this.clickable(r, `card:${i}`, () => this.toggleCard(i));
     });
     if (me.hand.length === 0) this.label(24, y0 + 60, 'No cards in hand.', 15, P.dim);
@@ -1072,7 +1072,7 @@ export class EncounterScene extends Phaser.Scene {
     y: number,
     w: number,
     h: number,
-    o: { picked: boolean; tag: string; dim: boolean; key: string },
+    o: { picked: boolean; tag: string; dim: boolean; key: string; range: RangeIndex },
   ) {
     const c = CARDS[id];
     // A weapon wears its kind's color: a stripe along the top, its kind line and the bands it fires at.
@@ -1087,12 +1087,13 @@ export class EncounterScene extends Phaser.Scene {
     this.label(x + 8, y + 22, c.name, 15, o.dim ? P.off : P.bright, w - 16);
     this.label(x + 8, y + 42, kindLine(id), 11, o.dim ? P.off : (kind ?? P.dim));
     this.label(x + 8, y + 60, cardText(c), 12, o.dim ? P.off : P.text, w - 16);
-    // The bands it fires at, lit; a weapon's damage at each one follows its letter.
+    // The bands it fires at, with a weapon's damage at each after its letter: the band the ships are in lit.
     if (rangesOf(c).length) {
       ['L', 'M', 'C'].forEach((letter, ri) => {
         const r = ri as RangeIndex;
         const text = c.type === 'weapon' && firesAt(c, r) ? `${letter}${damageAt(c, r)}` : letter;
-        this.label(x + 8 + ri * 30, y + h - 21, text, 13, firesAt(c, r) ? (kind ?? P.bright) : P.off);
+        const color = !firesAt(c, r) ? P.off : r === o.range ? (kind ?? P.bright) : P.dim;
+        this.label(x + 8 + ri * 30, y + h - 21, text, 13, color);
       });
     }
     if (o.tag) {

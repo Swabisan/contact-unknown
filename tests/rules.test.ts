@@ -548,7 +548,9 @@ describe('hidden pilot', () => {
 describe('card text', () => {
   it('fills in every stat, with plurals', () => {
     for (const c of Object.values(CARDS)) expect(cardText(c)).not.toMatch(/[{}]/);
-    expect(cardText(CARDS.laser)).toBe(`${CARDS.laser.damage} damage.`);
+    expect(cardText(CARDS.laser)).toBe(`${CARDS.laser.damage} damage at Close, less elsewhere.`);
+    expect(cardText(CARDS.torpedo)).toBe(`${CARDS.torpedo.damage} damage at Long, less elsewhere.`);
+    expect(cardText(CARDS.railgun)).toBe(`${CARDS.railgun.damage} damage at Medium, less elsewhere.`);
     expect(cardText({ ...CARDS.reverse, move: -1 })).toBe('Open 1 range band.');
     expect(cardText({ ...CARDS.reverse, move: -3 })).toBe('Open 3 range bands.');
   });

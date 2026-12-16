@@ -17,7 +17,7 @@ export interface CardDef {
   name: string;
   type: CardType;
   cost: number;
-  /** {stat} is filled in from this card's stats; {s:stat} adds an s unless the stat is 1. */
+  /** {stat} is filled in from this card's stats; {s:stat} adds an s unless the stat is 1; {best} is the range where it hits hardest. */
   text: string;
   // maneuver
   move?: number; // bands toward the enemy (+) or away (−)
@@ -56,14 +56,14 @@ const CARD_TABLE = {
   aegis: { name: 'Aegis Screen', type: 'shield', cost: 2, shield: 6, text: 'Block {shield} damage this turn.' },
   pointDefense: { name: 'Point Defense', type: 'shield', cost: 1, intercept: 1, text: 'Destroy the {intercept} hardest missile{s:intercept} landing on you this turn.' },
 
-  // Weapons fire last, at the range left after maneuvers, and land when their kind's flight time is up.
+  // Weapons fire last, at the range left after maneuvers, hardest in their kind's own band, and land when their kind's flight time is up.
   // The slower the kind, the more damage per energy: the target sees it coming.
-  swarm: { name: 'Swarm Missile', type: 'weapon', kind: 'missile', cost: 1, damage: 4, text: '{damage} damage.' },
-  torpedo: { name: 'Torpedo', type: 'weapon', kind: 'missile', cost: 2, damage: 9, text: '{damage} damage.' },
-  autocannon: { name: 'Autocannon', type: 'weapon', kind: 'kinetic', cost: 1, damage: 4, text: '{damage} damage.' },
-  railgun: { name: 'Railgun', type: 'weapon', kind: 'kinetic', cost: 2, damage: 7, text: '{damage} damage.' },
-  laser: { name: 'Pulse Laser', type: 'weapon', kind: 'energy', cost: 1, damage: 3, text: '{damage} damage.' },
-  lance: { name: 'Siege Lance', type: 'weapon', kind: 'energy', cost: 2, damage: 6, text: '{damage} damage.' },
+  swarm: { name: 'Swarm Missile', type: 'weapon', kind: 'missile', cost: 1, damage: 4, text: '{damage} damage at {best}, less elsewhere.' },
+  torpedo: { name: 'Torpedo', type: 'weapon', kind: 'missile', cost: 2, damage: 9, text: '{damage} damage at {best}, less elsewhere.' },
+  autocannon: { name: 'Autocannon', type: 'weapon', kind: 'kinetic', cost: 1, damage: 4, text: '{damage} damage at {best}, less elsewhere.' },
+  railgun: { name: 'Railgun', type: 'weapon', kind: 'kinetic', cost: 2, damage: 7, text: '{damage} damage at {best}, less elsewhere.' },
+  laser: { name: 'Pulse Laser', type: 'weapon', kind: 'energy', cost: 1, damage: 3, text: '{damage} damage at {best}, less elsewhere.' },
+  lance: { name: 'Siege Lance', type: 'weapon', kind: 'energy', cost: 2, damage: 6, text: '{damage} damage at {best}, less elsewhere.' },
 
   // Tackle fires with the weapons and lands at once; its effect holds the enemy next turn.
   web: { name: 'Web', type: 'tackle', cost: 1, web: 2, text: 'Next turn the enemy’s Thrust costs {web} more energy.' },
@@ -127,11 +127,13 @@ export const TUNING = {
    * Each weapon kind's rules for the range bands. `bands` scales the card's damage at
    * Long, Medium and Close: 1 full, 0.5 half (rounded, at least 1), 0 can't fire there.
    * Target Lock adds after the scaling. `flight` is turns from launch to impact (0: the same turn).
+   * Steep falloff (decided 2026-12-15): every kind fires everywhere, full in its own band,
+   * half one band off, a quarter two off.
    */
   weapons: {
-    missile: { bands: [1, 0, 0], flight: 2 },
-    kinetic: { bands: [0, 1, 0], flight: 1 },
-    energy: { bands: [0, 0, 1], flight: 0 },
+    missile: { bands: [1, 0.5, 0.25], flight: 2 },
+    kinetic: { bands: [0.5, 1, 0.5], flight: 1 },
+    energy: { bands: [0.25, 0.5, 1], flight: 0 },
   },
   tackle: { ranges: [1, 2] as RangeIndex[] }, // where Tackle cards fire
   brace: { cost: 1, shield: 2 },
@@ -164,7 +166,7 @@ export interface CaptainDef {
   guardWorth: number; // per point of damage its shields, Point Defense and dodges stop
   hurtBelow: number; // counts as hurt below this share of max HP
   hurtGuardBonus: number; // added to guardWorth while hurt
-  closeFear: number; // share of the enemy's volley that lands at once (energy weapons: Close by default) it expects where it ends, when it cannot see their hand
+  closeFear: number; // share of the enemy's volley that lands at once (energy weapons) it expects where it ends, when it cannot see their hand
   bankWorth: number; // per point of energy it carries into next turn (energy the cap would waste is worth nothing)
   finishWorth: number; // for a commit whose shots landing this turn would destroy the enemy
   tackleWorth: number; // for landing a Scrambler; a Web counts half, a Tractor counts it when it wants them closer

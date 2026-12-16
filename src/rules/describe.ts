@@ -1,12 +1,16 @@
 /** Short text for log lines and result screens. Shared by the rules and the client. */
 import { CARDS, RANGE_NAMES, type CardDef, type CardId } from '../data/tuning';
+import { bestRange } from './cards';
 import type { GameEvent, LogLine, Played, Side } from './types';
 
-/** A card's rules text with its current stats filled in, so the text follows any change to the numbers. */
+/**
+ * A card's rules text with its current stats filled in, so the text follows any change to the numbers.
+ * {best} names the range where a weapon hits hardest (TUNING.weapons).
+ */
 export function cardText(c: CardDef): string {
   const stat = (key: string) => Math.abs(Number((c as unknown as Record<string, unknown>)[key] ?? 0));
   return c.text.replace(/\{(s:)?(\w+)\}/g, (_, plural: string | undefined, key: string) =>
-    plural ? (stat(key) === 1 ? '' : 's') : String(stat(key)),
+    key === 'best' ? RANGE_NAMES[bestRange(c)] : plural ? (stat(key) === 1 ? '' : 's') : String(stat(key)),
   );
 }
 

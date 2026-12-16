@@ -28,6 +28,11 @@ export function damageAt(c: CardDef, range: RangeIndex): number {
   return Math.max(1, Math.round(c.damage! * bandFactor(c, range)));
 }
 
+/** The range where a weapon hits hardest: its kind's own band (the farthest, on a tie). Long for cards that deal no damage. */
+export function bestRange(c: CardDef): RangeIndex {
+  return RANGES.reduce((best, r) => (bandFactor(c, r) > bandFactor(c, best) ? r : best), RANGES[0]);
+}
+
 /** Turns from launch until a weapon's shot lands: 0 lands the turn it fires. */
 export function flightOf(c: CardDef): number {
   return c.type === 'weapon' ? TUNING.weapons[c.kind!].flight : 0;

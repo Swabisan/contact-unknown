@@ -33,20 +33,20 @@ Every turn you decide three things: how to spend your energy, whether to close i
 
 ### Weapons: time to impact
 
-A weapon's type sets where it fires and when it lands (2026-12-15):
+A weapon's type sets where it hits hardest and when it lands (2026-12-15). Every weapon fires at every range: full damage in its own band, half one band off, a quarter two bands off, rounded, at least 1 (steep falloff, decided 2026-12-15).
 
-| Type | Fires at | Lands | Counter |
+| Type | Hits hardest at | Lands | Counter |
 |---|---|---|---|
 | Missile | Long | 2 turns later | Point Defense destroys it |
 | Kinetic | Medium | 1 turn later | Evasive Roll dodges it |
 | Energy | Close | the turn it fires | none; a shield, if you guess the turn |
-| Tackle | Medium and Close | the turn it fires; its effect applies next turn | a Jammer breaks it |
+| Tackle | Medium and Close only | the turn it fires; its effect applies next turn | a Jammer breaks it |
 
-- Warning time shrinks as range closes: at Long you see every shot two turns ahead, at Close you see none coming. Shots fired on the way in can land together: a missile fired at Long, a kinetic shot at Medium and an energy shot at Close all land on the same turn. Danger builds up: each turn you handle what is already coming at you as well as what fires now.
+- Warning time is set by the type, wherever it fires: a missile always gives two turns' warning, an energy shot none. As range closes, the hardest-hitting shots are the ones you can't see coming. Shots fired on the way in can land together: a missile fired at Long, a kinetic shot at Medium and an energy shot at Close all land on the same turn. Danger builds up: each turn you handle what is already coming at you as well as what fires now.
 - Range is checked at launch. A shot fired in range will land, whatever the range is when it arrives.
 - Slower weapons hit harder per point of energy, because the target sees them coming. Shields block any type, for the turn they're played.
 - **Tackle** hinders the enemy's movement. A disengage resolves before anything else, so a Tackle can't stop one the turn it lands; its effect applies the next turn. **Web** raises the energy cost of the enemy's Thrust. **Tractor** forces the enemy to move a range band (it pulls them closer). **Scrambler** stops the enemy's Thrust and maneuver cards, and its disengage (decided 2026-12-15). A Jammer breaks the Tackle on its own ship the turn it is played, but not together with a disengage, which drops the rest of the commit.
-- **Avoiding damage is a dilemma, not a problem.** Energy should not cover both dodging and attacking in the same turn. Moving out of a band costs energy, and takes your own weapons for that band out of reach too.
+- **Avoiding damage is a dilemma, not a problem.** Energy should not cover both dodging and attacking in the same turn. Moving out of a band costs energy, and weakens your own weapons for that band too.
 - Shots in flight toward you are always fully visible: their damage and the turns until impact.
 - When either ship disengages, the encounter ends and every shot in flight is lost.
 
@@ -159,7 +159,7 @@ One AI with adjustable values, giving two captains: **reckless** and **cagey**. 
 
 **Encounter screen** (redesigned 2026-12-15; the first playtest found the screen busy and hard to read, and the enemy panel and range strip went unused):
 
-- **Cockpit viewport** (top): the view out of your cockpit, with the enemy's silhouette as the focal point. A perspective grid recedes to a horizon. At Long the enemy sits small near the horizon; at Close it sits low and large. Each grid line is a range band, labeled with the weapon type that fires there and the price of running there. Shots in flight toward you move down the grid, one step per turn, until impact. A HUD shows the contact line (CONTACT: UNKNOWN until identified), hull class, enemy HP and the threat number. Revealed enemy information (deck list, hand, energy) sits in the viewport; hidden information shows as sensor static. Behind the grid, a starfield. Silhouettes are drawn in code (Art direction, above).
+- **Cockpit viewport** (top): the view out of your cockpit, with the enemy's silhouette as the focal point. A perspective grid recedes to a horizon. At Long the enemy sits small near the horizon; at Close it sits low and large. Each grid line is a range band, colored by the weapon type that hits hardest there and labeled with each type's strength there and the price of running there. Shots in flight toward you move down the grid, one step per turn, until impact. A HUD shows the contact line (CONTACT: UNKNOWN until identified), hull class, enemy HP and the threat number. Revealed enemy information (deck list, hand, energy) sits in the viewport; hidden information shows as sensor static. Behind the grid, a starfield. Silhouettes are drawn in code (Art direction, above).
 - **Your ship** (bottom): kept from the first build: HP, energy, hand, and the Thrust, Brace, Disengage and Commit buttons.
 - **Log** (right column): kept.
 - **Deck inspector:** an overlay with your full deck, your draw pile and your discard, grouped by card so the draw order stays hidden. Open it from your deck counter or with a key.
@@ -293,7 +293,18 @@ Reconnecting after a disconnect, skill-based matchmaking, accounts, chat, specta
   - These are model results. How ships decide to run is a rough rule, and it drives the disengage rates. Use them to compare designs, not as predictions.
 - **What a forced disengage pays the winner: decided 2026-12-15,** it counts as a win (streak +1) with nothing attached: no loot pick and no haul. Only a kill pays, which gives Tackle its purpose: pin them so they can't run. (Before the decision: the full win, or less than a kill. In the Monte Carlo, paying half cuts banked haul by 23% and doesn't change how far runs get.)
 - **Kiting is intended (decided 2026-12-15).** Both ships' moves add up, so a ship at its band can hold it by thrusting against a closer; the closer answers with an Afterburner, Tractor, Web or Scrambler.
-- **Weapon ranges: reopened 2026-12-15; the owner wants to experiment** with each weapon kind having its own rules for bands. One range per kind leaves missiles useless at Close and energy weapons useless at Long, and the owner doesn't like that. Flight time by kind (missile 2 turns, kinetic 1, energy at once) is not in question. Options to weigh: each kind fires everywhere but hits hardest in its own band; each kind covers two bands (missile Long and Medium, kinetic Medium and Close, energy Close and Medium); missiles can't arm at Close but energy weapons fire at any range with falloff. Built for the experiment (2026-12-15): each kind's band rules are data, a damage factor per band (`TUNING.weapons[kind].bands`; 0 can't fire), so each option is a tuning change; cards show their damage at each band.
+- **Weapon ranges: decided 2026-12-15, steep falloff** (Weapons, above): every kind fires everywhere, full damage in its own band, half one band off, a quarter two off. One range per kind left missiles useless at Close and energy weapons useless at Long, and the owner didn't like that. Flight time by kind (missile 2 turns, kinetic 1, energy at once) was not in question. Each kind's band rules are data, a damage factor per band (`TUNING.weapons[kind].bands`; 0 can't fire), and `npm run weapons` compares layouts over the same 1000 seeded AI-vs-AI fights:
+
+  | Layout (factors at Long/Medium/Close) | Turns | 4–6 turns | Disengage | Both destroyed | Corvette / Frigate / Monitor wins | Fights end L/M/C |
+  |---|---|---|---|---|---|---|
+  | One band per kind (before) | 5.9 | 42% | 37% | 10% | 43 / 50 / 41% | 21/30/49 |
+  | Falloff: own 1, ¾ one off, ½ two off | 4.1 | 54% | 31% | 17% | 31 / 53 / 39% | 47/14/39 |
+  | Two-band: missile LM, kinetic MC, energy MC | 3.6 | 39% | 26% | 16% | 44 / 56 / 25% | 2/54/44 |
+  | Arm and fade: missile LM, energy ½ ¾ 1 | 4.3 | 53% | 33% | 12% | 46 / 48 / 35% | 8/61/30 |
+  | Neighbor half: own 1, ½ one off, none two off | 4.6 | 53% | 32% | 15% | 35 / 51 / 41% | 24/34/43 |
+  | **Steep falloff: own 1, ½ one off, ¼ two off** | 4.6 | 56% | 33% | 16% | 34 / 48 / 44% | 29/29/41 |
+
+  The first three are this item's options (their fractions were chosen for the experiment); the last two came from the first runs. Steep falloff is the only layout where no weapon is useless anywhere and fights still end across all three bands; with falloff, fights stay at Long, and two-band makes Medium the brawl band and sinks the Monitor. Every layout that lets more of the hand fire shortens fights and raises how often both ships die together. To follow up: the Corvette lost its Close-range edge (43% to 34% of wins), and the AI's captains were tuned for one band per kind. These are AI fights; a player may find what the AI misses.
 - **Discarding: built 2026-12-15 as the Redraw** (Base actions): a clogged hand is an obstacle to play around, and a redraw trades the whole hand for energy. Its cost (2) is a first guess.
 - **Outside playtest (2026-12-15), observed by the owner:** the screen was too small: the player needed browser magnification in the itch.io embed. They didn't realize they could spend all their energy in one turn, and played one card at a time. Both call for a readability and onboarding pass.
 - **Card details on screen: planned (2026-12-15),** from the first playtest by the owner: a player can't tell what an enemy card does (what is a Siege Lance?). Tooltips, or a detail panel, on hover and keyboard focus for every card shown: your hand, their hand, their deck list, the deck inspector, and the cards named in the log.
