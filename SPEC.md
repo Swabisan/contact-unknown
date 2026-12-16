@@ -88,7 +88,7 @@ A weapon's type sets where it fires and when it lands (2026-12-15):
 **Base actions** need no card and deal no damage:
 - **Thrust** (costs energy): move one range band in or out.
 - **Brace** (costs energy): gain a small shield.
-- **Ready Room** (costs energy, 2 to start; added 2026-12-15): while committing, draw a whole new hand and discard the old one, then commit from the new hand. Once a turn. A clogged hand is an obstacle to play around, and this is how.
+- **Reroll** (costs energy, 2 to start; added 2026-12-15 as the Ready Room, renamed the same day): while committing, draw a whole new hand and discard the old one, then commit from the new hand. Once a turn. A clogged hand is an obstacle to play around, and this is how.
 - **Disengage** (no energy): leave the encounter and give up its reward. Its toll in hull rises as range closes: 1, 2, 3. The button shows the toll at the current range.
 
 ## Goal
@@ -122,7 +122,7 @@ From the owner's progression worksheet (2026-12-15).
 
 ## Controls
 
-Mouse or touch (Phaser pointer events), plus full keyboard control: **1–5** pick cards, **arrow keys/Tab** move focus, **Space** commits, **D** toggles Disengage in your commit, **R** uses the Ready Room, **I** opens the deck inspector, **M** mutes. Every action works with both. Accessibility here means reaching players through the browser, not screen-reader support.
+Mouse or touch (Phaser pointer events), plus full keyboard control: **1–5** pick cards, **arrow keys/Tab** move focus, **Space** commits, **D** toggles Disengage in your commit, **R** rerolls your hand, **I** opens the deck inspector, **M** mutes. Every action works with both. Accessibility here means reaching players through the browser, not screen-reader support.
 
 ## Platform and tech
 
@@ -287,7 +287,7 @@ Reconnecting after a disconnect, skill-based matchmaking, accounts, chat, specta
 - **What a forced disengage pays the winner: decided 2026-12-15,** it counts as a win (streak +1) with nothing attached: no loot pick and no haul. Only a kill pays, which gives Tackle its purpose: pin them so they can't run. (Before the decision: the full win, or less than a kill. In the Monte Carlo, paying half cuts banked haul by 23% and doesn't change how far runs get.)
 - **Kiting is intended (decided 2026-12-15).** Both ships' moves add up, so a ship at its band can hold it by thrusting against a closer; the closer answers with an Afterburner, Tractor, Web or Scrambler.
 - **Weapon ranges: reopened 2026-12-15; the owner wants to experiment** with each weapon kind having its own rules for bands. One range per kind leaves missiles useless at Close and energy weapons useless at Long, and the owner doesn't like that. Flight time by kind (missile 2 turns, kinetic 1, energy at once) is not in question. Options to weigh: each kind fires everywhere but hits hardest in its own band; each kind covers two bands (missile Long and Medium, kinetic Medium and Close, energy Close and Medium); missiles can't arm at Close but energy weapons fire at any range with falloff.
-- **Discarding: built 2026-12-15 as the Ready Room** (Base actions): a clogged hand is an obstacle to play around, and the Ready Room trades the whole hand for energy. Its cost (2) is a first guess.
+- **Discarding: built 2026-12-15 as the Reroll** (Base actions): a clogged hand is an obstacle to play around, and a reroll trades the whole hand for energy. Its cost (2) is a first guess.
 - **Outside playtest (2026-12-15), observed by the owner:** the screen was too small: the player needed browser magnification in the itch.io embed. They didn't realize they could spend all their energy in one turn, and played one card at a time. Both call for a readability and onboarding pass.
 - **Card details on screen: planned (2026-12-15),** from the first playtest by the owner: a player can't tell what an enemy card does (what is a Siege Lance?). Tooltips, or a detail panel, on hover and keyboard focus for every card shown: your hand, their hand, their deck list, the deck inspector, and the cards named in the log.
 - **Tackle details: decided 2026-12-15.** A Scrambler also stops a disengage, and Tackle fires at Medium and Close.

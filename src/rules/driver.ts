@@ -3,23 +3,23 @@
  * A controller can be the local player, the AI, or later a remote player; the driver
  * treats them all the same and hands each one only its own view.
  */
-import { EMPTY_COMMIT, applyCommits, readyRoom, resolveTurn, startTurn } from './encounter';
+import { EMPTY_COMMIT, applyCommits, reroll, resolveTurn, startTurn } from './encounter';
 import type { SeededRng } from './rng';
 import { SIDES, type Commit, type Encounter, type GameEvent, type PlayerView, type Result, type Side } from './types';
 import { eventsFor, viewFor } from './view';
 
-/** An answer to the commit prompt: the commit, or a request to use the Ready Room first. */
-export type CommitAnswer = Commit | { readyRoom: true };
+/** An answer to the commit prompt: the commit, or a request to reroll the hand first. */
+export type CommitAnswer = Commit | { reroll: true };
 
 /**
  * One prompt a turn: the commit, which may hold a disengage. A controller may answer it
- * with the Ready Room instead; it is then asked again, with its new hand in the view.
+ * with a reroll instead; it is then asked again, with its new hand in the view.
  */
 export interface Controller {
   commit(view: PlayerView): Promise<CommitAnswer>;
 }
 
-const isReadyRoom = (a: CommitAnswer): a is { readyRoom: true } => 'readyRoom' in a && a.readyRoom === true;
+const isReroll = (a: CommitAnswer): a is { reroll: true } => 'reroll' in a && a.reroll === true;
 
 /** Where the driver has got to in a turn. A screen paces itself by these. */
 export type Step = 'turnStart' | 'committed' | 'resolved' | 'over';
@@ -56,13 +56,13 @@ export async function runEncounter(
     startTurn(e, rng);
     await emit('turnStart');
 
-    // A second Ready Room request in one turn counts as committing nothing.
+    // A second reroll request in one turn counts as committing nothing.
     const commitFor = async (s: Side): Promise<Commit> => {
       const first = await controllers[s].commit(view(s));
-      if (!isReadyRoom(first)) return first;
-      readyRoom(e, s, rng);
+      if (!isReroll(first)) return first;
+      reroll(e, s, rng);
       const second = await controllers[s].commit(view(s));
-      return isReadyRoom(second) ? { ...EMPTY_COMMIT } : second;
+      return isReroll(second) ? { ...EMPTY_COMMIT } : second;
     };
     const commits = await Promise.all(SIDES.map(commitFor));
     applyCommits(e, commits as [Commit, Commit]);

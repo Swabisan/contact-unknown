@@ -49,7 +49,7 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
       discardPile: countCards(me.discard),
       commit: myCommit ? { ...myCommit, cards: [...myCommit.cards] } : null,
       tackle: { ...me.tackle },
-      readyRoom: { cost: TUNING.readyRoom.cost, used: e.readyRoomUsed[side] },
+      reroll: { cost: TUNING.reroll.cost, used: e.rerollUsed[side] },
     },
     enemy: {
       hullClass: level >= R.hullClass ? them.hullClass : null,

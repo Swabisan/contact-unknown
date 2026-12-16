@@ -28,7 +28,7 @@ export function encounter(range: RangeIndex, a: Partial<Ship> = {}, b: Partial<S
     pilots: ['human', 'ghost'],
     identified: [false, false],
     commits: [null, null],
-    readyRoomUsed: [false, false],
+    rerollUsed: [false, false],
     shots: [],
     lastReveal: null,
     events: [],

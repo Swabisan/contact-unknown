@@ -136,7 +136,7 @@ export class Captain implements Controller {
   async commit(v: PlayerView): Promise<CommitAnswer> {
     if (this.shouldRun(v)) return { ...EMPTY_COMMIT, disengage: true };
     const target = targetRange(v, this.def);
-    if (this.wantsReadyRoom(v, target)) return { readyRoom: true };
+    if (this.wantsReroll(v, target)) return { reroll: true };
     const theirTarget = v.enemy.tackle.scramble ? null : enemyTarget(v);
     const stay = bothMoved(v) && this.rng() < this.def.yieldRate;
     let best: Commit = { ...EMPTY_COMMIT };
@@ -175,16 +175,16 @@ export class Captain implements Controller {
   }
 
   /**
-   * Trade the hand for a new one when it can fire less than readyRoomBelow where the ship
+   * Trade the hand for a new one when it can fire less than rerollBelow where the ship
    * is or where it heads, unless it holds counters for shots landing this turn. It keeps
    * enough energy to play something from the new hand.
    */
-  private wantsReadyRoom(v: PlayerView, target: RangeIndex): boolean {
-    const room = v.me.readyRoom;
-    if (room.used || v.me.energy < room.cost + 1) return false;
+  private wantsReroll(v: PlayerView, target: RangeIndex): boolean {
+    const rr = v.me.reroll;
+    if (rr.used || v.me.energy < rr.cost + 1) return false;
     if (this.stoppable(v) > 0) return false;
     const fire = Math.max(maxVolley(v.me.hand, v.range, v.me.energy), maxVolley(v.me.hand, target, v.me.energy));
-    return fire < this.def.readyRoomBelow;
+    return fire < this.def.rerollBelow;
   }
 
   /** The most its hand could stop of the shots landing this turn: Point Defense, dodges and shields, energy allowing. */

@@ -6,8 +6,8 @@ import {
   applyCommits,
   disengageBlock,
   newEncounter,
-  readyRoom,
-  readyRoomBlock,
+  reroll,
+  rerollBlock,
   rollBuild,
   startTurn,
   validateCommit,
@@ -422,30 +422,30 @@ describe('disengage', () => {
   });
 });
 
-describe('Ready Room', () => {
-  const cost = TUNING.readyRoom.cost;
+describe('Reroll', () => {
+  const cost = TUNING.reroll.cost;
 
   it('pays its energy, draws a new hand, then discards the old one', () => {
     const e = encounter(0, { hand: ['laser', 'laser'], deck: ['torpedo', 'swarm', 'web'], discard: [], energy: cost + 1 });
-    expect(readyRoom(e, 0, mulberry32(1))).toBe(true);
+    expect(reroll(e, 0, mulberry32(1))).toBe(true);
     const ship = e.ships[0];
     expect(ship.energy).toBe(1);
     expect(ship.hand.sort()).toEqual(['swarm', 'torpedo', 'web']); // the old hand cannot come straight back
     expect(ship.discard).toEqual(['laser', 'laser']);
-    expect(e.events.at(-1)).toMatchObject({ type: 'readyRoom', side: 0, drawn: 3 });
+    expect(e.events.at(-1)).toMatchObject({ type: 'reroll', side: 0, drawn: 3 });
   });
 
   it('is once a turn, needs the energy, and only while committing', () => {
     const e = encounter(0, { hand: ['laser'], deck: ['torpedo', 'swarm'], energy: 2 * cost });
-    expect(readyRoom(e, 0, mulberry32(1))).toBe(true);
-    expect(readyRoomBlock(e, 0)).toBe('already used this turn');
-    expect(readyRoom(e, 0, mulberry32(1))).toBe(false);
+    expect(reroll(e, 0, mulberry32(1))).toBe(true);
+    expect(rerollBlock(e, 0)).toBe('already used this turn');
+    expect(reroll(e, 0, mulberry32(1))).toBe(false);
     const f = encounter(0, { hand: ['laser'], deck: ['torpedo'], energy: cost - 1 });
-    expect(readyRoom(f, 0, mulberry32(1))).toBe(false);
+    expect(reroll(f, 0, mulberry32(1))).toBe(false);
     expect(f.ships[0].hand).toEqual(['laser']);
     const g = encounter(0, { hand: ['laser'], deck: ['torpedo'], energy: cost });
     applyCommits(g, [commit(), commit()]);
-    expect(readyRoomBlock(g, 0)).toBe('only while committing');
+    expect(rerollBlock(g, 0)).toBe('only while committing');
   });
 
   it('the driver asks again with the new hand, and a second request commits nothing', async () => {
@@ -457,15 +457,15 @@ describe('Ready Room', () => {
       async commit(v) {
         seen.push(v);
         asks++;
-        return asks === 1 ? { readyRoom: true } : { ...commit(), cards: [] };
+        return asks === 1 ? { reroll: true } : { ...commit(), cards: [] };
       },
     };
-    const roomTwice: Controller = { commit: async () => ({ readyRoom: true }) };
+    const roomTwice: Controller = { commit: async () => ({ reroll: true }) };
     await runEncounter(e, [roomOnce, roomTwice], rng, { maxTurns: 1 });
     expect(seen).toHaveLength(2);
-    expect(seen[1].me.readyRoom.used).toBe(true);
+    expect(seen[1].me.reroll.used).toBe(true);
     expect(seen[1].me.energy).toBe(seen[0].me.energy - cost);
-    expect(e.events.filter((ev) => ev.type === 'readyRoom').map((ev) => ev.type === 'readyRoom' && ev.side)).toEqual([0, 1]);
+    expect(e.events.filter((ev) => ev.type === 'reroll').map((ev) => ev.type === 'reroll' && ev.side)).toEqual([0, 1]);
     expect(e.lastReveal?.[1]).toEqual({ cards: [], thrust: 0, brace: false, disengage: false });
   });
 });

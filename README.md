@@ -57,7 +57,7 @@ Card text fills in its numbers from the card's stats (`'{damage} damage.'`), so 
 ## How to play
 
 1. **Draw and charge.** Your hand refills to 5, and you gain energy. Unspent energy carries over, up to a cap.
-2. **Commit** face-down: as many cards as your energy covers, Thrust (in or out) and Brace, or Disengage, which costs hull instead: 1 at Long, 2 at Medium, 3 at Close. Before committing you can use the Ready Room once: pay energy to swap your whole hand for a new one.
+2. **Commit** face-down: as many cards as your energy covers, Thrust (in or out) and Brace, or Disengage, which costs hull instead: 1 at Long, 2 at Medium, 3 at Close. Before committing you can reroll once: pay energy to swap your whole hand for a new one.
 3. **Resolve.** Both commits are revealed. A disengage resolves first: that ship leaves, the shots in flight toward it are lost, and the other ship wins. Otherwise everything resolves in order: maneuvers, sensors, shields, weapons.
 
 Each weapon fires at one range and lands after a delay: missiles at Long land 2 turns later, kinetic shots at Medium land next turn, and energy weapons at Close land at once. Shots in flight toward you show on the viewport's grid, stepping one band nearer each turn. Shields block anything landing the turn you play them, Point Defense destroys a missile, and Evasive Roll dodges a kinetic shot. Tackle cards (Web, Tractor, Scrambler) fire at Medium and Close and hold the enemy the next turn: Thrust costs more, they are pulled closer, or they cannot move or disengage. A Jammer breaks the Tackle on you.
@@ -75,7 +75,7 @@ Everything works with a mouse, touch or the keyboard.
 | B | Brace |
 | Space | Commit, or start a new encounter |
 | D | Put Disengage in your commit, or take it back out |
-| R | Ready Room: pay energy to discard your hand and draw a new one, once a turn |
+| R | Reroll: pay energy to discard your hand and draw a new one, once a turn |
 | I | Open or close the deck inspector: your deck, hand, draw pile and discard, grouped by card |
 | M | Sound on or off |
 | Tab, arrow keys | Move focus |
