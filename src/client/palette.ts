@@ -38,49 +38,54 @@ export interface Palette {
   ink: string;
   /** Your side: your ship, hull and energy, your picks, and everything you fire or raise. */
   you: string;
-  /** The enemy once its pilot is identified: hostile. */
+  /** The enemy, hostile from the first turn to the last: its color never changes. */
   enemy: string;
-  /** The enemy before then, while the console reads CONTACT: UNKNOWN. */
-  unknown: string;
+  /** Sensors and intel: the reveal level, the pilot identified, and their deck list and hand once revealed. */
+  intel: string;
   /** Each weapon kind: the grid line of the band it fires at, its cards and its shots in flight. */
   kind: Record<WeaponKind, string>;
   /** The starfield out of the cockpit: each star takes one of these. None: no stars. */
   stars: string[];
 }
 
+/**
+ * Dusk: cream whites on a dark starfield, with orange, violet and pink accents (chosen 2026-12-15,
+ * revised 2026-12-16). You in orange, the enemy violet from the first turn, pink for sensors and
+ * intel. The weapon kinds take the rest of a sunset: missile gold, kinetic cream, and energy in a
+ * cold cyan, clear of violet and pink.
+ */
+const DUSK: Palette = {
+  page: '#07060c',
+  space: '#0a0912',
+  panel: '#13111b',
+  overlay: '#0b0a11',
+  edge: '#2e2a3a',
+  grid: '#1c1a27',
+  rail: '#363044',
+  card: '#1d1a27',
+  cardEdge: '#423b52',
+  static: '#16141f',
+  staticLine: '#2a2636',
+  barBack: '#211e2c',
+  button: '#26222f',
+  buttonEdge: '#4d4560',
+  buttonOff: '#16141d',
+  text: '#efe6d2',
+  dim: '#a39a88',
+  off: '#5b5549',
+  bright: '#fff8ea',
+  ink: '#140f0c',
+  you: '#ff8a3d',
+  enemy: '#9b7bff',
+  intel: '#ff4f8f',
+  kind: { missile: '#ffcf6b', kinetic: '#efe6d2', energy: '#5fdcff' },
+  stars: ['#fff8ea', '#efe6d2', '#efe6d2', '#ffd6a8', '#ffc4de', '#c9c0ff'],
+};
+
 export const PALETTES = {
-  /**
-   * Dusk: cream whites on a dark starfield, orange and pink accents (chosen 2026-12-15). You in
-   * orange; the contact cream while unknown, pink once identified. The weapon kinds take the rest
-   * of a sunset: gold, cream, lavender.
-   */
-  dusk: {
-    page: '#07060c',
-    space: '#0a0912',
-    panel: '#13111b',
-    overlay: '#0b0a11',
-    edge: '#2e2a3a',
-    grid: '#1c1a27',
-    rail: '#363044',
-    card: '#1d1a27',
-    cardEdge: '#423b52',
-    static: '#16141f',
-    staticLine: '#2a2636',
-    barBack: '#211e2c',
-    button: '#26222f',
-    buttonEdge: '#4d4560',
-    buttonOff: '#16141d',
-    text: '#efe6d2',
-    dim: '#a39a88',
-    off: '#5b5549',
-    bright: '#fff8ea',
-    ink: '#140f0c',
-    you: '#ff8a3d',
-    enemy: '#ff4f8f',
-    unknown: '#f6e2bb',
-    kind: { missile: '#ffcf6b', kinetic: '#efe6d2', energy: '#b9a2ff' },
-    stars: ['#fff8ea', '#efe6d2', '#efe6d2', '#ffd6a8', '#ffc4de', '#c9c0ff'],
-  },
+  dusk: DUSK,
+  /** A candidate for the energy color, to compare with Dusk's cyan at the playtest: the one not picked goes. */
+  'dusk-mint': { ...DUSK, kind: { ...DUSK.kind, energy: '#5ff2b5' } },
   /** The greybox as it was: no color at all. */
   greybox: {
     page: '#161616',
@@ -105,7 +110,7 @@ export const PALETTES = {
     ink: '#161616',
     you: '#c8c8c8',
     enemy: '#d8d8d8',
-    unknown: '#d8d8d8',
+    intel: '#f0f0f0',
     kind: { missile: '#ffffff', kinetic: '#ffffff', energy: '#ffffff' },
     stars: [],
   },

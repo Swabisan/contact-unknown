@@ -431,7 +431,7 @@ export class EncounterScene extends Phaser.Scene {
   /** The view out of the cockpit: perspective grid, range bands, HUD and what the sensors reveal. */
   private drawViewport(v: PlayerView) {
     const e = v.enemy;
-    const them = enemyColor(v);
+    const them = P.enemy;
     this.rect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, hex(P.space), hex(P.edge), 1, 0); // the frame only: the backdrop is space
     const g = this.graphics();
 
@@ -461,7 +461,8 @@ export class EncounterScene extends Phaser.Scene {
       d.setX(VIEW.x + VIEW.w - 10 - d.width);
     });
 
-    // HUD: who it is, its hull, the threat. Unknown-yellow until the pilot is identified, then hostile.
+    // HUD: who it is, its hull, the threat, in the enemy's color: it is hostile from the first turn,
+    // so identifying the pilot changes only the words. Pink is for what the sensors show.
     const hull = e.hullClass ? HULLS[e.hullClass] : null;
     this.label(24, 16, `CONTACT: ${e.pilot ? pilotTag(e.pilot) : 'UNKNOWN'} · ${hull ? hull.name.toUpperCase() : 'UNKNOWN HULL'}`, 16, them);
     this.label(560, 18, 'HULL', 13, P.dim);
@@ -470,13 +471,13 @@ export class EncounterScene extends Phaser.Scene {
     this.label(826, 18, 'THREAT', 13, P.dim);
     this.label(886, 14, e.threat === null ? '?' : String(e.threat), 20, e.threat === null ? P.dim : them);
     const seen = REVEALS.slice(0, v.revealLevel).join(', ');
-    this.label(24, 40, `Sensors ${v.revealLevel}/${TUNING.reveal.max} at ${RANGE_NAMES[v.range]}: ${seen}.`, 12, P.dim);
+    this.label(24, 40, `Sensors ${v.revealLevel}/${TUNING.reveal.max} at ${RANGE_NAMES[v.range]}: ${seen}.`, 12, P.intel);
     const held = tackleText(e.tackle);
     if (held) this.label(560, 40, `On them: ${held}`, 12, P.you, 380);
 
-    // Their deck list, left.
-    this.rect(20, 62, 196, 280, hex(P.space), hex(P.grid), 1, 0.85);
-    this.label(28, 68, 'DECK LIST', 12, P.dim);
+    // Their deck list, left: framed in intel pink once the sensors show it.
+    this.rect(20, 62, 196, 280, hex(P.space), e.deckList ? mix(P.space, P.intel, 0.45) : hex(P.grid), 1, 0.85);
+    this.label(28, 68, 'DECK LIST', 12, e.deckList ? P.intel : P.dim);
     if (e.deckList) {
       countLines(e.deckList).forEach(({ id, line }, i) => this.label(28, 88 + i * 17, line, 12, kindColor(id) ?? P.text));
     } else {
@@ -484,13 +485,13 @@ export class EncounterScene extends Phaser.Scene {
     }
 
     // Their hand and energy, along the bottom.
-    this.label(24, 368, 'HAND', 12, P.dim);
+    this.label(24, 368, 'HAND', 12, e.hand ? P.intel : P.dim);
     for (let i = 0; i < e.handCount; i++) {
       const x = 70 + i * 112;
       if (e.hand) this.miniCard(e.hand[i], x, 354, 104, 46);
       else this.staticBlock(x, 354, 104, 46, i === 0 ? 'needs Close' : undefined);
     }
-    this.label(690, 352, 'ENERGY', 12, P.dim);
+    this.label(690, 352, 'ENERGY', 12, e.energy === null ? P.dim : P.intel);
     if (e.energy === null) this.staticBlock(690, 370, 100, 22, undefined);
     else this.pips(690, 372, Array.from({ length: TUNING.energyMax }, (_, i) => (i < e.energy! ? 'full' : 'empty')), 6, them);
     if (v.outgoing.length) this.label(800, 352, `YOUR SHOTS\n${shotList(v.outgoing)}`, 11, P.you, 140);
@@ -500,10 +501,10 @@ export class EncounterScene extends Phaser.Scene {
   private placeShip(v: PlayerView) {
     if (this.shipGone) return;
     const hull = v.enemy.hullClass;
-    const look = `${hull}:${enemyColor(v)}`;
+    const look = `${hull}:${P.enemy}`;
     if (look !== this.shipLook) {
       this.ship.removeAll(true);
-      this.ship.add(silhouette(this, hull, enemyColor(v)));
+      this.ship.add(silhouette(this, hull, P.enemy));
       this.shipLook = look;
     }
     const at = SHIP_AT[v.range];
@@ -605,7 +606,7 @@ export class EncounterScene extends Phaser.Scene {
     const held = tackleText(me.tackle);
     const when = v.phase === 'commit' ? 'this turn' : 'next turn';
     if (this.flash) this.label(24, top + 214, this.flash, 13, P.bright);
-    else if (held) this.label(24, top + 214, `Tackle on you ${when}: ${held} (a Jammer breaks it)`, 13, enemyColor(v));
+    else if (held) this.label(24, top + 214, `Tackle on you ${when}: ${held} (a Jammer breaks it)`, 13, P.enemy);
 
     const by = top + 240;
     if (v.result) {
@@ -661,7 +662,7 @@ export class EncounterScene extends Phaser.Scene {
     for (let i = v.log.length - 1; i >= 0; i--) {
       const line = v.log[i];
       const who = line.actor === null ? '' : line.actor === v.side ? 'YOU ' : 'ENEMY ';
-      const color = line.actor === v.side ? P.you : line.actor === null ? P.dim : enemyColor(v);
+      const color = line.actor === v.side ? P.you : line.actor === null ? P.dim : P.enemy;
       const t = this.label(968, 0, `T${line.turn} ${who}${line.text}`, 12, color, 290);
       y -= t.height + 3;
       if (y < 44) {
@@ -693,7 +694,7 @@ export class EncounterScene extends Phaser.Scene {
     lines.push(this.watch ? 'Next encounter in a moment.' : 'Space or click for a new encounter.');
 
     // The box and its title in the winner's color: yours, theirs, or neither.
-    const tone = r.winner === null ? P.bright : r.winner === me ? P.you : enemyColor(v);
+    const tone = r.winner === null ? P.bright : r.winner === me ? P.you : P.enemy;
     const box = this.rect(170, 120, 620, 200, hex(P.overlay), hex(tone), 2, 0.96, this.overlay);
     if (!this.watch) {
       box.setInteractive({ useHandCursor: true });
@@ -762,7 +763,7 @@ export class EncounterScene extends Phaser.Scene {
   private effect(ev: GameEvent): boolean {
     const me = this.view?.side ?? 0;
     // Each effect in the color of the side that caused it.
-    const them = this.view ? enemyColor(this.view) : P.enemy;
+    const them = P.enemy;
     const by = (side: number) => (side === me ? P.you : them);
     const shipY = () => this.ship.y;
     switch (ev.type) {
@@ -828,7 +829,7 @@ export class EncounterScene extends Phaser.Scene {
       case 'identified':
         if (ev.side === me) {
           this.sfx.play('identify');
-          this.float(CX, 96, `PILOT IDENTIFIED: ${pilotTag(ev.pilot)}`, 15, them);
+          this.float(CX, 96, `PILOT IDENTIFIED: ${pilotTag(ev.pilot)}`, 15, P.intel);
         }
         return false;
       case 'destroyed':
@@ -1108,9 +1109,10 @@ export class EncounterScene extends Phaser.Scene {
     return r;
   }
 
+  /** One card of their hand, shown once your sensors reach it: framed in intel pink, striped in its kind's color. */
   private miniCard(id: CardId, x: number, y: number, w: number, h: number) {
     const kind = kindColor(id);
-    this.rect(x, y, w, h, hex(P.card), kind ? mix(P.card, kind, 0.55) : hex(P.cardEdge));
+    this.rect(x, y, w, h, hex(P.card), mix(P.card, P.intel, 0.6));
     if (kind) this.rect(x + 1, y + 1, w - 2, 2, hex(kind));
     this.label(x + 5, y + 5, CARDS[id].name, 11, P.bright, w - 10);
     const c = CARDS[id];
@@ -1119,11 +1121,6 @@ export class EncounterScene extends Phaser.Scene {
 }
 
 type PipState = 'full' | 'spend' | 'empty';
-
-/** The enemy's color: unknown until its pilot is identified, then hostile. */
-function enemyColor(v: PlayerView): string {
-  return v.enemy.pilot ? P.enemy : P.unknown;
-}
 
 /** A weapon card's kind color, or null for any other card. */
 function kindColor(id: CardId): string | null {
