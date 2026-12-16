@@ -63,17 +63,31 @@ export function kindIcon(g: G, kind: WeaponKind, x: number, y: number, size: num
 }
 
 /**
- * A range band: three lines widening toward you, like the viewport's grid, with the band's own
- * line drawn thick. Long lights the top line, Close the bottom one. `size` pixels across.
+ * A range band: its letter, L, M or C, in a key cap, `size` pixels square. The letter is drawn in
+ * strokes, so the glyph needs no text and reads in one color down to 11 pixels.
  */
 export function bandIcon(g: G, band: RangeIndex, x: number, y: number, size: number, color: number, alpha = 1) {
-  for (let i = 0; i < 3; i++) {
-    const on = i === band;
-    const half = size * (0.22 + i * 0.14);
-    const ly = y + (i - 1) * size * 0.3;
-    g.lineStyle(on ? 2.5 : 1, color, on ? alpha : alpha * 0.4);
-    g.lineBetween(x - half, ly, x + half, ly);
+  const half = size / 2;
+  g.lineStyle(1, color, alpha * 0.6);
+  g.strokeRoundedRect(x - half, y - half, size, size, size * 0.2);
+  g.lineStyle(Math.max(1.4, size * 0.11), color, alpha);
+  const t = size * 0.25; // half the letter's height
+  const w = size * 0.19; // half its width
+  g.beginPath();
+  if (band === 0) {
+    g.moveTo(x - w * 0.8, y - t);
+    g.lineTo(x - w * 0.8, y + t);
+    g.lineTo(x + w, y + t);
+  } else if (band === 1) {
+    g.moveTo(x - w, y + t);
+    g.lineTo(x - w, y - t);
+    g.lineTo(x, y + t * 0.3);
+    g.lineTo(x + w, y - t);
+    g.lineTo(x + w, y + t);
+  } else {
+    g.arc(x + w * 0.25, y, t, -Math.PI / 4, Math.PI / 4, true);
   }
+  g.strokePath();
 }
 
 /** Tackle: two chain links, `size` pixels across. */
