@@ -1241,14 +1241,14 @@ export class EncounterScene extends Phaser.Scene {
       const end = toward(from, this.cockpitSpot(), short);
       this.closeIn('missile', card, from, end, () => pop(end, 1));
       for (let i = 0; i < 3; i++) {
-        this.effects.tracer(this.launcher('kinetic'), fixed(end), { ...t, ms: f.arriveMs * 0.7, width: [1.6, 1], reach: 1, delay: f.arriveMs * 0.3 + i * 30 });
+        this.effects.tracer(this.launcher('kinetic'), fixed(end), { ...t, ms: f.arriveMs * 0.7, width: [1.6, 1], reach: 1, delay: f.arriveMs * 0.3 + (i * f.tracerGapMs) / 2 });
       }
     } else {
       const stop = this.closeOn('missile', card, this.onShip(rand(-40, 40), 0), () => pop(stop(), stop().s), short);
       for (let i = 0; i < 3; i++) {
         const from = this.onShip(rand(-50, 50), rand(-10, 10))();
         const ms = f.arriveMs * short * 0.6;
-        this.effects.tracer(from, stop, { ...t, ms, width: [1.4, 1], reach: 1, delay: f.arriveMs * short - ms + i * 30 });
+        this.effects.tracer(from, stop, { ...t, ms, width: [1.4, 1], reach: 1, delay: f.arriveMs * short - ms + (i * f.tracerGapMs) / 2 });
       }
     }
   }
