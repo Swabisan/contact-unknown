@@ -136,7 +136,7 @@ Any other status, `dropped` included, is left to the owner. Claude gets a note b
    {"hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "$HOME/.local/bin/slice-worktrees", "timeout": 60}]}]}}
    ```
 
-   Add `--open` to the command to have it also open each new worktree in a VS Code window (`code --new-window`). That hasn't been tried from a hook yet; when it fails, the hook's note says so and names the folder anyway.
+   Add `--open` to the command to have it also open each new worktree in a VS Code window (`code --new-window`). Tried on 2026-12-16 on Linux: the hook's own `open_window`, run with the exact environment Claude Code's VS Code extension gives its hooks, opened the window in the running VS Code in about a second. Not tried from Claude Code in a plain terminal. When it fails, the hook's note says so and names the folder anyway.
 
 Without the hook, a sandboxed `slice:start` or `slice:merge` says what it left undone, and the same command in a terminal finishes it.
 
