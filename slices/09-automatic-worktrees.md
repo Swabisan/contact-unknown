@@ -91,6 +91,7 @@ Today that can't happen. In a session on the main checkout the sandbox mounts `.
   - (E) a full terminal run, start to merge, works as before.
   - (F) real untracked files keep the worktree until they're moved, then a rerun finishes.
 - Cost on Bash calls it ignores: 37 ms each, against 12 ms for bare Python startup.
+- This worktree's own untracked entries (`.bashrc`, `.vscode`, `.claude/` and the rest) all count as placeholders to the hook, which sees them as `/dev/null` inside a sandbox and as empty files outside (`c1ac8b7`). So after this slice merges, the hook can remove its worktree.
 - `npm run typecheck`, `npm test` (67 tests) and `npm run build` pass, after rebasing onto main (`bf69444`).
 - Not observed: the hook under Claude Code itself, and `--open` with real VS Code (`code` from a hook's environment is still untried).
 
