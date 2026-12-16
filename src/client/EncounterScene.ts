@@ -108,6 +108,8 @@ const NEARING = [
   { scale: 1, disc: 0.18, icon: 0.9 },
   { scale: 0.8, disc: 0.1, icon: 0.75 },
 ] as const;
+/** How visible a band label's details (kind meters, Tackle, the toll) are until the pointer is over the label. */
+const BAND_GHOST = 0.2;
 const halfWidth = (y: number) => ((y - HORIZON) / (GRID_BOTTOM - HORIZON)) * RAIL_SPREAD;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -171,6 +173,8 @@ export class EncounterScene extends Phaser.Scene {
   private ambient!: Phaser.GameObjects.Graphics; // the active band's pulse, redrawn every frame
   private activeBand: { y: number; color: string } | null = null; // set by each render
   private statics: StaticPatch[] = []; // the static in `layer`, set by each render
+  private bandRows: { band: RangeIndex; row: Phaser.GameObjects.Container; x: number; y: number; w: number; h: number }[] = []; // each band label's details and the area that shows them, set by each render
+  private bandShown = [BAND_GHOST, BAND_GHOST, BAND_GHOST]; // each band label's details' alpha now, kept across renders
   private staticStep = -1;
   private ship!: Phaser.GameObjects.Container; // the enemy: kept, so it can slide between bands
   private shipBody!: Phaser.GameObjects.Container; // inside `ship`: the ship's art, bobbing on its own
@@ -540,9 +544,11 @@ export class EncounterScene extends Phaser.Scene {
   /**
    * Every frame: the combat effects, and motion that never stops: drifting stars, the bobbing
    * ship, the active band's pulse, crawling static, and the beat round a shot landing on you.
+   * Also the band labels' details, shown while the pointer is over them.
    */
-  update() {
+  update(_time: number, delta: number) {
     const now = this.time.now;
+    this.revealBands(delta);
     const a = UI_TIMING.ambient;
     this.drawStars(now);
     this.effects.update(now);
@@ -589,6 +595,7 @@ export class EncounterScene extends Phaser.Scene {
     this.overlay.removeAll(true);
     this.focusables = [];
     this.statics = [];
+    this.bandRows = [];
     this.activeBand = null;
     this.cameras.main.setBackgroundColor(P.page);
     const v = this.view;
@@ -667,24 +674,28 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * A band's label, at the right end of its grid line: the band's icon and name, then how hard
-   * each weapon kind hits there (a meter, full in its own band), whether Tackle reaches it, and
-   * the hull a disengage costs there. Every row keeps the same slots, so the meters line up.
+   * A band's label, at the right end of its grid line: the band's key cap and name, then its
+   * details: how hard each weapon kind hits there (a meter, full in its own band), whether Tackle
+   * reaches it, and the hull a disengage costs there. Every row keeps the same slots, so the
+   * meters line up. The details are a ghost until the pointer is over the label (revealBands).
    */
   private bandLabel(r: RangeIndex, y: number, on: boolean) {
     const right = VIEW.x + VIEW.w - 10;
-    const g = this.graphics();
     const ink = (c: string) => (on ? hex(c) : mix(P.space, c, 0.5));
     const name = this.label(0, y - 36, RANGE_NAMES[r].toUpperCase(), 13, on ? P.bright : P.dim);
     name.setX(right - name.width);
-    bandIcon(g, r, right - name.width - 14, y - 28, 16, ink(on ? P.range : P.dim));
+    bandIcon(this.graphics(), r, right - name.width - 14, y - 28, 16, ink(on ? P.range : P.dim));
 
-    // The row, right to left: the toll, Tackle, then the kinds.
+    // The details, right to left: the toll, Tackle, then the kinds.
+    const row = this.add.container(0, 0).setAlpha(this.bandShown[r]);
+    this.layer.add(row);
+    const g = this.add.graphics();
+    row.add(g);
     const cy = y - 12;
     let x = right;
     const run = r <= TUNING.disengage.closest;
     if (run) {
-      const toll = this.label(0, cy - 8, `−${TUNING.disengage.toll[r]}`, 12, on ? P.text : P.dim);
+      const toll = this.label(0, cy - 8, `−${TUNING.disengage.toll[r]}`, 12, on ? P.text : P.dim, undefined, undefined, row);
       toll.setX(right - toll.width);
     }
     x -= 18;
@@ -696,6 +707,25 @@ export class EncounterScene extends Phaser.Scene {
       meter(g, x - 22, cy - 3, 22, 6, TUNING.weapons[k].bands[r], ink(P.kind[k]));
       kindIcon(g, k, x - 22 - 9, cy, 11, ink(P.kind[k]));
       x -= 22 + 3 + 11 + 9;
+    }
+    // The area that shows them: the whole label, from the last kind's icon to the viewport's edge, down to the band's line.
+    const left = x + 4;
+    this.bandRows.push({ band: r, row, x: left, y: y - 40, w: VIEW.x + VIEW.w - left, h: 44 });
+  }
+
+  /**
+   * Each band label's details fade in while the pointer is over the label, and back to a ghost
+   * when it leaves. Not while the inspector covers the viewport.
+   */
+  private revealBands(delta: number) {
+    const p = this.input.activePointer;
+    const step = ((1 - BAND_GHOST) * delta) / UI_TIMING.bandHoverMs;
+    for (const b of this.bandRows) {
+      const over = this.input.isOver && !this.inspecting && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+      const to = over ? 1 : BAND_GHOST;
+      const now = this.bandShown[b.band];
+      this.bandShown[b.band] = now < to ? Math.min(to, now + step) : Math.max(to, now - step);
+      b.row.setAlpha(this.bandShown[b.band]);
     }
   }
 

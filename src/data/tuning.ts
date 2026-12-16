@@ -307,6 +307,7 @@ export const UI_TIMING = {
   floatMs: 900, // a damage number rising and fading
   bannerMs: 1400, // what the enemy revealed, shown across the viewport
   shakeMs: 220, // the view shaking when you are hit
+  bandHoverMs: 160, // a band label's details fading in under the pointer, and back to a ghost when it leaves
   // Motion in the viewport that never stops.
   ambient: {
     starDrift: 5, // pixels a second the nearest stars drift; farther ones drift slower
