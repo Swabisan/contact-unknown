@@ -75,7 +75,7 @@ export type CardId = keyof typeof CARD_TABLE;
 export const CARDS: Record<CardId, CardDef> = CARD_TABLE;
 export const CARD_ORDER = Object.keys(CARDS) as CardId[];
 
-export type HullClassId = 'corvette' | 'frigate' | 'monitor';
+export type HullClassId = 'corvette' | 'frigate' | 'monitor' | 'interdictor' | 'ironclad';
 
 export interface HullDef {
   name: string;
@@ -109,6 +109,20 @@ export const HULLS: Record<HullClassId, HullDef> = {
     hull: 12,
     core: ['torpedo', 'torpedo', 'swarm', 'swarm', 'pointDefense', 'deflector'],
     pool: { torpedo: 1, swarm: 1, aegis: 2, deflector: 1, pointDefense: 1, reverse: 1, stationKeep: 1, scan: 1, jammer: 1, railgun: 1 },
+  },
+  interdictor: {
+    name: 'Interdictor',
+    about: 'A tackle ship: Webs and Scramblers keep the enemy from running, and kinetic guns grind it down at Medium.',
+    hull: 15,
+    core: ['railgun', 'railgun', 'autocannon', 'laser', 'web', 'scrambler'],
+    pool: { railgun: 1, autocannon: 1, laser: 2, lance: 1, web: 1, scrambler: 1, tractor: 1, stationKeep: 1, lock: 1, deflector: 2, jammer: 1, evasive: 1 },
+  },
+  ironclad: {
+    name: 'Ironclad',
+    about: 'A shield ship: Aegis Screen, Deflector and Point Defense stop what lands, and one big gun of each kind lets it fight at any range.',
+    hull: 13,
+    core: ['aegis', 'deflector', 'pointDefense', 'torpedo', 'railgun', 'lance'],
+    pool: { aegis: 1, deflector: 2, pointDefense: 1, evasive: 1, stationKeep: 1, torpedo: 1, railgun: 1, lance: 1, lock: 2, scan: 1, jammer: 1 },
   },
 };
 

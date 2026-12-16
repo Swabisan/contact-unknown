@@ -572,9 +572,10 @@ export class EncounterScene extends Phaser.Scene {
     const top = PANEL.y;
     this.rect(PANEL.x, PANEL.y, PANEL.w, PANEL.h, hex(P.panel), hex(P.edge));
     this.label(24, top + 8, `YOU · ${hull.name.toUpperCase()}`, 17, P.you);
-    this.label(206, top + 11, 'HULL', 13, P.dim);
-    this.bar(248, top + 11, 180, 14, me.hp, me.maxHp, P.you);
-    this.label(436, top + 10, `${me.hp}/${me.maxHp}`, 13);
+    // Room after the name for the longest hull class name (INTERDICTOR).
+    this.label(232, top + 11, 'HULL', 13, P.dim);
+    this.bar(274, top + 11, 160, 14, me.hp, me.maxHp, P.you);
+    this.label(442, top + 10, `${me.hp}/${me.maxHp}`, 13);
 
     const spend = p ? commitCost(me.hand, this.draft(), me.tackle) : 0;
     this.label(520, top + 11, 'ENERGY', 13, P.dim);
@@ -1248,6 +1249,26 @@ function silhouette(scene: Phaser.Scene, hull: HullClassId | null, color: string
     }
     g.fillStyle(edge);
     g.fillRect(-20, -14, 40, 8);
+  } else if (hull === 'interdictor') {
+    // A compact hull with a grapple claw on each side and a tractor emitter.
+    shape([[-28, -22], [28, -22], [40, 0], [28, 24], [-28, 24], [-40, 0]]);
+    for (const side of [-1, 1]) {
+      shape([[side * 38, -6], [side * 92, -30], [side * 100, -20], [side * 76, -4], [side * 100, 14], [side * 92, 22], [side * 38, 10]]);
+    }
+    g.lineStyle(2, edge);
+    g.strokeCircle(0, 1, 11);
+    g.fillStyle(edge);
+    g.fillCircle(0, 1, 4);
+  } else if (hull === 'ironclad') {
+    // A broad armored slab behind a shield ring, with a turret for each weapon kind.
+    g.lineStyle(1, edge, 0.5);
+    g.strokeEllipse(0, 2, 228, 92);
+    shape([[-72, -26], [72, -26], [90, 2], [72, 30], [-72, 30], [-90, 2]]);
+    g.lineStyle(2, edge);
+    g.lineBetween(-72, -6, 72, -6);
+    g.lineBetween(-72, 12, 72, 12);
+    g.fillStyle(edge);
+    for (const x of [-36, 0, 36]) g.fillRect(x - 6, -20, 12, 8);
   } else {
     shape([[0, -30], [30, 0], [0, 30], [-30, 0]]);
   }

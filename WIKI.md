@@ -58,11 +58,11 @@ Damage at each range, before Target Lock; the bold number is the range where it 
 | Card | Kind | Cost | Long | Medium | Close | Lands | Per energy | Found in |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **Swarm Missile** | missile | 1 | **4** | 2 | 1 | 2 turns later | 4.0 | Frigate (core ×1, pool 1), Monitor (core ×2, pool 1) |
-| **Torpedo** | missile | 2 | **9** | 5 | 2 | 2 turns later | 4.5 | Frigate (pool 1), Monitor (core ×2, pool 1) |
-| **Autocannon** | kinetic | 1 | 2 | **4** | 2 | 1 turn later | 4.0 | Corvette (pool 1), Frigate (core ×1, pool 2) |
-| **Railgun** | kinetic | 2 | 4 | **7** | 4 | 1 turn later | 3.5 | Frigate (core ×2, pool 1), Monitor (pool 1) |
-| **Pulse Laser** | energy | 1 | 1 | 2 | **3** | at once | 3.0 | Corvette (core ×2, pool 2), Frigate (core ×1, pool 2) |
-| **Siege Lance** | energy | 2 | 2 | 3 | **6** | at once | 3.0 | Corvette (core ×1, pool 2) |
+| **Torpedo** | missile | 2 | **9** | 5 | 2 | 2 turns later | 4.5 | Frigate (pool 1), Monitor (core ×2, pool 1), Ironclad (core ×1, pool 1) |
+| **Autocannon** | kinetic | 1 | 2 | **4** | 2 | 1 turn later | 4.0 | Corvette (pool 1), Frigate (core ×1, pool 2), Interdictor (core ×1, pool 1) |
+| **Railgun** | kinetic | 2 | 4 | **7** | 4 | 1 turn later | 3.5 | Frigate (core ×2, pool 1), Monitor (pool 1), Interdictor (core ×2, pool 1), Ironclad (core ×1, pool 1) |
+| **Pulse Laser** | energy | 1 | 1 | 2 | **3** | at once | 3.0 | Corvette (core ×2, pool 2), Frigate (core ×1, pool 2), Interdictor (core ×1, pool 2) |
+| **Siege Lance** | energy | 2 | 2 | 3 | **6** | at once | 3.0 | Corvette (core ×1, pool 2), Interdictor (pool 1), Ironclad (core ×1, pool 1) |
 
 ### Maneuvers
 
@@ -72,8 +72,8 @@ Resolve first, so they set the range the weapons fire at.
 | --- | --- | --- | --- |
 | **Afterburner** | 1 | Close 2 range bands. | Corvette (core ×1, pool 1) |
 | **Hard Reverse** | 1 | Open 2 range bands. | Monitor (pool 1) |
-| **Evasive Roll** | 1 | Dodge the 1 hardest kinetic shot landing on you this turn. | Corvette (pool 1), Frigate (pool 1) |
-| **Station Keep** | 1 | Nobody changes range this turn, even by Tractor. | Monitor (pool 1) |
+| **Evasive Roll** | 1 | Dodge the 1 hardest kinetic shot landing on you this turn. | Corvette (pool 1), Frigate (pool 1), Interdictor (pool 1), Ironclad (pool 1) |
+| **Station Keep** | 1 | Nobody changes range this turn, even by Tractor. | Monitor (pool 1), Interdictor (pool 1), Ironclad (pool 1) |
 
 ### Sensors
 
@@ -81,9 +81,9 @@ Resolve second.
 
 | Card | Cost | Text | Found in |
 | --- | --- | --- | --- |
-| **Active Scan** | 1 | Next turn, see 1 reveal level deeper. | Frigate (pool 1), Monitor (pool 1) |
-| **Target Lock** | 1 | Each weapon you fire this turn deals +1 damage. | Corvette (pool 2), Frigate (pool 1) |
-| **Jammer** | 1 | Breaks the Tackle on you. Enemy sensors fail this turn, and next turn see 1 level less. | Corvette (pool 1), Frigate (pool 1), Monitor (pool 1) |
+| **Active Scan** | 1 | Next turn, see 1 reveal level deeper. | Frigate (pool 1), Monitor (pool 1), Ironclad (pool 1) |
+| **Target Lock** | 1 | Each weapon you fire this turn deals +1 damage. | Corvette (pool 2), Frigate (pool 1), Interdictor (pool 1), Ironclad (pool 2) |
+| **Jammer** | 1 | Breaks the Tackle on you. Enemy sensors fail this turn, and next turn see 1 level less. | Corvette (pool 1), Frigate (pool 1), Monitor (pool 1), Interdictor (pool 1), Ironclad (pool 1) |
 
 ### Shields
 
@@ -91,9 +91,9 @@ Resolve third, against the shots that land this turn.
 
 | Card | Cost | Text | Found in |
 | --- | --- | --- | --- |
-| **Deflector** | 1 | Block 3 damage this turn. | Corvette (core ×1, pool 1), Frigate (pool 2), Monitor (core ×1, pool 1) |
-| **Aegis Screen** | 2 | Block 6 damage this turn. | Monitor (pool 2) |
-| **Point Defense** | 1 | Destroy the 1 hardest missile landing on you this turn. | Corvette (pool 1), Frigate (pool 1), Monitor (core ×1, pool 1) |
+| **Deflector** | 1 | Block 3 damage this turn. | Corvette (core ×1, pool 1), Frigate (pool 2), Monitor (core ×1, pool 1), Interdictor (pool 2), Ironclad (core ×1, pool 2) |
+| **Aegis Screen** | 2 | Block 6 damage this turn. | Monitor (pool 2), Ironclad (core ×1, pool 1) |
+| **Point Defense** | 1 | Destroy the 1 hardest missile landing on you this turn. | Corvette (pool 1), Frigate (pool 1), Monitor (core ×1, pool 1), Ironclad (core ×1, pool 1) |
 
 ### Tackle
 
@@ -101,13 +101,13 @@ Fire with the weapons, at Medium and Close, and land at once; the effect holds t
 
 | Card | Cost | Text | Found in |
 | --- | --- | --- | --- |
-| **Web** | 1 | Next turn the enemy’s Thrust costs 2 more energy. | Corvette (pool 1), Frigate (core ×1) |
-| **Tractor** | 1 | Next turn the enemy is pulled 1 range band closer. | Corvette (core ×1) |
-| **Scrambler** | 2 | Next turn the enemy cannot Thrust, play maneuvers or disengage. | Corvette (pool 1), Frigate (pool 1) |
+| **Web** | 1 | Next turn the enemy’s Thrust costs 2 more energy. | Corvette (pool 1), Frigate (core ×1), Interdictor (core ×1, pool 1) |
+| **Tractor** | 1 | Next turn the enemy is pulled 1 range band closer. | Corvette (core ×1), Interdictor (pool 1) |
+| **Scrambler** | 2 | Next turn the enemy cannot Thrust, play maneuvers or disengage. | Corvette (pool 1), Frigate (pool 1), Interdictor (core ×1, pool 1) |
 
 ## Hull classes
 
-Every encounter picks each NPC's hull class at random. [Corvette](#corvette), [Frigate](#frigate), [Monitor](#monitor).
+Every encounter picks each NPC's hull class at random. [Corvette](#corvette), [Frigate](#frigate), [Monitor](#monitor), [Interdictor](#interdictor), [Ironclad](#ironclad).
 
 ### Corvette
 
@@ -135,6 +135,24 @@ A missile boat: stays at Long and lands its volleys two turns out. It holds Long
 - **Core** (always in the deck): Deflector, Point Defense, Swarm Missile ×2, Torpedo ×2
 - **Pool:** the other 6 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Hard Reverse 1 (9%), Station Keep 1 (9%), Active Scan 1 (9%), Jammer 1 (9%), Deflector 1 (9%), Aegis Screen 2 (18%), Point Defense 1 (9%), Swarm Missile 1 (9%), Torpedo 1 (9%), Railgun 1 (9%)
 - **Core weapons together deal:** 26 at Long, 14 at Medium, 6 at Close
+
+### Interdictor
+
+A tackle ship: Webs and Scramblers keep the enemy from running, and kinetic guns grind it down at Medium.
+
+- **Hull:** 15
+- **Core** (always in the deck): Autocannon, Railgun ×2, Pulse Laser, Web, Scrambler
+- **Pool:** the other 6 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Evasive Roll 1 (7%), Station Keep 1 (7%), Target Lock 1 (7%), Jammer 1 (7%), Deflector 2 (14%), Autocannon 1 (7%), Railgun 1 (7%), Pulse Laser 2 (14%), Siege Lance 1 (7%), Web 1 (7%), Tractor 1 (7%), Scrambler 1 (7%)
+- **Core weapons together deal:** 11 at Long, 20 at Medium, 13 at Close
+
+### Ironclad
+
+A shield ship: Aegis Screen, Deflector and Point Defense stop what lands, and one big gun of each kind lets it fight at any range.
+
+- **Hull:** 13
+- **Core** (always in the deck): Deflector, Aegis Screen, Point Defense, Torpedo, Railgun, Siege Lance
+- **Pool:** the other 6 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Evasive Roll 1 (8%), Station Keep 1 (8%), Active Scan 1 (8%), Target Lock 2 (15%), Jammer 1 (8%), Deflector 2 (15%), Aegis Screen 1 (8%), Point Defense 1 (8%), Torpedo 1 (8%), Railgun 1 (8%), Siege Lance 1 (8%)
+- **Core weapons together deal:** 15 at Long, 15 at Medium, 12 at Close
 
 ## NPC personas
 
