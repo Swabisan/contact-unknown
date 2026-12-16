@@ -349,8 +349,9 @@ async function playSession(kind: Kind, seed: number, limitSec: number): Promise<
   while (now < limitSec) {
     const enemy = rollNpc(rng);
     const captain = npcCaptain(enemy.pilot.persona, rng);
-    const e = newEncounter([{ build: { hullClass: run.hullClass, cards: run.deck }, pilot: { kind: 'human' } }, enemy], rng);
-    e.ships[0].hp = run.hull; // hull damage and tolls carry through the run
+    // Hull damage and tolls carry through the run, so the ship starts the fight below its max.
+    const hull = { hp: run.hull, maxHp: HULLS[run.hullClass].hull };
+    const e = newEncounter([{ build: { hullClass: run.hullClass, cards: run.deck }, pilot: { kind: 'human' }, hull }, enemy], rng);
 
     const t = emptyTurnStats();
     const left: CardId[] = [];
