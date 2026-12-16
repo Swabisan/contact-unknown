@@ -93,6 +93,11 @@ const SALVO = { heavyAt: 6, count: 3 };
  * plus `spread` of the grid's half-width from the center line, `below` under its line. Marks
  * sharing a line stack in rows `rowGap` apart, two deep, then in columns `colGap` apart.
  */
+/**
+ * The deck inspector: rows at most `rowH` apart (closer when a pile is long), your deck's table
+ * `deckW` wide with its glyph and band cells at these offsets, and the key's rows and spacing.
+ */
+const INSPECTOR = { rowH: 22, deckW: 320, glyph: 152, cells: 182, cellGap: 36, keyRow: 18, keyGap: 18 };
 const SHOT = { w: 72, inset: 50, spread: 0.35, below: 13, rowGap: 25, colGap: 96, rows: 2 };
 /**
  * An incoming mark by turns until impact (this turn, next, the one after): its size, and how
@@ -967,7 +972,10 @@ export class EncounterScene extends Phaser.Scene {
 
   /**
    * The deck inspector: your whole deck, your hand, your draw pile and your discard, each
-   * grouped by card, so you can count what is left to draw without seeing its order.
+   * grouped by card, so you can count what is left to draw without seeing its order. Your deck is
+   * a table of each card's damage under each band's key cap, the band you're in boxed, and when
+   * it lands. A key above says what every icon stands for, so the prose they replaced can still
+   * be read.
    */
   private drawInspector(v: PlayerView) {
     const me = v.me;
@@ -975,27 +983,136 @@ export class EncounterScene extends Phaser.Scene {
     const box = this.rect(VIEW.x + 20, VIEW.y + 20, VIEW.w - 40, VIEW.h - 30, hex(P.overlay), hex(P.you), 2, 0.97, o);
     box.setInteractive({ useHandCursor: true });
     box.on('pointerdown', () => queueMicrotask(() => this.toggleInspector()));
-    this.label(VIEW.x + 40, VIEW.y + 34, 'DECK INSPECTOR', 18, P.bright, undefined, undefined, o);
-    this.label(VIEW.x + 40, VIEW.y + 60, 'Piles are grouped by card: the draw order stays hidden. I or Esc closes.', 12, P.dim, undefined, undefined, o);
-    const columns: [string, CardCount[]][] = [
-      [`YOUR DECK · ${me.build.length}`, countCards(me.build)],
+    const x0 = VIEW.x + 40;
+    const right = VIEW.x + VIEW.w - 40;
+    const name = this.label(x0, VIEW.y + 34, 'DECK INSPECTOR', 18, P.bright, undefined, undefined, o);
+    this.label(name.x + name.width + 16, VIEW.y + 39, 'Piles are grouped by card: the draw order stays hidden. I or Esc closes.', 12, P.dim, undefined, undefined, o);
+    const head = this.drawKey(x0, VIEW.y + 62, right, o) + 12;
+    const listTop = head + 24;
+
+    const deck = countCards(me.build);
+    const piles: [string, CardCount[]][] = [
       [`IN HAND · ${me.hand.length}`, countCards(me.hand)],
       [`DRAW PILE · ${me.deckCount}`, me.drawPile],
       [`DISCARD · ${me.discardCount}`, me.discardPile],
     ];
-    const colW = (VIEW.w - 80) / columns.length;
-    columns.forEach(([title, cards], i) => {
-      const x = VIEW.x + 40 + i * colW;
-      this.label(x, VIEW.y + 92, title, 13, P.bright, undefined, undefined, o);
-      if (!cards.length) this.label(x, VIEW.y + 116, 'empty', 12, P.dim, undefined, undefined, o);
+    const most = Math.max(1, deck.length, ...piles.map(([, cards]) => cards.length));
+    const rowH = Math.min(INSPECTOR.rowH, Math.floor((VIEW.y + VIEW.h - 14 - listTop) / most));
+    const rowY = (j: number) => listTop + j * rowH + rowH / 2;
+    const g = this.add.graphics();
+    o.add(g);
+
+    // Your deck, as a table.
+    const cell = (r: number) => x0 + INSPECTOR.cells + r * INSPECTOR.cellGap;
+    this.label(x0, head, `YOUR DECK · ${me.build.length}`, 13, P.bright, undefined, undefined, o);
+    for (const r of [0, 1, 2] as RangeIndex[]) bandIcon(g, r, cell(r), head + 8, 12, hex(r === v.range ? P.bright : P.dim));
+    g.lineStyle(1, hex(P.bright));
+    g.strokeRoundedRect(cell(v.range) - INSPECTOR.cellGap / 2 + 2, head - 3, INSPECTOR.cellGap - 4, listTop + deck.length * rowH - head + 3, 4);
+    deck.forEach(({ card, count }, j) => {
+      const c = CARDS[card];
+      const cy = rowY(j);
+      this.label(x0, cy, `${count} × ${c.name}`, 13, kindColor(card) ?? P.text, undefined, undefined, o).setOrigin(0, 0.5);
+      this.cardGlyph(g, c, x0 + INSPECTOR.glyph, cy, P.you);
+      if (c.type === 'weapon') {
+        for (const r of [0, 1, 2] as RangeIndex[]) {
+          const best = r === bestRange(c);
+          this.label(cell(r), cy, String(damageAt(c, r)), 13, best ? P.kind[c.kind!] : P.text, undefined, undefined, o).setOrigin(0.5, 0.5);
+        }
+        timeBadge(this, o, cell(2) + INSPECTOR.cellGap, cy, flightOf(c), P.kind[c.kind!], 7);
+      } else if (c.type === 'tackle') {
+        for (const r of [0, 1, 2] as RangeIndex[]) {
+          if (firesAt(c, r)) tackleIcon(g, cell(r), cy, 12, hex(P.text));
+          else {
+            g.lineStyle(1.5, hex(P.off));
+            g.lineBetween(cell(r) - 4, cy + 5, cell(r) + 4, cy - 5);
+          }
+        }
+      } else {
+        this.label(cell(0) - 8, cy, c.type.toUpperCase(), 10, P.dim, undefined, undefined, o).setOrigin(0, 0.5);
+      }
+    });
+
+    // The piles, one line a card.
+    const colX = x0 + INSPECTOR.deckW;
+    const colW = (right - colX) / piles.length;
+    piles.forEach(([title, cards], i) => {
+      const x = colX + i * colW;
+      this.label(x, head, title, 13, P.bright, undefined, undefined, o);
+      if (!cards.length) this.label(x, rowY(0), 'empty', 12, P.dim, undefined, undefined, o).setOrigin(0, 0.5);
       cards.forEach(({ card, count }, j) => {
-        const y = VIEW.y + 116 + j * 30;
-        this.label(x, y, `${count} × ${CARDS[card].name}`, 13, P.text, colW - 12, undefined, o);
-        const kind = CARDS[card].kind;
-        if (kind) this.icon(kind, x + 14, y + 21, 9, P.kind[kind], o);
-        this.label(x + 22, y + 15, kindLine(card), 10, kindColor(card) ?? P.dim, colW - 30, undefined, o);
+        const cy = rowY(j);
+        this.cardGlyph(g, CARDS[card], x + 5, cy, P.you);
+        this.label(x + 14, cy, `${count} × ${CARDS[card].name}`, 13, kindColor(card) ?? P.text, undefined, undefined, o).setOrigin(0, 0.5);
       });
     });
+  }
+
+  /**
+   * The key to the icons, flowing in rows from (x0, top) to `right`. Returns where it ends.
+   */
+  private drawKey(x0: number, top: number, right: number, into: Phaser.GameObjects.Container): number {
+    const g = this.add.graphics();
+    into.add(g);
+    const ink = hex(P.text);
+    const word = (x: number, cy: number, s: string) => this.label(x, cy, s, 11, P.text, undefined, undefined, into).setOrigin(0, 0.5);
+    const counter = (kind: WeaponKind) => (x: number, cy: number) => {
+      counterIcon(g, kind, x + 6, cy, 12, hex(P.you));
+      kindIcon(g, kind, x + 17, cy, 9, hex(P.kind[kind]), 1, true);
+    };
+    const items: { w: number; draw: (x: number, cy: number) => void; text: string }[] = [
+      { w: 42, draw: (x, cy) => [0, 1, 2].forEach((r) => bandIcon(g, r as RangeIndex, x + 6 + r * 15, cy, 12, ink)), text: 'range band' },
+      {
+        w: 22,
+        draw: (x, cy) => {
+          bandIcon(g, 1, x + 6, cy, 12, ink);
+          word(x + 15, cy, 'n');
+        },
+        text: 'damage at that band',
+      },
+      {
+        w: 14,
+        draw: (x, cy) => {
+          g.lineStyle(1, hex(P.bright));
+          g.strokeRoundedRect(x, cy - 7, 14, 14, 3);
+        },
+        text: "the band you're in",
+      },
+      { w: 14, draw: (x, cy) => timeBadge(this, into, x + 7, cy, 1, P.text, 7, 'n'), text: 'turns until it lands' },
+      { w: 14, draw: (x, cy) => timeBadge(this, into, x + 7, cy, 0, P.text, 7), text: 'lands at once' },
+      { w: 12, draw: (x, cy) => tackleIcon(g, x + 6, cy, 12, ink), text: 'Tackle reaches' },
+      { w: 22, draw: counter('missile'), text: 'Point Defense stops missiles' },
+      { w: 22, draw: counter('kinetic'), text: 'Evasive Roll stops kinetic' },
+      {
+        w: 27,
+        draw: (x, cy) => {
+          runIcon(g, x + 6, cy, 12, ink);
+          word(x + 14, cy, '−n');
+        },
+        text: 'hull to disengage',
+      },
+      {
+        w: 35,
+        draw: (x, cy) => {
+          kindIcon(g, 'missile', x + 5, cy, 11, ink);
+          meter(g, x + 13, cy - 3, 22, 6, 0.5, ink);
+        },
+        text: "a kind's strength there",
+      },
+    ];
+    let x = x0;
+    let cy = top + INSPECTOR.keyRow / 2;
+    for (const it of items) {
+      const t = this.label(0, 0, it.text, 11, P.dim, undefined, undefined, into).setOrigin(0, 0.5);
+      const w = it.w + 5 + t.width;
+      if (x > x0 && x + w > right) {
+        x = x0;
+        cy += INSPECTOR.keyRow;
+      }
+      it.draw(x, cy);
+      t.setPosition(x + it.w + 5, cy);
+      x += w + INSPECTOR.keyGap;
+    }
+    return cy + INSPECTOR.keyRow / 2;
   }
 
   private drawFocus() {
@@ -1507,13 +1624,6 @@ export class EncounterScene extends Phaser.Scene {
     if (state !== 'off') this.clickable(r, id, act);
   }
 
-  /** A weapon kind's icon, `size` pixels tall, centered on (x, y). */
-  private icon(kind: WeaponKind, x: number, y: number, size: number, color: string, into: Phaser.GameObjects.Container = this.layer) {
-    const g = this.add.graphics();
-    into.add(g);
-    kindIcon(g, kind, x, y, size, hex(color));
-  }
-
   private bar(x: number, y: number, w: number, h: number, value: number, max: number, color: string) {
     this.rect(x, y, w, h, hex(P.barBack), hex(P.edge));
     if (value > 0) this.rect(x, y, (Math.min(value, max) / Math.max(1, max)) * w, h, hex(color));
@@ -1761,14 +1871,6 @@ function kindColor(id: CardId): string | null {
   return kind ? P.kind[kind] : null;
 }
 
-/** "KINETIC · lands in 1", "TACKLE", "SHIELD"… */
-function kindLine(id: CardId): string {
-  const c = CARDS[id];
-  if (c.type !== 'weapon') return c.type.toUpperCase();
-  const flight = TUNING.weapons[c.kind!].flight;
-  return `${c.kind!.toUpperCase()} · ${flight ? `lands in ${flight}` : 'hits at once'}`;
-}
-
 /** What Tackle is doing to a ship, or '' if none. */
 function tackleText(t: TackleEffect): string {
   const parts: string[] = [];
@@ -1839,9 +1941,9 @@ function drawShotMark(scene: Phaser.Scene, into: Phaser.GameObjects.Container, s
 
 /**
  * Turns until a shot lands: the number in a ring, or on the turn it lands (or for a weapon that
- * lands the turn it fires) a solid disc with a "!".
+ * lands the turn it fires) a solid disc with a "!". `label` writes something else in the ring.
  */
-function timeBadge(scene: Phaser.Scene, into: Phaser.GameObjects.Container, x: number, y: number, turns: number, color: string, r = 8) {
+function timeBadge(scene: Phaser.Scene, into: Phaser.GameObjects.Container, x: number, y: number, turns: number, color: string, r = 8, label?: string) {
   const g = scene.add.graphics();
   into.add(g);
   const solid = turns <= 0;
@@ -1852,7 +1954,7 @@ function timeBadge(scene: Phaser.Scene, into: Phaser.GameObjects.Container, x: n
     g.lineStyle(1.5, hex(color));
     g.strokeCircle(x, y, r);
   }
-  const t = scene.add.text(x, y, solid ? '!' : String(turns), {
+  const t = scene.add.text(x, y, solid ? '!' : (label ?? String(turns)), {
     fontFamily: FONT,
     fontSize: `${Math.round(r * 1.4)}px`,
     color: solid ? P.ink : color,
