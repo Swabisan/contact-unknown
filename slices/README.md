@@ -69,7 +69,7 @@ Rules for the builder:
 - You may edit CLAUDE.md to keep it true for the code you change. Don't edit SPEC.md: write the change you want under **For main**, and a main session applies it. Don't write new slices either; propose them under **For main**.
 - CLAUDE.md's rules hold here too.
 - `npm run dev` in your worktree serves on your slice's port (in its header) with no flags, so builders and main never collide. Under the sandbox each command has its own network: a server you start is reachable only within that same command, never from the owner's browser.
-- Don't build your own screenshot or browser tooling. Tooling is main's, so no builder has to rediscover it. If what you need isn't there yet, say what the owner should look at instead.
+- Don't build your own screenshot or browser tooling. Tooling is main's, so no builder has to rediscover it. For screenshots, use the shared tool ([This project](#this-project)). If it doesn't do what you need, say so under **For main**, and say what the owner should look at instead.
 
 ## Handing back
 
@@ -77,7 +77,7 @@ When the Done-when holds:
 
 1. Rebase onto the latest main in your worktree (`git rebase main`) and sort out any conflicts there. Other slices will have merged meanwhile; that is expected, and the worktree is where conflicts are safe.
 2. Typecheck, tests and the build pass.
-3. Show it working: observe the Done-when and record the evidence (tests, sim output, screenshots once the shared tool exists).
+3. Show it working: observe the Done-when and record the evidence: tests, sim output, screenshots from the shared tool ([This project](#this-project)). Look at the screenshots yourself. In **Hand-back**, give the command that took them, so the owner can take the same ones.
 4. Run the different-family critic on your diff, as two separate commands, each the whole of its Bash call:
    - `git diff main...HEAD --output=.critic.diff`
    - the critic command in [This project](#this-project), exactly as written.
@@ -161,5 +161,5 @@ Untracked (`.git/info/exclude`) and main-only; builders never see it. It is the 
 - tuning.ts is the file most slices touch (CLAUDE.md rule 1); its conflicts are usually one number each.
 - `.worktrees/` is in .gitignore, and vite.config.ts keeps the dev server's file watcher and Vitest out of it.
 - Empty dotfiles in a checkout's root (.bashrc, .vscode and so on) are sandbox placeholders: never stage them. slice:merge and the worktree hook remove a worktree that holds only those.
-- Shared tooling owned by main: screenshots of the running game (not built yet: slice 01).
+- Shared tooling owned by main: screenshots of the running game, `npm run shots -- --seed 7 --turns 1,3,end` (`--watch` for AI vs AI). It starts its own dev server on the checkout's port and a headless Firefox in the one command, so it works in the sandbox, and it stops both. The PNGs go to `shots/`, which git ignores. Claude Code's Read tool shows them. The same command gives the same pictures. [scripts/README.md](../scripts/README.md), Screenshots, has the options.
 - The worktree hook's installed copy, `~/.local/bin/slice-worktrees`, and its registration in `~/.claude/settings.json` (command `/home/swabisan/.local/bin/slice-worktrees`) are mirrored in `~/dev/machine/home/`, which `bootstrap.sh` copies into place. Update the mirror whenever you install a new version.
