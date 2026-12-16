@@ -19,6 +19,8 @@ import { SIDES, other, type Encounter, type Result, type Side } from '../src/rul
 
 const HULL_IDS = Object.keys(HULLS) as HullClassId[];
 const PERSONA_IDS = Object.keys(PERSONAS) as PersonaId[];
+/** Column width for a hull class's name. */
+const HW = Math.max(...HULL_IDS.map((h) => h.length)) + 2;
 const pct = (n: number, of: number) => (of ? `${Math.round((100 * n) / of)}%` : '–');
 const pad = (s: string | number, n: number) => String(s).padEnd(n);
 
@@ -49,7 +51,7 @@ interface Habits {
 }
 const habits = (): Habits => ({ fights: 0, turns: 0, closer: 0, away: 0, guard: 0, fired: 0, offBand: 0, spent: 0, volleys: 0, ran: 0 });
 
-interface Stats {
+export interface Stats {
   tally: SimTally;
   inTarget: number; // finished fights of 4–6 turns
   byHull: Record<HullClassId, Score & { kills: number; ran: number }>;
@@ -125,7 +127,7 @@ function collector() {
   return { stats, collect };
 }
 
-async function measure(fights: number): Promise<Stats> {
+export async function measure(fights: number): Promise<Stats> {
   const { stats, collect } = collector();
   const tally = await simulate({ encounters: fights, onEncounter: collect });
   return { ...stats, tally };
@@ -133,13 +135,13 @@ async function measure(fights: number): Promise<Stats> {
 
 // ── Config changes from the command line ─────────────────────────────
 
-type Change = { path: string; apply: () => void; undo: () => void };
+export type Change = { path: string; apply: () => void; undo: () => void };
 
 /**
  * PATH=NUMBER for any number in tuning.ts (as the dev panel names it), HULLS.<id>.pool.<card>=N
  * for any card (0 takes it out of the pool), or HULLS.<id>.core=card,card,... for a hull's core.
  */
-function parseChange(arg: string): Change {
+export function parseChange(arg: string): Change {
   const [path, value] = arg.split('=');
   const core = /^HULLS\.(\w+)\.core$/.exec(path);
   const pool = /^HULLS\.(\w+)\.pool\.(\w+)$/.exec(path);
@@ -183,18 +185,18 @@ function printRun(name: string, s: Stats) {
   );
 
   console.log(`\nHull classes (against other classes; kills and ran away: share of its fights)`);
-  console.log(`  ${pad('', 10)} ${pad('hull', 5)} ${pad('score', 6)} ${pad('kills', 6)} ${pad('ran', 5)} ${HULL_IDS.map((h) => pad(`v ${h}`, 11)).join('')}`);
+  console.log(`  ${pad('', HW)} ${pad('hull', 5)} ${pad('score', 6)} ${pad('kills', 6)} ${pad('ran', 5)} ${HULL_IDS.map((h) => pad(`v ${h}`, HW + 2)).join('')}`);
   for (const h of HULL_IDS) {
     const r = s.byHull[h];
-    const vs = HULL_IDS.map((o) => pad(o === h ? '·' : showScore(s.matchup[h][o]), 11)).join('');
-    console.log(`  ${pad(h, 10)} ${pad(HULLS[h].hull, 5)} ${pad(showScore(r), 6)} ${pad(pct(r.kills, r.fights), 6)} ${pad(pct(r.ran, r.fights), 5)} ${vs}`);
+    const vs = HULL_IDS.map((o) => pad(o === h ? '·' : showScore(s.matchup[h][o]), HW + 2)).join('');
+    console.log(`  ${pad(h, HW)} ${pad(HULLS[h].hull, 5)} ${pad(showScore(r), 6)} ${pad(pct(r.kills, r.fights), 6)} ${pad(pct(r.ran, r.fights), 5)} ${vs}`);
   }
 
   console.log(`\nPersonas (score against other personas, and on each hull class)`);
-  console.log(`  ${pad('', 22)} ${pad('score', 6)} ${HULL_IDS.map((h) => pad(h, 10)).join('')}`);
+  console.log(`  ${pad('', 22)} ${pad('score', 6)} ${HULL_IDS.map((h) => pad(h, HW)).join('')}`);
   for (const p of PERSONA_IDS) {
     const label = `${PERSONAS[p].name} (${PERSONAS[p].captain})`;
-    const onHull = HULL_IDS.map((h) => pad(showScore(s.personaOnHull[p][h]), 10)).join('');
+    const onHull = HULL_IDS.map((h) => pad(showScore(s.personaOnHull[p][h]), HW)).join('');
     console.log(`  ${pad(label, 22)} ${pad(showScore(s.byPersona[p]), 6)} ${onHull}`);
   }
 
