@@ -1,5 +1,9 @@
 ---
-status: draft
+status: building
+branch: slice/10-run-state
+worktree: .worktrees/10-run-state
+port: 5183
+started: 2026-12-16
 ---
 # Fights string into a run: hull carries over, the streak and haul count up, and each contact is tougher
 
