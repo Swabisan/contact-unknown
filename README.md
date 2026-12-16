@@ -6,8 +6,8 @@ Made in a 5-day solo game jam that started on 2026-12-14. The name is a working 
 
 ## Status
 
-- **Playable:** single encounters against the AI.
-- **Not built yet:** the run loop (streak, haul, extraction), the loot, jump and destroyed screens, and multiplayer.
+- **Playable:** runs against the AI: hull carries from fight to fight, kills grow your streak and haul, each contact is tougher, and extracting banks your haul as your best score (saved in the browser).
+- **Not built yet:** the title, loot, jump and destroyed screens (a result box stands in for them), and multiplayer.
 - **Balance:** in the AI-vs-AI simulation, fights last 6.6 turns on average and 37% end in a disengage; the target is 4–6 turns and about 1 in 4.
 
 ## Requirements
@@ -55,7 +55,7 @@ It prints one line: how many fights ended by hull damage, by one ship disengagin
 
 Under `npm run dev`, press `` ` `` (backtick) to open a panel beside the game. It lists every number in `src/data/tuning.ts`: rules, card stats, hulls and deck pools, AI captains and screen timing.
 
-- **Change a number** and the game uses it at once. Hull and deck changes apply from the next encounter (**New encounter** starts one). A changed box turns yellow; press Esc in it to put the file's value back.
+- **Change a number** and the game uses it at once. Hull and deck changes apply from the next encounter, and run numbers from the next run (**New encounter** starts a new run). A changed box turns yellow; press Esc in it to put the file's value back.
 - **Run sim** plays 500 AI-vs-AI encounters with the numbers you have now, next to the numbers in the file: how fights end, average length, and win rates by hull and by captain. Every run uses the same seeds, so any difference comes from the numbers.
 - **Save to tuning.ts** writes your changes into the file, keeping its comments and layout, and the page reloads with them. Until you save, changes are kept in the browser, so a reload does not lose them. Then run `npm run wiki` to bring WIKI.md up to date.
 
@@ -82,7 +82,8 @@ Everything works with a mouse, touch or the keyboard.
 | 1–5 | Pick or unpick a card |
 | Q / E | Thrust out / Thrust in |
 | B | Brace |
-| Space | Commit, or start a new encounter |
+| Space | Commit; after a fight, fight on, or start a new run once yours is over |
+| X | After a fight you survive: extract, banking your haul and ending the run |
 | D | Put Disengage in your commit, or take it back out |
 | R | Redraw: pay energy to discard your hand and draw a new one, once a turn |
 | I | Open or close the deck inspector: your deck, hand, draw pile and discard, grouped by card |

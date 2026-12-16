@@ -42,7 +42,7 @@ Rerun them after changing tuning.ts.
 
 `npm run economy -- --minutes 10 --sessions 200 --show 1`
 
-A good player and a bad player each play the run loop for `--minutes` of simulated time, `--sessions` times, against the AI captains. The game has no run loop yet, so `playSession` models it from SPEC:
+A good player and a bad player each play the run loop for `--minutes` of simulated time, `--sessions` times, against the AI captains. It predates the game's run loop (`src/rules/run.ts`, slice 10), so `playSession` models one of its own from SPEC, at class hull, with no escalation:
 
 - Hull damage and disengage tolls carry from fight to fight.
 - A win by hull damage loots one card from the enemy's deck and adds 1 to the haul.
