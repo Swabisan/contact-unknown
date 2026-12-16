@@ -10,6 +10,7 @@ The project's tools. An npm script in `package.json` runs each one; none of them
 | `npm run roster` | `roster.mjs` → `roster-sim.ts` | Score each hull class and NPC persona |
 | `npm run progression` | `progression-mc.mjs` | Monte Carlo of the redesigned run progression |
 | `npm run wiki` | `wiki.mjs` → `wiki-page.ts` | Write WIKI.md from tuning.ts |
+| `npm run shots` | `shots.mjs` | Screenshots of a seeded encounter at chosen turns |
 | `npm run slice:list`, `slice:start`, `slice:merge` | `slice.mjs` | The slice protocol's git steps |
 | none (a Claude Code hook) | `slice-worktrees.py` | Make and remove slice worktrees for sandboxed sessions |
 | `npm run slice:test` | `slice_worktrees_test.py` | Test that hook |
@@ -23,6 +24,7 @@ A script that uses the game's code comes as a pair: a short `.mjs` runner and a 
 The rest stand alone:
 
 - `package-itch.mjs`, `slice.mjs` and `progression-mc.mjs` are plain Node. `progression-mc.mjs` uses nothing from `src/`.
+- `shots.mjs` is plain Node too. It starts Vite's dev server, which serves the game, and drives Firefox.
 - `slice-worktrees.py` and its test need only the system Python and its standard library.
 
 ## Simulations
@@ -115,6 +117,29 @@ A Monte Carlo of the redesigned run (SPEC, Open items: progression numbers), whi
 Writes [WIKI.md](../WIKI.md), the reference page of every ship, persona, card and weapon. `wiki-page.ts` builds it from tuning.ts and the rules code that reads it (damage at each range, card text). The captain numbers are described by their comments in tuning.ts's `CaptainDef` interface, so editing one of those comments changes the page.
 
 `tests/wiki.test.ts` imports `wiki()` and fails when WIKI.md doesn't match. After changing tuning.ts, run `npm run wiki` and commit WIKI.md with it. Don't edit WIKI.md by hand.
+
+## Screenshots
+
+`npm run shots -- [--seed N] [--turns 1,3,end] [--watch] [--keys 1,2] [--query palette=greybox] [--settle MS] [--out DIR] [--port N]`
+
+Takes PNGs of a seeded encounter at chosen turns, from main or from a slice's worktree. It starts the checkout's dev server on the checkout's port (5173 on main, 5173 + NN in slice NN's worktree) and a headless Firefox, takes the shots, and stops both. It all happens in one command, so it works in a sandboxed session, where a server the owner runs is out of reach. About 4 seconds for a few turns.
+
+The pictures go to `shots/`, which git ignores: `seed-7-turn-3.png`, `watch-seed-7-end.png`. It prints each path. Claude Code's Read tool shows a PNG.
+
+- `--seed N` (default 1): seeds the page's `Math.random`, so it picks the hull classes, the pilots and the encounter's own seed.
+- `--turns`: each turn is shot at its commit prompt, once the screen has settled. `end` adds the result screen. If the encounter ends before a turn you asked for, the script shoots the end instead and says so.
+- **Play mode** (the default): the script plays your side. At each prompt it presses `--keys`, then Space. By default you commit nothing, so the enemy's shots land and the fight is short. `--keys 1,2` plays your first two cards each turn, when you can pay for them. A key is one character or one of Enter, Tab, Escape, Backspace, ArrowLeft, ArrowUp, ArrowRight, ArrowDown. Space is the script's. A key that toggles (I, the inspector) flips every turn.
+- `--watch`: AI against AI (`?watch`). It takes no keys.
+- `--query`: more URL parameters, such as `palette=greybox`.
+- `--settle MS` (default 800): game time from reaching a turn to its shot. By then the reveal banner has faded, and in watch mode the AI has not committed yet. A shorter time catches an animation partway.
+- `--out DIR`: another folder, from the checkout's root.
+- `--port N`: in a terminal, `npm run dev` may hold the checkout's port. The script then stops and says so, and `--port` gives it another.
+
+**The same options give the same pictures.** The page runs on a game clock that the script drives. A preload script seeds `Math.random` (mulberry32, as in the rules) and replaces `performance.now`, `Date.now`, `requestAnimationFrame` and the timers with that clock. The clock advances one 1/60 s frame at a time, as fast as the page can draw. It holds still while the script presses keys or takes a shot, and while the game boots or a scene loads files. No frame therefore depends on how fast the machine is. Every turn gets the same keys and the same settle, shot or not, so a turn's picture doesn't depend on which other turns are shot. Checked by hashing: the same command gives byte-identical PNGs, run after run. Another machine may draw fonts differently.
+
+**How it reads the screen.** Under `npm run dev` only, `src/client/main.ts` puts the Phaser game on `window.__game`. The script's `probe` reads the `encounter` scene's `view` (turn, phase, result), `pending` (your prompt is up) and `resultReady`. If the scene changes those, change `probe`. The release build has no `__game`.
+
+**Firefox.** It runs `firefox`, or the path in the `FIREFOX` environment variable, with a throwaway HOME and profile in `$TMPDIR`, removed afterwards. `MOZ_DISABLE_CONTENT_SANDBOX=1` is set because Firefox's own sandbox can't start inside Claude Code's. The script drives Firefox over WebDriver BiDi with Node's built-in WebSocket, so it needs no npm dependency. It prints the page's errors. Ctrl-C stops Firefox and the dev server.
 
 ## Slices
 

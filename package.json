@@ -15,6 +15,7 @@
     "weapons": "node scripts/weapons.mjs",
     "roster": "node scripts/roster.mjs",
     "wiki": "node scripts/wiki.mjs",
+    "shots": "node scripts/shots.mjs",
     "slice:list": "node scripts/slice.mjs list",
     "slice:start": "node scripts/slice.mjs start",
     "slice:merge": "node scripts/slice.mjs merge",
