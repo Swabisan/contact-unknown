@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/06-card-motion
 worktree: .worktrees/06-card-motion
 port: 5179
 started: 2026-12-16
+merged: 2026-12-17
 ---
 # Cards move: dealt into the hand, lifting on hover, flying to the commit, flipping face-up at the reveal
 
