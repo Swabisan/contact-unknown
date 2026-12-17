@@ -97,7 +97,7 @@ export function cardEffects(c: CardDef): CardEffect[] {
   if (c.shield) out.push({ verb: 'block', amount: c.shield });
   const stops = counters(c);
   if (stops) out.push({ verb: 'stop', kind: stops, count: (stops === 'missile' ? c.intercept : c.dodge) ?? 1 });
-  if (c.jam) out.push({ verb: 'free' }, { verb: 'jam', levels: c.jam });
+  if (c.jam) out.push({ verb: 'jam', levels: c.jam }, { verb: 'free' });
   if (c.scan) out.push({ verb: 'see', levels: c.scan });
   if (c.lock) out.push({ verb: 'lock', amount: c.lock });
   return out;

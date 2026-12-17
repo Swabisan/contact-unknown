@@ -70,6 +70,7 @@ export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Cont
       if (c.kind) kindIcon(g, c.kind, cx, cy, 13, hex(kind!));
       else if (c.type === 'tackle') tackleIcon(g, cx, cy, 13, hex(P.text));
       else if (stops) counterIcon(g, stops, cx, cy, 14, hex(o.tone));
+      else effectIcon(g, cardEffects(c)[0], cx, cy, 15, hex(P.dim));
     },
     typeWords,
     kind ?? P.dim,

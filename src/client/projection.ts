@@ -84,9 +84,11 @@ interface Ctx {
   /** The owner's color. */
   side: string;
   them: Point & { s: number };
-  /** Where words about the enemy ship go (above it), and about yours (above your canopy's edge). */
+  /** Where words about the enemy ship go (above it), and about yours (under the Close line). */
   themTag: Point;
   youTag: Point;
+  /** Where clamps and lock-on corners on your ship go: the strip under the Close line. */
+  youAt: Point;
   tags: Tags;
 }
 
@@ -97,9 +99,11 @@ export function drawProjection(scene: Phaser.Scene, into: Container, card: CardI
   const c = CARDS[card];
   const them = st.shipAt(st.view.range);
   const themTag = { x: them.x, y: them.y - st.span.ry * them.s - 14 };
-  const youTag = { x: st.you.x, y: st.you.y - 36 };
+  // Your ship is below the viewport: what acts on it is drawn in the clear strip under the Close line.
+  const youTag = { x: st.you.x, y: st.band(2).y + 22 };
+  const youAt = { x: st.you.x, y: st.band(2).y + 40 };
   const side = mine ? P.you : P.enemy;
-  const x: Ctx = { scene, into, g, st, c, card, mine, side, them, themTag, youTag, tags: new Tags(scene, into, st.bounds) };
+  const x: Ctx = { scene, into, g, st, c, card, mine, side, them, themTag, youTag, youAt, tags: new Tags(scene, into, st.bounds) };
   const effects = cardEffects(c);
   // Tackle out of reach does nothing at this band: say so at its target.
   if (c.type === 'tackle' && !firesAt(c, st.view.range)) {
@@ -110,8 +114,8 @@ export function drawProjection(scene: Phaser.Scene, into: Container, card: CardI
 }
 
 /** The ship a card acts on, and the ship that plays it; and where words about each go. */
-const target = (x: Ctx): Point => (x.mine ? x.them : x.st.you);
-const owner = (x: Ctx): Point => (x.mine ? x.st.you : x.them);
+const target = (x: Ctx): Point => (x.mine ? x.them : x.youAt);
+const owner = (x: Ctx): Point => (x.mine ? x.youAt : x.them);
 const targetTag = (x: Ctx): Point => (x.mine ? x.themTag : x.youTag);
 const ownerTag = (x: Ctx): Point => (x.mine ? x.youTag : x.themTag);
 
@@ -121,7 +125,7 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
     const color = P.kind[e.kind];
     const damage = damageAt(x.c, st.view.range);
     const from = mine ? st.launcher(e.kind) : { x: them.x, y: them.y + 10 * them.s };
-    const to = mine ? { x: them.x, y: them.y } : { x: st.you.x + 70, y: st.you.y - 4 };
+    const to = mine ? { x: them.x, y: them.y } : { x: x.youAt.x + 70, y: x.youAt.y };
     if (damage <= 0) {
       line(g, [from, lerp(from, to, 0.5)], color, true);
       x.tags.add(lerp(from, to, 0.5), e, `can't fire at ${RANGE_NAMES[st.view.range]}`, P.off);
@@ -174,7 +178,7 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
   hold(x, e) {
     const { st, them } = x;
     const onThem = () => clamp(x.g, them, st.span.rx * them.s * 0.85, st.span.ry * them.s + 4, x.side);
-    const onYou = () => clamp(x.g, { x: st.you.x, y: st.you.y - 12 }, 110, 10, x.side);
+    const onYou = () => clamp(x.g, x.youAt, 110, 7, x.side);
     if (e.on === 'both') {
       onThem();
       onYou();
@@ -203,9 +207,7 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
         g.strokePath();
       }
       const landing = st.view.incoming.filter((s) => s.landsIn === 0).reduce((n, s) => n + s.damage, 0);
-      const apex = { x: k.x, y: k.y - k.r };
-      if (landing) x.tags.add(apex, null, `${landing} damage lands on you this turn`, P.dim);
-      x.tags.add(apex, e, effectLabel(e), x.side);
+      x.tags.add(x.youTag, e, landing ? `${effectLabel(e)} · ${landing} lands on you` : effectLabel(e), x.side);
       return;
     }
     g.lineStyle(8, hex(x.side), 0.15);
@@ -247,8 +249,7 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
       dashedRect(g, h, P.intel);
       x.tags.add({ x: h.x + h.w / 2, y: h.y + h.h / 2 }, null, 'NEXT TURN', P.intel);
     }
-    const at = { x: st.sensors.x + st.sensors.w / 2, y: st.sensors.y + st.sensors.h + 14 };
-    x.tags.add(at, e, cleared.length ? effectLabel(e) : `${effectLabel(e)}: nothing more to see here`, cleared.length ? P.intel : P.dim);
+    x.tags.add(sensorsTag(st), e, cleared.length ? effectLabel(e) : `${effectLabel(e)}: nothing more to see here`, cleared.length ? P.intel : P.dim, 'right');
   },
 
   jam(x, e) {
@@ -258,14 +259,14 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
       x.tags.add(x.themTag, e, effectLabel(e), P.intel);
     } else {
       dashedRect(g, st.sensors, P.intel);
-      x.tags.add({ x: st.sensors.x + st.sensors.w / 2, y: st.sensors.y + st.sensors.h + 14 }, e, effectLabel(e), P.intel);
+      x.tags.add(sensorsTag(st), e, effectLabel(e), P.intel, 'right');
     }
   },
 
   lock(x, e) {
     const { st, them } = x;
     if (x.mine) corners(x.g, them, st.span.rx * them.s + 6, st.span.ry * them.s + 6, x.side);
-    else corners(x.g, { x: st.you.x, y: st.you.y - 16 }, 120, 16, x.side);
+    else corners(x.g, x.youAt, 120, 12, x.side);
     x.tags.add(targetTag(x), e, effectLabel(e), x.side);
   },
 
@@ -275,6 +276,9 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
     x.tags.add(ownerTag(x), e, effectLabel(e), x.side);
   },
 };
+
+/** Where words about your sensors go: past the end of the sensors line, so the deck list's header stays clear. */
+const sensorsTag = (st: Stage): Point => ({ x: st.sensors.x + st.sensors.w + 12, y: st.sensors.y + st.sensors.h / 2 + 4 });
 
 /** A ghost of a shot's mark, with its left middle at `at` (`dx` further right). */
 function mark(x: Ctx, at: Point, dx: number, scale: number, shot: ShotView) {
@@ -422,7 +426,8 @@ class Tags {
     private readonly bounds: Rect,
   ) {}
 
-  add(at: Point, e: CardEffect | null, words: string, color: string, align: 'center' | 'right' = 'center') {
+  /** `align`: centered on the point, starting at it ('right'), or ending at it ('left'). */
+  add(at: Point, e: CardEffect | null, words: string, color: string, align: 'center' | 'right' | 'left' = 'center') {
     const key = `${Math.round(at.x)},${Math.round(at.y)}`;
     const n = this.stacks.get(key) ?? 0;
     this.stacks.set(key, n + 1);
@@ -431,16 +436,16 @@ class Tags {
     const glyph = e ? 20 : 0;
     const w = glyph + t.width;
     const b = this.bounds;
-    const left = Math.max(b.x + 6, Math.min(b.x + b.w - 6 - w, align === 'right' ? at.x : at.x - w / 2));
-    const y = Math.max(b.y + 12, Math.min(b.y + b.h - 12, at.y - 4 - n * 20));
+    const from = align === 'right' ? at.x : align === 'left' ? at.x - w : at.x - w / 2;
+    const left = Math.max(b.x + 6, Math.min(b.x + b.w - 6 - w, from));
+    const y = Math.max(b.y + 12, Math.min(b.y + b.h - 12, at.y - 4 - n * 22));
     t.setPosition(left + glyph, y);
-    if (e) {
-      const g = this.scene.add.graphics();
-      g.fillStyle(hex(P.page), 0.75);
-      g.fillCircle(left + 8, y, 10);
-      effectIcon(g, e, left + 8, y, 13, hex(color));
-      this.into.add(g);
-    }
+    // A dark backing, so no line of the projection or the grid runs through the words.
+    const g = this.scene.add.graphics();
+    g.fillStyle(hex(P.page), 0.8);
+    g.fillRoundedRect(left - 4, y - 10, w + 8, 20, 4);
+    if (e) effectIcon(g, e, left + 8, y, 13, hex(color));
+    this.into.add(g);
     this.into.add(t);
   }
 }

@@ -1,5 +1,5 @@
 ---
-status: building
+status: review
 branch: slice/04-card-details
 worktree: .worktrees/04-card-details
 port: 5177
