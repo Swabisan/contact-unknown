@@ -71,7 +71,7 @@ SPEC's Run, Goal and How you lose sections: a run is a string of encounters with
 - `?watch`: as before.
 
 **Evidence:**
-- `npm run typecheck` 0 errors; `npm test` 7 files, 91 tests passed (24 new: the starting hull, and tests/run.test.ts: a new run, hull carrying over, each result, escalation by tier, contact hull, haul, loot, extraction and stash, a run saved as JSON between encounters playing on the same over 12 seeds, and runs all ending); `npm run build` passed (the usual chunk-size warning); `npm run wiki` after the last commit leaves WIKI.md unchanged; rebased on main at 0128d17.
+- `npm run typecheck` 0 errors; `npm test` 7 files, 91 tests passed (24 new: the starting hull, and tests/run.test.ts: a new run, hull carrying over, each result, escalation by tier, contact hull, haul, loot, extraction and stash, a run saved as JSON between encounters playing on the same over 12 seeds, and runs all ending); `npm run build` passed (the usual chunk-size warning); `npm run wiki` after the last commit leaves WIKI.md unchanged; rebased on main at f253b58, with slice 01 merged; typecheck and tests rerun after it.
 - The 500-fight sim line is the same before and after the starting-hull change: 5.5 turns; hull 365, disengage 130, both disengage 5.
 - **`npm run runs`** at the starting numbers, 1000 runs (seeds 1–1000, the three personas in turn flying your ship, a random loot card per kill, never extracting): **encounters survived median 3, 10th percentile 1, 90th 5**; 40% live to fight encounter 5. Streak at the end: median 2; haul lost: median 230. By pilot: Marrow median 3 (31% reach 5), Quorne 3 (45%), Rook 3 (44%). By your hull class all medians are 3; the Interdictor reaches 5 most (47%), the Monitor least (34%). By encounter:
 
@@ -86,7 +86,11 @@ SPEC's Run, Goal and How you lose sections: a run is a string of encounters with
 
   Nobody both-disengaged. HANDOFF's earlier run-through (median 3 at 3× hull) agrees.
 - **Two variants** on the same seeds (`npm run runs -- <change>`): contacts arriving with 15–25% instead of 25–40% (`RUN.contact.arriveMin=0.15 RUN.contact.arriveMax=0.25`): median 5, 10th 2, 90th 8, 73% reach encounter 5, and the first fight lasts 4.6 turns and costs 8.5 hull. Your hull at 4× instead of 3× (`RUN.hullScale=4`): median 4, 10th 2, 90th 6, 62% reach encounter 5; the first fight is unchanged (6.7 turns, 13.8 hull).
-- **Not seen rendered:** no screenshot tool yet (slice 01 is building), and the owner's browser can't reach a sandboxed server. Layout checked by arithmetic: the result box starts at y 104 and grows with its lines; its tallest case (six wrapped lines and the buttons) ends near y 380, inside the viewport (to 408). The run line is 13px, 310 to 350 pixels wide by its numbers, ending at x 936; a warning that would run into it wraps and moves up a line to stay above the buttons. No text under 12px.
+- **Screenshots** (slice 01's tool; I looked at each), taken with `npm run shots -- --seed 7 --turns 1,end --keys 1,2,3,4,5` and `npm run shots -- --seed 1 --turns end --keys 1,2,3,4,5`:
+  - `seed-7-turn-1.png`: your Ironclad at 39/39 (3× its 13), the Monitor contact arriving at 16/42; the panel's lower line reads ENCOUNTER 1 · STREAK 0 · HAUL 0 · BEST 0 on the right, clear of a "Can't: not enough energy." warning on the left.
+  - `seed-7-end.png`: MUTUAL DESTRUCTION at turn 7: "The run is over. You came through 0 encounters. Best score: 0." and NEW RUN Space; the status line reads "Your run is over. Space starts a new run."
+  - `seed-1-end.png`: ENEMY DESTROYED at turn 3 (a Corvette against Kesh Marrow's Corvette): "You win, and your haul grows by 100.", "Hull 12/36, and nothing repairs it. Streak 1, haul 100.", the next-encounter line wrapping to two, and FIGHT ON Space beside EXTRACT X. The box ends near y 370, inside the viewport (to 408). The panel reads ENCOUNTER 1 · STREAK 1 · HAUL 100 · BEST 0.
+  - Not shot: the EXTRACTED box and encounters past the first. The tool plays one encounter and stops at its result (For main). No text under 12px in any of them.
 
 **Critic** (qwen3.5:9b), three findings, all rejected:
 - "nextEncounter clears an owed loot pick, which should lapse only at extraction": the jump is fight on or extract, and a pick lapses at either, by design (run.ts docs, CLAUDE.md Decisions); a test covers both.
@@ -102,3 +106,5 @@ SPEC's Run, Goal and How you lose sections: a run is a string of encounters with
 - **Dev panel:** its New encounter button now starts a new run (the scene restarts); its label could say so.
 - **Follow-up:** the economy sim (scripts/economy-sim.ts) still models its own run loop at class hull with no escalation. It could play the real one through `fightOn`, keeping its good and bad player models.
 - **HANDOFF:** the run sim numbers above, for day 5's tuning.
+- **Screenshots (`npm run shots`):** it plays one encounter and stops at its result, so a run's later screens are out of its reach: it can't press X at the result box to extract, or fight on into encounter 2 and beyond. Slice 11's loot, jump and destroyed screens will want the same. A way to press keys at the result, or to shoot encounter N, would cover both. Its probe reads `view`, `pending` and `resultReady`, which this slice left as they were.
+- **Tuning, seen on screen:** seed 1's first fight, Corvette against Corvette, cost 24 of 36 hull in three turns. A contact at a third of its run hull still fires a full deck.
