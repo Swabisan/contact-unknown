@@ -28,7 +28,7 @@ import {
   type WeaponKind,
 } from '../data/tuning';
 import { bestRange, counters, damageAt, firesAt, flightByBand, flightOf, lockOf, rangesOf } from '../rules/cards';
-import { cardText, describePilot } from '../rules/describe';
+import { cardText, describePilot, pinText } from '../rules/describe';
 import { runEncounter } from '../rules/driver';
 import { commitCost, newEncounter, rollNpc, validateCommit } from '../rules/encounter';
 import { mulberry32, pick, rngFrom } from '../rules/rng';
@@ -51,7 +51,7 @@ import { countCards } from '../rules/view';
 import { loadBanked } from './bankedStore';
 import { drawCardPanel } from './cardPanel';
 import { afterFight } from './flow';
-import { HAND, cardHeight, handSlot, hoverArea } from './handLayout';
+import { CARD_TEXT, HAND, cardHeight, handSlot, hoverArea } from './handLayout';
 import { LocalController, type Pending } from './LocalController';
 import { drawProjection, type Rect, type Stage } from './projection';
 import { Effects, bend, fixed, lerp, toward, type Anchor, type Point, type Tint } from './fx';
@@ -866,7 +866,7 @@ export class EncounterScene extends Phaser.Scene {
     this.label(886, 14, e.threat === null ? '?' : String(e.threat), 20, e.threat === null ? P.dim : them);
     const seen = REVEALS.slice(0, v.revealLevel).join(', ');
     this.label(24, 40, `Sensors ${v.revealLevel}/${TUNING.reveal.max} at ${RANGE_NAMES[v.range]}: ${seen}.`, 12, P.intel);
-    const held = tackleText(e.tackle);
+    const held = tackleText(e.tackle, 'their');
     if (held) this.label(560, 40, `On them: ${held}`, 12, P.you, 380);
 
     // Their deck list, left: framed in intel pink once the sensors show it.
@@ -1215,14 +1215,16 @@ export class EncounterScene extends Phaser.Scene {
       t.setX(PANEL.x + PANEL.w - 12 - t.width);
       room = t.x - 24 - 16;
     }
-    const held = tackleText(me.tackle);
+    const held = tackleText(me.tackle, 'your');
     const when = v.phase === 'commit' ? 'this turn' : 'next turn';
-    const warning = this.flash
-      ? this.label(24, top + 214, this.flash, 13, P.bright, room)
-      : held
-        ? this.label(24, top + 214, `Tackle on you ${when}: ${held}${pinnedText()} (a Jammer breaks it)`, 12, P.enemy, room) // two lines of 12 fit between the cards and the buttons
-        : null;
-    if (warning && warning.height > 20) warning.setY(top + 236 - warning.height); // two lines: end above the buttons
+    let warning: Phaser.GameObjects.Text | null = null;
+    if (this.flash) warning = this.label(24, top + 214, this.flash, 13, P.bright, room);
+    else if (held) {
+      // Two lines of 12 fit between the cards and the buttons: when several Tackles need a third, the shorter line.
+      warning = this.label(24, top + 214, `Tackle on you ${when}: ${held} (a Jammer breaks it)`, 12, P.enemy, room);
+      if (warning.height > 32) warning.setText(`On you ${when}: ${held}`);
+    }
+    if (warning && warning.height > 20) warning.setY(top + 238 - warning.height); // two lines: clear of the cards, above the buttons
 
     const by = top + 240;
     if (p && !v.result) {
@@ -2665,7 +2667,7 @@ export class EncounterScene extends Phaser.Scene {
 
     // A weapon's card is its band row; any other card keeps its text, in the room below the type line.
     if (c.type === 'weapon') this.bandRow(c, x + 6, y + 72, w - 12, 48, o.range, o.dim);
-    else this.label(x + 8, y + 64, cardText(c), 12, ink(P.text), w - 16);
+    else this.label(x + 8, y + CARD_TEXT.top, cardText(c), CARD_TEXT.size, ink(P.text), CARD_TEXT.wrap);
     return r;
   }
 
@@ -2799,17 +2801,20 @@ function kindColor(id: CardId): string | null {
   return kind ? P.kind[kind] : null;
 }
 
-/** What Tackle is doing to a ship, or '' if none. */
-function tackleText(t: TackleEffect): string {
+/**
+ * What Tackle is doing to a ship, or '' if none: each card's effect, then what any of them does to
+ * `whose` moves (pinText). A Scrambled ship can't Thrust or move unless a Jammer breaks every
+ * Tackle on it, so under a Scrambler the Web's cost and the pin go unsaid.
+ */
+function tackleText(t: TackleEffect, whose: string): string {
   const parts: string[] = [];
-  if (t.web) parts.push(`Web, Thrust +${t.web}`);
+  if (t.web) parts.push(t.scramble ? 'Web' : `Web, Thrust +${t.web}`);
   if (t.tractor) parts.push(`Tractor, pulled ${t.tractor} closer`);
   if (t.scramble) parts.push('Scrambler, no Thrust, maneuvers or disengage');
+  else if (parts.length && pinText(whose)) parts.push(pinText(whose));
   return parts.join(' · ');
 }
 
-/** What any Tackle does besides, for the ship it holds: its moves don't dodge kinetic shots. '' with the rule off. */
-const pinnedText = () => (TUNING.moveDodge > 0 ? " · your moves won't dodge kinetic shots" : '');
 
 /** What a Tackle card does to the ship it lands on. */
 function tackleOf(id: CardId): string {

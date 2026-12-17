@@ -60,6 +60,13 @@ describe('how to play', () => {
     expect(helpText()).toContain("1 at Long and 2 at Medium. You can't disengage at Close.");
   });
 
+  it("says Tackle stops moves from dodging, while that rule is on", () => {
+    tune('TUNING.moveDodge', 1);
+    expect(helpText()).toContain("hinders the enemy's movement next turn, and its moves won't dodge kinetic shots. A Jammer breaks it.");
+    tune('TUNING.moveDodge', 0);
+    expect(helpText()).toContain("hinders the enemy's movement next turn. A Jammer breaks it.");
+  });
+
   it("tables each weapon kind's bands and flight from TUNING.weapons", () => {
     const rows = kindRows();
     expect(rows.map((r) => r.kind)).toEqual(['missile', 'kinetic', 'energy']);

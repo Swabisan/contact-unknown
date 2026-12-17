@@ -17,7 +17,7 @@ export interface CardDef {
   name: string;
   type: CardType;
   cost: number;
-  /** {stat} is filled in from this card's stats; {s:stat} adds an s unless the stat is 1; {best} is the range where it hits hardest. */
+  /** {stat} is filled in from this card's stats; {s:stat} adds an s unless the stat is 1; {best} is the range where it hits hardest; {pin} says Tackle stops its target's moves from dodging, while moveDodge is on. */
   text: string;
   // maneuver
   move?: number; // bands toward the enemy (+) or away (−)
@@ -49,7 +49,7 @@ const CARD_TABLE = {
   // Sensors resolve second.
   scan: { name: 'Active Scan', type: 'sensor', cost: 1, scan: 1, text: 'Next turn, see {scan} reveal level{s:scan} deeper.' },
   lock: { name: 'Target Lock', type: 'sensor', cost: 1, lock: 1, text: 'Each weapon you fire this turn deals +{lock} damage.' },
-  jammer: { name: 'Jammer', type: 'sensor', cost: 1, jam: 1, text: 'Breaks the Tackle on you. Enemy sensors fail this turn, and next turn see {jam} level{s:jam} less.' },
+  jammer: { name: 'Jammer', type: 'sensor', cost: 1, jam: 1, text: 'Breaks the Tackle on you. Enemy sensors fail this turn and see {jam} level{s:jam} less next turn.' },
 
   // Shields resolve third, against the shots that land this turn.
   deflector: { name: 'Deflector', type: 'shield', cost: 1, shield: 3, text: 'Block {shield} damage this turn.' },
@@ -66,9 +66,9 @@ const CARD_TABLE = {
   lance: { name: 'Siege Lance', type: 'weapon', kind: 'energy', cost: 2, damage: 6, text: '{damage} damage at {best}, less elsewhere.' },
 
   // Tackle fires with the weapons and lands at once; its effect holds the enemy next turn.
-  web: { name: 'Web', type: 'tackle', cost: 1, web: 2, text: 'Next turn the enemy’s Thrust costs {web} more energy.' },
-  tractor: { name: 'Tractor', type: 'tackle', cost: 1, tractor: 1, text: 'Next turn the enemy is pulled {tractor} range band{s:tractor} closer.' },
-  scrambler: { name: 'Scrambler', type: 'tackle', cost: 2, scramble: true, text: 'Next turn the enemy cannot Thrust, play maneuvers or disengage.' },
+  web: { name: 'Web', type: 'tackle', cost: 1, web: 2, text: "Next turn the enemy's Thrust costs {web} more energy.{pin}" },
+  tractor: { name: 'Tractor', type: 'tackle', cost: 1, tractor: 1, text: 'Next turn the enemy is pulled {tractor} range band{s:tractor} closer.{pin}' },
+  scrambler: { name: 'Scrambler', type: 'tackle', cost: 2, scramble: true, text: 'Next turn: no enemy Thrust, maneuvers or disengage.{pin}' },
 } satisfies Record<string, CardDef>;
 
 export type CardId = keyof typeof CARD_TABLE;

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { CARDS, CARD_ORDER, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
 import { simulate } from '../src/ai/sim';
 import { cardEffects, counterCard, flightOf, launchDamage, lockOf } from '../src/rules/cards';
-import { cardsNamed, describeEvent, effectLabel, landsText, logLines, reachText, stopText } from '../src/rules/describe';
+import { cardText, cardsNamed, describeEvent, effectLabel, landsText, logLines, reachText, stopText } from '../src/rules/describe';
 import type { GameEvent } from '../src/rules/types';
 import { encounter, exchange } from './fixtures';
 
@@ -113,6 +113,23 @@ describe('the damage a projection shows', () => {
 
   it('stays 0 where a weapon cannot fire, Target Lock or not', () => {
     withNumbers([[TUNING.weapons.missile, { bands: [1, 0.5, 0] }]], () => expect(launchDamage(CARDS.torpedo, 2, 1)).toBe(0));
+  });
+});
+
+describe('the Tackle pin in card text', () => {
+  const tackles = CARD_ORDER.filter((id) => CARDS[id].type === 'tackle');
+
+  it('is on every Tackle card while moves dodge kinetic shots, and on no other card', () => {
+    withNumbers([[TUNING, { moveDodge: 1 }]], () => {
+      for (const id of CARD_ORDER) expect(cardText(CARDS[id]).endsWith(" Its moves won't dodge kinetic shots."), id).toBe(tackles.includes(id));
+    });
+  });
+
+  it('goes with the rule, leaving no slot behind', () => {
+    withNumbers([[TUNING, { moveDodge: 0 }]], () => {
+      for (const id of tackles) expect(cardText(CARDS[id]), id).toMatch(/^[^{}]*\w\.$/);
+      for (const id of tackles) expect(cardText(CARDS[id]), id).not.toContain('dodge');
+    });
   });
 });
 

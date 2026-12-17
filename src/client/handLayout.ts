@@ -11,6 +11,13 @@ import type { Rect } from './projection';
  */
 export const HAND = { x: 24, top: 62, w: 160, h: 146, gap: 12, raise: 12, lift: 8 };
 
+/**
+ * A card's text, for the cards that show it: `size` px from `top` below the card's top, wrapped at
+ * `wrap`. Phaser counts the space after a line's last word, so a line ends a character short of it.
+ * tests/handLayout.test.ts holds every card's text to the room.
+ */
+export const CARD_TEXT = { top: 64, size: 12, wrap: HAND.w - 6 };
+
 /** The middle of hand slot `slot`, in a panel whose top is `panelTop`: where its card rests. */
 export const handSlot = (slot: number, panelTop: number): Point => ({
   x: HAND.x + slot * (HAND.w + HAND.gap) + HAND.w / 2,

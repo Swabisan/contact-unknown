@@ -85,7 +85,7 @@ Resolve second.
 | --- | --- | --- | --- |
 | **Active Scan** | 1 | Next turn, see 1 reveal level deeper. | Frigate (pool 1), Monitor (pool 1), Ironclad (pool 1) |
 | **Target Lock** | 1 | Each weapon you fire this turn deals +1 damage. | Corvette (pool 2), Frigate (pool 1), Interdictor (pool 1), Ironclad (pool 2) |
-| **Jammer** | 1 | Breaks the Tackle on you. Enemy sensors fail this turn, and next turn see 1 level less. | Corvette (pool 1), Frigate (pool 1), Monitor (pool 1), Interdictor (pool 1), Ironclad (pool 1) |
+| **Jammer** | 1 | Breaks the Tackle on you. Enemy sensors fail this turn and see 1 level less next turn. | Corvette (pool 1), Frigate (pool 1), Monitor (pool 1), Interdictor (pool 1), Ironclad (pool 1) |
 
 ### Shields
 
@@ -103,9 +103,9 @@ Fire with the weapons, at Medium and Close, and land at once; the effect holds t
 
 | Card | Cost | Text | Found in |
 | --- | --- | --- | --- |
-| **Web** | 1 | Next turn the enemy’s Thrust costs 2 more energy. | Corvette (pool 1), Frigate (core ×1), Interdictor (core ×1, pool 1) |
-| **Tractor** | 1 | Next turn the enemy is pulled 1 range band closer. | Corvette (core ×1), Interdictor (pool 1) |
-| **Scrambler** | 2 | Next turn the enemy cannot Thrust, play maneuvers or disengage. | Corvette (pool 1), Frigate (pool 1), Interdictor (core ×1, pool 1) |
+| **Web** | 1 | Next turn the enemy's Thrust costs 2 more energy. Its moves won't dodge kinetic shots. | Corvette (pool 1), Frigate (core ×1), Interdictor (core ×1, pool 1) |
+| **Tractor** | 1 | Next turn the enemy is pulled 1 range band closer. Its moves won't dodge kinetic shots. | Corvette (core ×1), Interdictor (pool 1) |
+| **Scrambler** | 2 | Next turn: no enemy Thrust, maneuvers or disengage. Its moves won't dodge kinetic shots. | Corvette (pool 1), Frigate (pool 1), Interdictor (core ×1, pool 1) |
 
 ## Hull classes
 

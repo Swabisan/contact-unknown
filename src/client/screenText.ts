@@ -16,7 +16,7 @@ import {
   type WeaponKind,
 } from '../data/tuning';
 import { counterCard } from '../rules/cards';
-import { describePilot } from '../rules/describe';
+import { describePilot, pinText } from '../rules/describe';
 import type { RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
 
@@ -149,6 +149,7 @@ export function helpSections(): HelpSection[] {
   const t = TUNING;
   const tackle = CARD_ORDER.filter((id) => CARDS[id].type === 'tackle').map((id) => CARDS[id].name);
   const tackleAt = joinAnd(t.tackle.ranges.map((r) => RANGE_NAMES[r]));
+  const pin = pinText('its');
   const ranges = joinAnd(RANGES.map((r) => RANGE_NAMES[r])).replace(' and ', ' or ');
   return [
     {
@@ -169,7 +170,7 @@ export function helpSections(): HelpSection[] {
         { text: `Range is ${ranges}; both ships' Thrusts add up. Weapons hit hardest in their own band:` },
         { text: [distanceText(), "Shields block any kind, the turn they're up."].filter(Boolean).join(' ') },
         { text: sensorText() },
-        { text: `Tackle (${tackle.join(', ')}) fires at ${tackleAt} and hinders the enemy's movement next turn. A Jammer breaks it.` },
+        { text: `Tackle (${tackle.join(', ')}) fires at ${tackleAt} and hinders the enemy's movement next turn${pin && `, and ${pin}`}. A Jammer breaks it.` },
       ],
     },
     {

@@ -1,18 +1,24 @@
 /** Short text for log lines and result screens. Shared by the rules and the client. */
-import { CARDS, PERSONAS, RANGE_NAMES, type CardDef, type CardId, type WeaponKind } from '../data/tuning';
+import { CARDS, PERSONAS, RANGE_NAMES, TUNING, type CardDef, type CardId, type WeaponKind } from '../data/tuning';
 import { bestRange, counterCard, flightByBand, flightOf, rangesOf, type CardEffect } from './cards';
 import { other, type GameEvent, type LogLine, type NamedCard, type Pilot, type Played, type Side } from './types';
 
 /**
  * A card's rules text with its current stats filled in, so the text follows any change to the numbers.
- * {best} names the range where a weapon hits hardest (TUNING.weapons).
+ * {best} names the range where a weapon hits hardest (TUNING.weapons), and {pin} is the sentence
+ * that Tackle stops its target's moves from dodging, while that rule is on (pinText).
  */
 export function cardText(c: CardDef): string {
   const stat = (key: string) => Math.abs(Number((c as unknown as Record<string, unknown>)[key] ?? 0));
-  return c.text.replace(/\{(s:)?(\w+)\}/g, (_, plural: string | undefined, key: string) =>
-    key === 'best' ? RANGE_NAMES[bestRange(c)] : plural ? (stat(key) === 1 ? '' : 's') : String(stat(key)),
-  );
+  return c.text.replace(/\{(s:)?(\w+)\}/g, (_, plural: string | undefined, key: string) => {
+    if (key === 'best') return RANGE_NAMES[bestRange(c)];
+    if (key === 'pin') return pinText('Its') && ` ${pinText('Its')}.`;
+    return plural ? (stat(key) === 1 ? '' : 's') : String(stat(key));
+  });
 }
+
+/** What any Tackle does to the ship it holds, besides its own effect: `whose` moves don't dodge kinetic shots. '' with that rule off (TUNING.moveDodge). */
+export const pinText = (whose: string) => (TUNING.moveDodge > 0 ? `${whose} moves won't dodge kinetic shots` : '');
 
 export function describePlayed(p: Played): string {
   if (p.disengage) return 'Disengage';
