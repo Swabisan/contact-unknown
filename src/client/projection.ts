@@ -13,7 +13,8 @@
  *   sensors. lock: lock-on corners round the target. free: the broken link, when Tackle holds.
  *
  * Each wears its verb's glyph (effectIcon) and its words (effectLabel). Your cards are drawn in
- * your color from your canopy, theirs in the enemy's from their ship; shots in their kind's color.
+ * your color from your canopy, theirs in the enemy's from their ship. Your shots take their kind's
+ * color; theirs are danger red, aimed at you, and the icon on the shot's mark still tells the kind.
  * The scene says where everything is through a Stage.
  */
 import * as Phaser from 'phaser';
@@ -124,7 +125,7 @@ const ownerTag = (x: Ctx): Point => (x.mine ? x.youTag : x.themTag);
 const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb: V }>) => void } = {
   hit(x, e) {
     const { g, st, mine, them } = x;
-    const color = P.kind[e.kind];
+    const color = mine ? P.kind[e.kind] : P.danger;
     const damage = launchDamage(x.c, st.view.range, mine ? st.lock : 0);
     const from = mine ? st.launcher(e.kind) : { x: them.x, y: them.y + 10 * them.s };
     const to = mine ? { x: them.x, y: them.y } : { x: x.youAt.x + 70, y: x.youAt.y };

@@ -44,7 +44,7 @@ export interface Palette {
   enemy: string;
   /** Sensors and intel: the reveal level, the pilot identified, and their deck list and hand once revealed. */
   intel: string;
-  /** Danger: your hull is gone. */
+  /** Danger: your hull is gone, and the shot a card of theirs would aim at you (projection.ts). */
   danger: string;
   /** Each weapon kind: its icon, its cards and its shots in flight. */
   kind: Record<WeaponKind, string>;
