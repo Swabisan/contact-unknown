@@ -175,10 +175,14 @@ export function mountDevPanel(boot: () => Phaser.Game) {
   const say = (text: string) => (status.textContent = text);
   const simOut = h('div', { class: 'sim' });
 
-  /** A fresh encounter, from whatever screen is showing: the title, a fight, or a screen between fights. */
+  /**
+   * A fresh encounter of a new run, from whatever screen is showing: the title, a fight, or a
+   * screen between fights. It passes no run, and says so with {}: a scene started with no data
+   * keeps the data it last started with.
+   */
   const restart = () => {
     game.scene.stop('help');
-    game.scene.getScenes(true)[0]?.scene.start('encounter');
+    game.scene.getScenes(true)[0]?.scene.start('encounter', {});
     say('New encounter started.');
   };
 

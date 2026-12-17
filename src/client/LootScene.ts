@@ -13,8 +13,8 @@ import { PickScreen } from './picker';
 import type { Next } from './ui';
 
 export interface LootData {
-  /** The ship you destroyed, and its pilot if your sensors identified it. */
-  enemy: { hullClass: HullClassId; pilot: Pilot | null };
+  /** The ship you destroyed (null if its class was never seen), and its pilot if your sensors identified it. */
+  enemy: { hullClass: HullClassId | null; pilot: Pilot | null };
   /** The cards on offer: each different card in its deck. */
   cards: CardId[];
   /** Your deck before the pick. */
@@ -32,10 +32,10 @@ export class LootScene extends PickScreen<LootData> {
 
   protected draw() {
     const d = this.props;
-    const hull = HULLS[d.enemy.hullClass].name;
+    const ship = d.enemy.hullClass ? `the ${HULLS[d.enemy.hullClass].name}` : 'the unknown contact';
     this.label(40, 26, 'LOOT', 30, P.you);
     const pilot = d.enemy.pilot ? `its pilot was ${describePilot(d.enemy.pilot)}` : 'its pilot was never identified';
-    this.label(40, 68, `From the wreck of the ${hull}: ${pilot}. Take one card from its deck; it joins yours.`, 15, P.text, 1200);
+    this.label(40, 68, `From the wreck of ${ship}: ${pilot}. Take one card from its deck; it joins yours.`, 15, P.text, 1200);
 
     const mine = (id: CardId) => d.deck.filter((c) => c === id).length;
     const bottom = this.picker(

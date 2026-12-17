@@ -1,40 +1,106 @@
 /**
- * Where the game goes between scenes. The screens never decide it: each one's data carries
- * callbacks that return the next screen (`Next`), and those are written here.
+ * Where the game goes between scenes: title → fight → loot (after a kill) → jump → fight ...,
+ * until you extract (back to the title) or are destroyed (the destroyed screen, then a new run's
+ * first fight). The screens never decide it: each one's data carries callbacks that return the
+ * next screen (`Next`), and those are written here, from the run (src/rules/run.ts).
  *
- * Until the run loop is built (slice 10: src/rules/run.ts), there is no best score or stash to
- * show and nothing to carry between fights: the title starts a fight, and each fight's result box
- * starts the next, as before. Slice 10's run takes over here: the title reads the best score and
- * stash it saves, and the end of a fight opens loot, jump or destroyed with the run's numbers.
+ * The run passes from scene to scene as plain data. The best score and stash, which outlast it,
+ * are saved by bankedStore.ts when you extract. No Phaser here, so tests walk the flow.
  */
-import * as Phaser from 'phaser';
+import { CARDS, RUN, type CardId, type HullClassId } from '../data/tuning';
+import { banked, extract, newRun, takeLoot, type Run, type RunOutcome } from '../rules/run';
+import type { Pilot } from '../rules/types';
+import { loadBanked, saveBanked } from './bankedStore';
+import type { DestroyedData } from './DestroyedScene';
+import type { EncounterData } from './EncounterScene';
+import type { JumpData } from './JumpScene';
+import type { LootData } from './LootScene';
+import { extractedText, outcomeText } from './screenText';
 import type { TitleData } from './TitleScene';
 import type { Next } from './ui';
 
-/** The title, opening the game. */
-export function titleScreen(): Next {
-  const data: TitleData = { best: null, stash: null, onStart: () => ({ key: 'encounter' }) };
+/** How a fight ended, as your screen saw it: what the screens after it show. */
+export interface FightEnd {
+  /** The enemy's hull class, and its pilot if your sensors identified it. */
+  enemy: { hullClass: HullClassId | null; pilot: Pilot | null };
+  /** The card whose hit last took your hull, if one did. */
+  lastHit: CardId | null;
+  /** Both hulls hit 0 in the same exchange. */
+  mutual: boolean;
+}
+
+const seed = () => (Math.random() * 2 ** 32) >>> 0;
+/** A best score to show: none before the first extraction. */
+const best = (n: number) => (n > 0 ? n : null);
+
+/** The run's next fight. */
+const fight = (run: Run): Next => ({ key: 'encounter', data: { run } satisfies EncounterData });
+
+/** The title, opening the game: the saved best score and stash, and a new run to start. */
+export function titleScreen(note?: string): Next {
+  const saved = loadBanked();
+  const data: TitleData = {
+    best: best(saved.best),
+    stash: RUN.stash ? saved.stash : null,
+    note,
+    onStart: () => fight(newRun(loadBanked(), seed())),
+  };
   return { key: 'title', data };
 }
 
-/**
- * The first scene: it opens the title, or with ?watch the AI-vs-AI fights straight away. Under
- * `npm run dev`, ?screen=<name> opens a screen with sample data (sampleScreens.ts).
- */
-export class BootScene extends Phaser.Scene {
-  constructor() {
-    super('boot');
-  }
+/** After a fight's result box: destroyed, or loot if a pick is owed, then the jump. */
+export function afterFight(run: Run, outcome: RunOutcome, end: FightEnd): Next {
+  if (outcome.kind === 'destroyed') return destroyedScreen(run, outcome, end);
+  const said = outcomeText(outcome);
+  return run.loot ? lootScreen(run, said, end) : jumpScreen(run, said);
+}
 
-  create() {
-    const q = new URLSearchParams(location.search);
-    if (q.has('watch')) return void this.scene.start('encounter');
-    const sample = import.meta.env.DEV ? q.get('screen') : null;
-    if (!sample) return this.open(titleScreen());
-    void import('./sampleScreens').then(({ sampleScreen }) => this.open(sampleScreen(sample) ?? titleScreen()));
-  }
+function lootScreen(run: Run, said: string, end: FightEnd): Next {
+  const data: LootData = {
+    enemy: end.enemy,
+    cards: run.loot ?? [],
+    deck: run.build.cards,
+    onPick: (card) => jumpScreen(takeLoot(run, card), `${said} The ${CARDS[card].name} joins your deck.`),
+    onPass: () => jumpScreen(takeLoot(run, null), `${said} You left its cards behind.`),
+  };
+  return { key: 'loot', data };
+}
 
-  private open(next: Next) {
-    this.scene.start(next.key, next.data);
-  }
+function jumpScreen(run: Run, said: string): Next {
+  const data: JumpData = {
+    outcome: said,
+    hullClass: run.build.hullClass,
+    hull: run.hp,
+    maxHull: run.maxHp,
+    streak: run.streak,
+    haul: run.haul,
+    best: best(run.best),
+    next: run.encounter + 1,
+    deck: run.build.cards,
+    stash: run.stash,
+    stashOn: RUN.stash,
+    onFightOn: () => fight(run),
+    onExtract: (card) => {
+      const done = extract(run, card ?? undefined);
+      saveBanked(banked(done));
+      return titleScreen(extractedText(run.encounter, run.haul, run.haul > run.best));
+    },
+  };
+  return { key: 'jump', data };
+}
+
+/** The run is over: what destroyed you, and the next run, rolled now so the screen can show its build. */
+function destroyedScreen(run: Run, outcome: RunOutcome, end: FightEnd): Next {
+  const next = newRun(banked(run), seed());
+  const data: DestroyedData = {
+    cause: { card: end.lastHit, hullClass: end.enemy.hullClass, pilot: end.enemy.pilot, mutual: end.mutual },
+    streak: run.streak,
+    encounter: run.encounter,
+    haul: outcome.lost,
+    best: best(run.best),
+    build: { hullClass: next.build.hullClass, hull: next.maxHp, cards: next.build.cards },
+    stash: RUN.stash ? next.stash : null,
+    onNext: () => fight(next),
+  };
+  return { key: 'destroyed', data };
 }

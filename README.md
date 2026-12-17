@@ -6,8 +6,8 @@ Made in a 5-day solo game jam that started on 2026-12-14. The name is a working 
 
 ## Status
 
-- **Playable:** runs against the AI: hull carries from fight to fight, kills grow your streak and haul, each contact is tougher, and extracting banks your haul as your best score (saved in the browser).
-- **Not built yet:** the title, loot, jump and destroyed screens (a result box stands in for them), and multiplayer.
+- **Playable:** runs against the AI, from a title screen with a how-to-play panel: hull carries from fight to fight, kills loot a card and grow your streak and haul, each contact is tougher, and extracting from the jump screen banks your haul as your best score and stashes a card for your next run (both saved in the browser). Being destroyed shows what did it and your next run's build.
+- **Not built yet:** multiplayer.
 - **Balance:** in the AI-vs-AI simulation, fights last 6.6 turns on average and 37% end in a disengage; the target is 4–6 turns and about 1 in 4.
 
 ## Requirements
@@ -82,12 +82,14 @@ Everything works with a mouse, touch or the keyboard.
 | 1–5 | Pick or unpick a card |
 | Q / E | Thrust out / Thrust in |
 | B | Brace |
-| Space | Commit; after a fight, fight on, or start a new run once yours is over |
-| X | After a fight you survive: extract, banking your haul and ending the run |
+| Space | Commit; after a fight, continue. On the title, start a run |
 | D | Put Disengage in your commit, or take it back out |
 | R | Redraw: pay energy to discard your hand and draw a new one, once a turn |
 | I | Open or close the deck inspector: your deck, hand, draw pile and discard, grouped by card |
+| H | Open or close the how-to-play panel |
 | M | Sound on or off |
+| 1–9, Space, Esc | Loot and stash: pick a card, take it; on loot, Esc leaves it |
+| F / X | Jump: fight on, or extract (bank your haul and stash a card) |
 | Tab, arrow keys | Move focus |
 | Enter | Press the focused button |
 

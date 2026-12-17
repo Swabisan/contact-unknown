@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { CARDS, TUNING } from '../src/data/tuning';
 import { cardText } from '../src/rules/describe';
 import { getAt, setAt } from '../src/dev/tunables';
-import { cardDetails, causeText, helpSections, kindRows, share } from '../src/client/screenText';
+import { cardDetails, causeText, extractedText, helpSections, kindRows, outcomeText, share } from '../src/client/screenText';
 
 const helpText = () =>
   helpSections()
@@ -95,5 +95,18 @@ describe('what destroyed you', () => {
       'An Autocannon from the Frigate took your last hull as yours took its: you destroyed each other.',
       'You never identified its pilot.',
     ]);
+  });
+});
+
+describe('the run between fights', () => {
+  it('says what a fight did to the run', () => {
+    expect(outcomeText({ kind: 'kill', hullLost: 7, paid: 1300, lost: 0 })).toBe('Enemy destroyed: your haul grows by 1,300. The fight cost you 7 hull.');
+    expect(outcomeText({ kind: 'enemyRan', hullLost: 0, paid: 0, lost: 0 })).toContain('only a kill pays haul. You took no damage.');
+    expect(outcomeText({ kind: 'youRan', hullLost: 2, paid: 0, lost: 0 })).toBe('You disengaged. The fight cost you 2 hull.');
+  });
+
+  it('says what an extraction banked', () => {
+    expect(extractedText(1, 100, true)).toBe('Extracted after 1 encounter: 100 banked. A new best score!');
+    expect(extractedText(4, 469, false)).toBe('Extracted after 4 encounters: 469 banked.');
   });
 });

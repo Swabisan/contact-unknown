@@ -18,6 +18,7 @@ import {
 } from '../data/tuning';
 import { counters, flightOf } from '../rules/cards';
 import { cardText, describePilot } from '../rules/describe';
+import type { RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
 
 /** One paragraph of help. `strong`: drawn bright, for what a new player most needs to know. */
@@ -222,6 +223,24 @@ export function causeText(c: Cause): string[] {
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** What a fight you survived did to the run, for the jump screen. */
+export function outcomeText(o: RunOutcome): string {
+  const what = {
+    kill: `Enemy destroyed: your haul grows by ${amount(o.paid)}.`,
+    enemyRan: 'The enemy disengaged: your streak grows, but only a kill pays haul.',
+    youRan: 'You disengaged.',
+    bothRan: 'Both ships disengaged, and nobody won.',
+    destroyed: 'You were destroyed.',
+  }[o.kind];
+  const cost = o.hullLost > 0 ? ` The fight cost you ${o.hullLost} hull.` : ' You took no damage.';
+  return what + cost;
+}
+
+/** An extraction, for the title: the run's length and its haul, and whether that is a new best. */
+export function extractedText(encounters: number, haul: number, newBest: boolean): string {
+  return `Extracted after ${plural(encounters, 'encounter')}: ${amount(haul)} banked.${newBest ? ' A new best score!' : ''}`;
+}
 
 /** A score or a haul: 1,230. */
 export function amount(n: number): string {
