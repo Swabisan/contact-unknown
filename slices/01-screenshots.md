@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/01-screenshots
 worktree: .worktrees/01-screenshots
 port: 5174
 started: 2026-12-16
+merged: 2026-12-17
 ---
 # Screenshots of the running game, on demand
 
