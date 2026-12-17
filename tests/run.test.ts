@@ -14,6 +14,7 @@ import {
   banked,
   extract,
   haulAt,
+  lootOffer,
   newRun,
   nextEncounter,
   rollContact,
@@ -136,7 +137,10 @@ describe('results', () => {
     const theirs = [...new Set(buildList(e.ships[1]))];
     const { run: after, outcome } = applyResult(run, e);
     expect(outcome).toEqual({ kind: 'kill', hullLost: 0, paid: haulAt(1), lost: 0 });
-    expect(after).toMatchObject({ status: 'jump', streak: 1, haul: haulAt(1), loot: theirs, hp: run.hp });
+    expect(after).toMatchObject({ status: 'jump', streak: 1, haul: haulAt(1), hp: run.hp });
+    // The pick: RUN.lootChoices of their different cards, in card order.
+    expect(after.loot).toHaveLength(Math.min(RUN.lootChoices, theirs.length));
+    expect(theirs.filter((id) => after.loot!.includes(id))).toEqual(after.loot);
   });
 
   it('the enemy disengages: streak +1, no haul, no loot', () => {
@@ -188,6 +192,21 @@ describe('results', () => {
 });
 
 describe('loot', () => {
+  it('offers RUN.lootChoices different cards of the deck at random, in card order, or all of a smaller deck', () => {
+    const deck: CardId[] = ['laser', 'laser', 'lance', 'afterburner', 'tractor', 'evasive', 'lock', 'deflector', 'scrambler'];
+    const different = [...new Set(deck)];
+    const offers = new Set<string>();
+    for (let seed = 1; seed <= 30; seed++) {
+      const offer = lootOffer(deck, mulberry32(seed));
+      expect(offer).toHaveLength(RUN.lootChoices);
+      expect(different.filter((id) => offer.includes(id))).toEqual(offer);
+      expect(lootOffer(deck, mulberry32(seed))).toEqual(offer); // the same stream, the same offer
+      offers.add(offer.join());
+    }
+    expect(offers.size).toBeGreaterThan(1);
+    expect(lootOffer(['railgun', 'railgun', 'web'], mulberry32(1))).toEqual(['railgun', 'web']);
+  });
+
   pinBands();
   const won = () => {
     const { run, encounter: e } = fighting(4);

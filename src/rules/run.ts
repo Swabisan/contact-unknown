@@ -11,7 +11,7 @@
  */
 import { HULLS, RUN, type CardId, type TierDef } from '../data/tuning';
 import { buildList, newEncounter, rollBuild, rollNpc, type Build, type Combatant } from './encounter';
-import { mulberry32, pick, rngFrom, type Rng, type RngState } from './rng';
+import { mulberry32, pick, rngFrom, shuffle, type Rng, type RngState } from './rng';
 import { other, type Encounter, type NpcPilot, type Side } from './types';
 
 /** What outlasts a run: the best score banked, and the card stashed for the next run. */
@@ -43,7 +43,7 @@ export interface Run extends Banked {
   haul: number;
   /** Encounters started this run: the number of the one under way or just fought, 0 before the first. */
   encounter: number;
-  /** A kill's loot pick, owed: each different card in the enemy's deck, to take one of. Null when none is owed. */
+  /** A kill's loot pick, owed: different cards of the enemy's deck (lootOffer), to take one of. Null when none is owed. */
   loot: CardId[] | null;
   /** The run's random stream: its contacts, and the seed of each encounter's own stream. */
   rng: RngState;
@@ -158,7 +158,9 @@ export function applyResult(run: Run, e: Encounter, side: Side = 0): { run: Run;
     outcome.paid = haulAt(run.encounter);
     next.streak++;
     next.haul += outcome.paid;
-    next.loot = [...new Set(buildList(e.ships[other(side)]))];
+    const { rng, state } = stream(run);
+    next.loot = lootOffer(buildList(e.ships[other(side)]), rng);
+    next.rng = state;
   } else if (r.winner === side) {
     outcome.kind = 'enemyRan';
     next.streak++;
@@ -166,6 +168,16 @@ export function applyResult(run: Run, e: Encounter, side: Side = 0): { run: Run;
     outcome.kind = 'bothRan';
   }
   return { run: next, outcome };
+}
+
+/**
+ * A kill's loot offer from the loser's deck: RUN.lootChoices of its different cards, drawn at
+ * random (all of them if it has fewer), in card order.
+ */
+export function lootOffer(deck: readonly CardId[], rng: Rng): CardId[] {
+  const different = [...new Set(deck)];
+  const drawn = new Set(shuffle([...different], rng).slice(0, RUN.lootChoices));
+  return different.filter((id) => drawn.has(id));
 }
 
 /** Take a card from the loot pick owed into the deck, or pass on it (null). */

@@ -321,6 +321,7 @@ export interface RunDef {
     growth: number; // times this for each encounter after: a kill at encounter n pays first × growth^(n − 1), rounded
   };
   stash: boolean; // extracting stashes one card, added to every new run until the next extraction replaces it; false banks the score only
+  lootChoices: number; // a kill offers this many different cards of the enemy's deck, drawn at random (all of them if it has fewer), to take one of
   /** Which hull classes and personas each encounter number draws its contact from, earliest first. */
   tiers: TierDef[];
 }
@@ -330,6 +331,7 @@ export const RUN: RunDef = {
   contact: { hullScale: 3, arriveMin: 0.25, arriveMax: 0.4 },
   haul: { first: 100, growth: 1.3 },
   stash: true,
+  lootChoices: 4,
   tiers: [
     // Single-type decks: a missile boat that stays at Long, a brawler that rushes to Close.
     { from: 1, hulls: ['monitor', 'corvette'], personas: ['marrow', 'quorne'] },

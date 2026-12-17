@@ -61,10 +61,11 @@ describe('between fights', () => {
     return { e, ...applyResult(run, e) };
   }
 
-  it('a kill opens loot: each different card in their deck, and the one you take joins yours', () => {
+  it('a kill opens loot: the cards of their deck the run offers, and the one you take joins yours', () => {
     const { e, run, outcome } = killed();
     const loot = opens<LootData>(afterFight(run, outcome, end(e)), 'loot');
-    expect(loot.cards).toEqual([...new Set(buildList(e.ships[1]))]);
+    expect(loot.cards).toEqual(run.loot);
+    expect(loot.cards.every((id) => buildList(e.ships[1]).includes(id))).toBe(true);
     expect(loot.deck).toEqual(run.build.cards);
     const card = loot.cards[0];
     const jump = opens<JumpData>(loot.onPick(card), 'jump');

@@ -200,7 +200,7 @@ A run strings encounters together with one random build. Hull lost in a fight st
 
 - **Your hull:** 3× your hull class's: Corvette 36, Frigate 42, Monitor 42, Interdictor 45, Ironclad 39.
 - **Contacts:** their max hull is 3× their class's, and they arrive with 25%–40% of it, as if mid-run.
-- **A kill:** your streak goes up by 1, your haul grows by what the encounter pays, and you may take one card from their deck into yours. A pick not taken lapses at the next jump.
+- **A kill:** your streak goes up by 1, your haul grows by what the encounter pays, and you may take one of 4 different cards drawn at random from their deck into yours. A pick not taken lapses at the next jump.
 - **They disengage:** your streak goes up by 1. No haul, no loot.
 - **You disengage, or both do:** nothing changes but your hull.
 - **Your hull hits 0** (both ships at once included): the run is over, and its haul is lost.
