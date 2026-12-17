@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/08-kinetic-dodge
 worktree: .worktrees/08-kinetic-dodge
 port: 5181
 started: 2026-12-16
+merged: 2026-12-17
 ---
 # A ship that moves dodges the kinetic shots landing on it: a prototype on a switch
 
