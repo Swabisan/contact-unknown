@@ -95,7 +95,7 @@ Resolve third, against the shots that land this turn.
 | --- | --- | --- | --- |
 | **Deflector** | 1 | Block 3 damage this turn. | Corvette (pool 1), Frigate (pool 2), Monitor (core ×1, pool 1), Interdictor (pool 2), Ironclad (core ×1, pool 2) |
 | **Aegis Screen** | 2 | Block 6 damage this turn. | Monitor (pool 2), Ironclad (core ×1, pool 1) |
-| **Point Defense** | 1 | Destroy the 1 hardest missile landing on you this turn. | Corvette (pool 1), Frigate (pool 1), Monitor (core ×1, pool 1), Ironclad (core ×1, pool 1) |
+| **Point Defense** | 1 | Destroy the 1 hardest missile landing on you this turn. | Corvette (pool 1), Frigate (pool 3), Monitor (core ×1, pool 1), Interdictor (pool 3), Ironclad (core ×1, pool 1) |
 
 ### Tackle
 
@@ -124,16 +124,16 @@ A brawler: rushes to Close, pins the enemy there, and burns it.
 
 Mixed: kinetic guns at Medium, with Tackle, a missile, and lasers for a brawler that gets past.
 
-- **Hull:** 14
+- **Hull:** 16
 - **Core** (always in the deck): Swarm Missile, Autocannon, Railgun ×2, Pulse Laser, Web
-- **Pool:** the other 6 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Evasive Roll 1 (7%), Active Scan 1 (7%), Target Lock 1 (7%), Jammer 1 (7%), Deflector 2 (13%), Point Defense 1 (7%), Swarm Missile 1 (7%), Torpedo 1 (7%), Autocannon 2 (13%), Railgun 1 (7%), Pulse Laser 2 (13%), Scrambler 1 (7%)
+- **Pool:** the other 6 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Evasive Roll 1 (6%), Active Scan 1 (6%), Target Lock 1 (6%), Jammer 1 (6%), Deflector 2 (12%), Point Defense 3 (18%), Swarm Missile 1 (6%), Torpedo 1 (6%), Autocannon 2 (12%), Railgun 1 (6%), Pulse Laser 2 (12%), Scrambler 1 (6%)
 - **Core weapons together deal:** 15 at Long, 22 at Medium, 14 at Close
 
 ### Monitor
 
 A missile boat: stays at Long and lands its volleys two turns out. It holds Long with Thrust, so a brawler with an Afterburner can still reach it.
 
-- **Hull:** 14
+- **Hull:** 12
 - **Core** (always in the deck): Deflector, Point Defense, Swarm Missile ×2, Torpedo ×2
 - **Pool:** the other 6 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Hard Reverse 1 (9%), Station Keep 1 (9%), Active Scan 1 (9%), Jammer 1 (9%), Deflector 1 (9%), Aegis Screen 2 (18%), Point Defense 1 (9%), Swarm Missile 1 (9%), Torpedo 1 (9%), Railgun 1 (9%)
 - **Core weapons together deal:** 26 at Long, 14 at Medium, 6 at Close
@@ -142,9 +142,9 @@ A missile boat: stays at Long and lands its volleys two turns out. It holds Long
 
 A tackle ship: Webs and Scramblers keep the enemy from running, and kinetic guns grind it down at Medium.
 
-- **Hull:** 15
+- **Hull:** 18
 - **Core** (always in the deck): Autocannon, Railgun ×2, Pulse Laser, Web, Scrambler
-- **Pool:** the other 6 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Evasive Roll 1 (7%), Station Keep 1 (7%), Target Lock 1 (7%), Jammer 1 (7%), Deflector 2 (14%), Autocannon 1 (7%), Railgun 1 (7%), Pulse Laser 2 (14%), Siege Lance 1 (7%), Web 1 (7%), Tractor 1 (7%), Scrambler 1 (7%)
+- **Pool:** the other 6 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Evasive Roll 1 (6%), Station Keep 1 (6%), Target Lock 1 (6%), Jammer 1 (6%), Deflector 2 (12%), Point Defense 3 (18%), Autocannon 1 (6%), Railgun 1 (6%), Pulse Laser 2 (12%), Siege Lance 1 (6%), Web 1 (6%), Tractor 1 (6%), Scrambler 1 (6%)
 - **Core weapons together deal:** 11 at Long, 20 at Medium, 13 at Close
 
 ### Ironclad
@@ -200,7 +200,7 @@ A captain is a playstyle: the numbers the AI decides by. It scores every commit 
 
 A run strings encounters together with one random build. Hull lost in a fight stays lost: nothing repairs it, so your hull is the run's clock.
 
-- **Your hull:** 3× your hull class's: Corvette 36, Frigate 42, Monitor 42, Interdictor 45, Ironclad 39.
+- **Your hull:** 3× your hull class's: Corvette 36, Frigate 48, Monitor 36, Interdictor 54, Ironclad 39.
 - **Contacts:** their max hull is 3× their class's, and they arrive with 25%–40% of it, as if mid-run.
 - **A kill:** your streak goes up by 1, your haul grows by what the encounter pays, and you may take one of 4 different cards drawn at random from their deck into yours. A pick not taken lapses at the next jump.
 - **They disengage:** your streak goes up by 1. No haul, no loot.
