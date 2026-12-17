@@ -1,11 +1,12 @@
 /**
- * Where your draft would launch its shots from (slice 16): launchFrom, which the hand cards, the
- * detail panel and the projections read, held to what the rules do with the same commit.
+ * Where your draft would launch its shots from (slice 16): the forecast's band and Target Lock, which
+ * the hand cards, the detail panel and the projections read, held to what the rules do with the same commit.
  */
 import { describe, expect, it } from 'vitest';
 import { CARDS, type CardId, type RangeIndex } from '../src/data/tuning';
 import { flightOf, launchDamage } from '../src/rules/cards';
-import { NO_TACKLE, launchFrom, validateCommit } from '../src/rules/encounter';
+import { NO_TACKLE, validateCommit } from '../src/rules/encounter';
+import { forecast } from '../src/rules/forecast';
 import type { Commit, Side, TackleEffect } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
 import { commit, encounter, exchange } from './fixtures';
@@ -40,7 +41,7 @@ describe('where a draft launches from', () => {
             const e = encounter(range, me, { hand: [...GUNS], energy: 40, hp: 500, tackle: { ...onThem } });
             const v = viewFor(e, 0);
             if (validateCommit(v.me, draft, v.disengage.blocked)) continue; // the screen refuses it too
-            const at = launchFrom(v, draft);
+            const at = forecast(v, draft);
             // The enemy fires everything but doesn't move: its shots launch from the same band.
             exchange(e, draft, { cards: [...GUNS.keys()] });
             checked++;
@@ -57,21 +58,23 @@ describe('where a draft launches from', () => {
         }
       }
     }
-    expect(wrong.length, `${wrong.length} drafts launch elsewhere than launchFrom says; the first: ${wrong[0]}`).toBe(0);
+    expect(wrong.length, `${wrong.length} drafts launch elsewhere than the forecast says; the first: ${wrong[0]}`).toBe(0);
     expect(checked).toBeGreaterThan(5000);
   });
 
   const hand: CardId[] = ['railgun', 'stationKeep', 'jammer', 'lock'];
-  const from = (range: RangeIndex, draft: Partial<Commit>, onYou: Partial<TackleEffect> = {}) =>
-    launchFrom(viewFor(encounter(range, { hand: [...hand], tackle: tackle(onYou) }), 0), commit(draft));
+  const from = (range: RangeIndex, draft: Partial<Commit>, onYou: Partial<TackleEffect> = {}) => {
+    const { range: to, lock, why } = forecast(viewFor(encounter(range, { hand: [...hand], tackle: tackle(onYou) }), 0), commit(draft));
+    return { range: to, lock, why };
+  };
 
-  it('rests on the enemy holding still only where your own move changes the band', () => {
-    expect(from(0, {})).toEqual({ range: 0, lock: 0, moved: false });
-    expect(from(0, { thrust: 1 })).toEqual({ range: 1, lock: 0, moved: true });
-    expect(from(2, { thrust: 1 }).moved).toBe(false); // nowhere closer to go
-    expect(from(0, { thrust: 1, cards: [1] })).toEqual({ range: 0, lock: 0, moved: false }); // Station Keep holds
-    expect(from(0, {}, { tractor: 1 })).toEqual({ range: 1, lock: 0, moved: false }); // pulled, not moving
-    expect(from(1, { thrust: -1 }, { tractor: 1 })).toEqual({ range: 1, lock: 0, moved: false }); // the pull cancels it
+  it('says why the band moved: your own move, or a Tractor pull alone', () => {
+    expect(from(0, {})).toEqual({ range: 0, lock: 0, why: null });
+    expect(from(0, { thrust: 1 })).toEqual({ range: 1, lock: 0, why: 'move' });
+    expect(from(2, { thrust: 1 }).why).toBe(null); // nowhere closer to go
+    expect(from(0, { thrust: 1, cards: [1] })).toEqual({ range: 0, lock: 0, why: null }); // Station Keep holds
+    expect(from(0, {}, { tractor: 1 })).toEqual({ range: 1, lock: 0, why: 'pull' }); // pulled, not moving
+    expect(from(1, { thrust: -1 }, { tractor: 1 })).toEqual({ range: 1, lock: 0, why: null }); // the pull cancels it
   });
 
   it('counts a Jammer breaking the Tractor on you, and Station Keep holding against it', () => {
@@ -80,7 +83,7 @@ describe('where a draft launches from', () => {
   });
 
   it('is as it was once the move or the lock is unpicked', () => {
-    expect(from(0, { cards: [0, 3], thrust: 1 })).toEqual({ range: 1, lock: CARDS.lock.lock, moved: true });
-    expect(from(0, { cards: [0] })).toEqual({ range: 0, lock: 0, moved: false });
+    expect(from(0, { cards: [0, 3], thrust: 1 })).toEqual({ range: 1, lock: CARDS.lock.lock, why: 'move' });
+    expect(from(0, { cards: [0] })).toEqual({ range: 0, lock: 0, why: null });
   });
 });

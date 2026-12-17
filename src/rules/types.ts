@@ -65,6 +65,18 @@ export interface Shot {
   lands: number; // the turn it lands
 }
 
+/** What a shot did as it landed: the weapons step's verdict, which its event (shotDown, dodged or hit) reports. */
+export interface Landing {
+  /** What stopped it: Point Defense shot it down, or a dodge (by a card or a move); null when it hit. */
+  stop: 'shotDown' | DodgeBy | null;
+  /** The damage a shield took off it. */
+  blocked: number;
+  /** The damage it did to the hull. */
+  hull: number;
+  /** Its target's move would have dodged it, had Tackle not held the target. */
+  pinned: boolean;
+}
+
 /**
  * commit: both ships choose face-down.
  * resolve: both commits are in; the turn resolves, and stays here until the next one starts.

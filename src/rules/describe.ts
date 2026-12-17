@@ -5,6 +5,7 @@
 import { TEXT } from '../data/text';
 import { CARDS, PERSONAS, RANGE_NAMES, TUNING, type CardDef, type CardId, type RangeIndex, type WeaponKind } from '../data/tuning';
 import { bestRange, counterCard, flightByBand, flightOf, rangesOf, type CardEffect } from './cards';
+import type { Why } from './forecast';
 import { other, type GameEvent, type LogLine, type NamedCard, type Pilot, type Played, type Side } from './types';
 import { capital, fill, joinAnd, joinCommas, type SlotValue } from './words';
 
@@ -25,8 +26,11 @@ export function cardText(c: CardDef): string {
 /** What any Tackle does to the ship it holds, besides its own effect: `whose` moves don't dodge kinetic shots. '' with that rule off (TUNING.moveDodge). */
 export const pinText = (whose: string) => (TUNING.moveDodge > 0 ? fill(TEXT.tackle.pin, { whose }) : '');
 
-/** The band your draft moves the ships to, and what that rests on: the enemy's move can't be known. */
-export const stillText = (r: RangeIndex) => fill(TEXT.details.still, { band: RANGE_NAMES[r] });
+/**
+ * The band your draft or a Tractor pull leaves the ships in, and what it rests on (Forecast.why): the
+ * enemy's move can't be known, so every projected band holds only if they hold still.
+ */
+export const stillText = (r: RangeIndex, why: Why = 'move') => fill(why === 'pull' ? TEXT.details.pulled : TEXT.details.still, { band: RANGE_NAMES[r] });
 
 export function describePlayed(p: Played): string {
   const w = TEXT.played;

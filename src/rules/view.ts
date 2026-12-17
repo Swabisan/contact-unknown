@@ -6,7 +6,7 @@
 import { CARD_ORDER, TUNING, type CardId } from '../data/tuning';
 import { logLines } from './describe';
 import { buildList, disengageBlock, disengageToll, revealLevel } from './encounter';
-import { maxVolley } from './threat';
+import { threatAt } from './threat';
 import { other, type CardCount, type Encounter, type GameEvent, type PlayerView, type Shot, type ShotView, type Side } from './types';
 
 /** A pile as counts per card, in card order: what it holds, but not in what order. */
@@ -63,7 +63,7 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
       deckList: level >= R.deckList ? buildList(them) : null,
       hand: level >= R.hand ? [...them.hand] : null,
       energy: theirEnergy,
-      threat: level >= R.hand ? maxVolley(them.hand, e.range, theirEnergy ?? TUNING.energyMax) : null,
+      threat: threatAt(level >= R.hand ? them.hand : null, e.range, theirEnergy),
       tackle: { ...them.tackle },
     },
     incoming: shots(foe),

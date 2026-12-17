@@ -31,7 +31,8 @@ import {
 import { bestRange, counters, damageAt, firesAt, flightByBand, flightOf, launchDamage, rangesOf } from '../rules/cards';
 import { cardText, describePilot, pinText } from '../rules/describe';
 import { runEncounter } from '../rules/driver';
-import { commitCost, launchFrom, newEncounter, rollNpc, validateCommit, type Launch } from '../rules/encounter';
+import { EMPTY_COMMIT, commitCost, newEncounter, rollNpc, validateCommit } from '../rules/encounter';
+import { asItStands, forecast, type Forecast, type Why } from '../rules/forecast';
 import { mulberry32, pick, rngFrom } from '../rules/rng';
 import { applyResult, newRun, nextEncounter, type Run, type RunOutcome } from '../rules/run';
 import {
@@ -40,6 +41,7 @@ import {
   type DisengageBlock,
   type Encounter,
   type GameEvent,
+  type Landing,
   type NamedCard,
   type Pilot,
   type PlayerView,
@@ -55,9 +57,9 @@ import { drawCardPanel } from './cardPanel';
 import { afterFight } from './flow';
 import { CARD_TEXT, HAND, cardHeight, handSlot, hoverArea } from './handLayout';
 import { LocalController, type Pending } from './LocalController';
-import { drawProjection, type Rect, type Stage } from './projection';
+import { drawProjection, type Play, type Rect, type Stage } from './projection';
 import { Effects, bend, fixed, lerp, toward, type Anchor, type Point, type Tint } from './fx';
-import { FONT, bandBox, bandIcon, counterIcon, kindIcon, meter, runIcon, tackleIcon, timeBadge } from './icons';
+import { FONT, bandBox, bandIcon, counterIcon, effectIcon, kindIcon, meter, runIcon, tackleIcon, timeBadge } from './icons';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { ShipArt, shipSpan } from './ships';
 import { sfx } from './sfx';
@@ -305,6 +307,8 @@ export class EncounterScene extends Phaser.Scene {
   private view: PlayerView | null = null;
   private pending: Pending | null = null;
   private picked = new Set<number>(); // hand indices: cards to commit
+  /** What this turn would do with your draft if the enemy holds still: every projected number reads it. Set by each render. */
+  private fc: Forecast | null = null;
   private thrust: -1 | 0 | 1 = 0;
   private brace = false;
   private disengaging = false;
@@ -490,11 +494,23 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * The band your shots would launch from with the commit you're drafting, if the enemy holds still,
-   * and your Target Lock on them. With no commit to draft: the band the ships are in, and no lock.
+   * What this turn would do with the commit you're drafting if the enemy holds still: the rules play
+   * it out (forecast), and every projected number on the screen reads the result (SPEC, Screen,
+   * Projected numbers). With no commit to draft, the turn as it stands.
    */
-  private launch(v: PlayerView): Launch {
-    return this.pending ? launchFrom(v, this.draft()) : { range: v.range, lock: 0, moved: false };
+  private projected(v: PlayerView): Forecast {
+    return this.pending ? forecast(v, this.draft()) : asItStands(v);
+  }
+
+  /**
+   * A card's projection asks the same of the turn without the card and with it: yours on top of your
+   * draft, whatever it costs (or taken out, if it is in the draft), theirs played instead of nothing.
+   */
+  private play(spot: Spot, v: PlayerView, mine: boolean): Play {
+    const draft = this.pending ? this.draft() : EMPTY_COMMIT;
+    const i = spot.id.startsWith('card:') ? Number(spot.id.slice('card:'.length)) : -1;
+    if (mine && draft.cards.includes(i)) return { base: forecast(v, { ...draft, cards: draft.cards.filter((c) => c !== i) }), with: forecast(v, draft) };
+    return { base: forecast(v, draft), with: forecast(v, draft, mine ? { mine: [spot.card!] } : { theirs: [spot.card!] }) };
   }
 
   /** Accept a change to the face-down commit only if the rules allow it. */
@@ -830,6 +846,7 @@ export class EncounterScene extends Phaser.Scene {
     this.scrim.setFillStyle(hex(P.space));
     const v = this.view;
     if (!v) return;
+    this.fc = this.projected(v);
     this.drawViewport(v);
     this.placeShip(v);
     this.placeShots(v);
@@ -876,21 +893,23 @@ export class EncounterScene extends Phaser.Scene {
     this.label(560, 18, F.hull, 13, P.dim);
     this.bar(602, 18, 150, 14, e.hp, e.maxHp, them);
     this.label(758, 17, fill(F.hp, { hp: e.hp, max: e.maxHp }), 13);
-    this.label(826, 18, F.threat, 13, P.dim);
-    this.label(886, 14, e.threat === null ? F.unknownThreat : String(e.threat), 20, e.threat === null ? P.dim : them);
+    this.threat(e.threat, this.fc?.threat ?? e.threat, them);
     const seen = joinCommas(F.reveals.slice(0, v.revealLevel));
     this.label(24, 40, fill(F.sensors, { level: v.revealLevel, max: TUNING.reveal.max, band: RANGE_NAMES[v.range], seen }), 12, P.intel);
     const held = tackleText(e.tackle, TEXT.tackle.their);
     if (held) this.label(560, 40, fill(F.onThem, { tackle: held }), 12, P.you, 380);
 
-    // Their deck list, left: framed in intel pink once the sensors show it.
+    // Their deck list, left: framed in intel pink once the sensors show it. Their cards fire from the
+    // band your draft would leave, as yours do: the band the forecast gives, marked when it moved.
+    const fire = this.fc ?? asItStands(v);
+    const moved = fire.why !== null;
     this.rect(20, 62, 196, 280, hex(P.space), e.deckList ? mix(P.space, P.intel, 0.45) : hex(P.grid), 1, 0.85);
     this.label(28, 68, F.deckList, 12, e.deckList ? P.intel : P.dim);
     const foe = other(v.side);
     if (e.deckList) {
       countLines(e.deckList).forEach(({ id, line }, i) => {
         const cy = 96 + i * 19;
-        this.deckLine(id, line, 28, cy, 180, v.range);
+        this.deckLine(id, line, 28, cy, 180, fire.range, moved);
         if (!this.inspecting) this.cardSpot(`list:${i}`, { x: 24, y: cy - 9, w: 188, h: 18 }, id, foe);
       });
     } else {
@@ -903,7 +922,7 @@ export class EncounterScene extends Phaser.Scene {
     for (let i = 0; i < e.handCount; i++) {
       const x = 70 + i * 122;
       if (e.hand) {
-        this.miniCard(e.hand[i], x, 354, 116, 46, v.range);
+        this.miniCard(e.hand[i], x, 354, 116, 46, fire.range, moved);
         if (!this.inspecting) this.cardSpot(`them:${i}`, { x, y: 354, w: 116, h: 46 }, e.hand[i], foe);
       } else this.staticBlock(x, 354, 116, 46, i === 0 ? needs(TUNING.reveal.hand) : undefined);
     }
@@ -912,6 +931,29 @@ export class EncounterScene extends Phaser.Scene {
     if (e.energy === null) this.hidden.push({ x: 690, y: 370, w: 100, h: 22, level: TUNING.reveal.energy });
     if (e.energy === null) this.staticBlock(690, 370, 100, 22, undefined);
     else this.pips(690, 372, Array.from({ length: TUNING.energyMax }, (_, i) => (i < e.energy! ? 'full' : 'empty')), 6, them);
+  }
+
+  /**
+   * The threat number, top right: '?' until their hand shows. When your draft changes it (forecast),
+   * the here-and-now's dim, an arrow, and the projected one in the one mark, a dashed box. The group
+   * keeps clear of the viewport's edge, and leaves the HUD as it was when nothing changes.
+   */
+  private threat(now: number | null, then: number | null, color: string) {
+    if (now === null || then === null || then === now) {
+      this.label(826, 18, F.threat, 13, P.dim);
+      this.label(886, 14, now === null ? F.unknownThreat : String(now), 20, now === null ? P.dim : color);
+      return;
+    }
+    const was = this.label(0, 18, String(now), 14, P.dim);
+    const arrow = this.label(0, 17, F.threatTo, 14, P.dim);
+    const is = this.label(0, 14, String(then), 20, color);
+    const width = was.width + 6 + arrow.width + 10 + is.width + 4;
+    const x = Math.min(886, VIEW.x + VIEW.w - 12 - width);
+    this.label(x - 60, 18, F.threat, 13, P.dim);
+    was.setX(x);
+    arrow.setX(x + was.width + 6);
+    is.setX(arrow.x + arrow.width + 10);
+    bandBox(this.graphics(), is.x - 5, is.y - 1, is.width + 10, is.height + 2, hex(P.bright), { dashed: true, radius: 3 });
   }
 
   /**
@@ -1031,12 +1073,14 @@ export class EncounterScene extends Phaser.Scene {
     const tone = yours === null ? P.dim : yours ? P.you : P.enemy;
     // Like its projection, the panel shows the card as your draft would launch it. The inspector's cards
     // aren't in your draft's reach, and its table boxes the band the ships are in, so theirs do too.
-    const { range, lock, moved } = spot.project ? this.launch(v) : { range: v.range, lock: 0, moved: false };
-    const h = drawCardPanel(this, this.details, { card, x: LOG.x + 6, y: 0, w: LOG.w - 12, header, tone, range, ifStill: moved, lock: yours ? lock : 0 });
+    const { range, lock, why } = spot.project ? (this.fc ?? asItStands(v)) : asItStands(v);
+    const h = drawCardPanel(this, this.details, { card, x: LOG.x + 6, y: 0, w: LOG.w - 12, header, tone, range, why, lock: yours ? lock : 0 });
     const top = LOG.y + 34;
     const under = spot.x >= LOG.x && spot.y < top + h + 6;
     this.details.setY(under ? LOG.y + LOG.h - 6 - h : top);
-    if (spot.project && !this.inspecting && !this.mineRow && !this.theirRow) drawProjection(this, this.projection, card, yours ?? true, this.stage(v));
+    if (spot.project && !this.inspecting && !this.mineRow && !this.theirRow) {
+      drawProjection(this, this.projection, card, yours ?? true, this.stage(v), this.play(spot, v, yours ?? true));
+    }
   }
 
   /** Where things are on the viewport, for a projection. */
@@ -1045,7 +1089,7 @@ export class EncounterScene extends Phaser.Scene {
     const lanes = (mine: boolean, line: number) => [...this.shots.values()].filter((m) => m.mine === mine && shotLine(m.shot.landsIn, mine) === line).length;
     return {
       view: v,
-      launch: this.launch(v),
+      forecast: this.fc ?? asItStands(v),
       bounds: VIEW,
       cx: CX,
       shipAt: (r) => ({ x: CX, y: SHIP_AT[r].y, s: SHIP_AT[r].scale }),
@@ -1101,22 +1145,29 @@ export class EncounterScene extends Phaser.Scene {
    * landOut).
    */
   private placeShots(v: PlayerView) {
-    type Want = { shot: ShotView; mine: boolean; lit: boolean; x: number; y: number; scale: number; look: string };
+    type Want = { shot: ShotView; mine: boolean; lit: boolean; landing: Landing | null; x: number; y: number; scale: number; look: string };
     const want = new Map<string, Want>();
-    // Whether the ship a shot flies at holds the card that stops it: your hand, or theirs once your sensors show it.
+    // Whether the ship a shot flies at holds the card that stops it: theirs once your sensors show it,
+    // or yours, not counting the cards in your draft, which are spent on the shots they stop.
     const holds = (hand: CardId[] | null, kind: WeaponKind) => !!hand?.some((id) => counters(CARDS[id]) === kind);
+    const spare = v.me.hand.filter((_, i) => !(this.pending && this.picked.has(i)));
+    // What your draft does to each shot landing on you this turn, if the enemy holds still (forecast).
+    // Yours landing on them stay as they are: their draft can't be known.
+    const landings = (this.fc ?? asItStands(v)).incoming;
     const lay = (shots: ShotView[], mine: boolean) => {
       const seen = new Map<string, number>();
       const lanes = [0, 0, 0];
-      for (const shot of shots) {
+      shots.forEach((shot, i) => {
         const base = `${mine ? 'out' : 'in'}:${shot.card}:${shot.damage}:${v.turn + shot.landsIn}`;
         const n = (seen.get(base) ?? 0) + 1;
         seen.set(base, n);
         const line = shotLine(shot.landsIn, mine);
         const { x, y, scale } = shotPlace(mine, line, lanes[line]++, shot.landsIn);
-        const lit = holds(mine ? v.enemy.hand : v.me.hand, CARDS[shot.card].kind!);
-        want.set(`${base}#${n}`, { shot, mine, lit, x, y, scale, look: `${paletteName()}:${shot.landsIn}:${lit}` });
-      }
+        const lit = holds(mine ? v.enemy.hand : spare, CARDS[shot.card].kind!);
+        const landing = mine ? null : changed(landings[i]);
+        const look = `${paletteName()}:${shot.landsIn}:${lit}:${landing ? JSON.stringify(landing) : ''}`;
+        want.set(`${base}#${n}`, { shot, mine, lit, landing, x, y, scale, look });
+      });
     };
     lay(v.incoming, false);
     lay(v.outgoing, true);
@@ -1139,7 +1190,7 @@ export class EncounterScene extends Phaser.Scene {
       mark.shot = w.shot;
       if (mark.look !== w.look) {
         mark.obj.removeAll(true);
-        mark.halo = drawShotMark(this, mark.obj, w.shot, w.mine, w.lit);
+        mark.halo = drawShotMark(this, mark.obj, w.shot, w.mine, w.lit, w.landing);
         mark.look = w.look;
       }
       if (mark.x === w.x && mark.y === w.y && mark.scale === w.scale) continue;
@@ -1279,8 +1330,11 @@ export class EncounterScene extends Phaser.Scene {
       if (v.phase === 'commit') return S.waiting;
       return S.resolving;
     }
-    const landing = v.incoming.filter((s) => s.landsIn === 0);
-    const warn = landing.length ? fill(S.landing, { damage: landing.reduce((a, s) => a + s.damage, 0) }) : '';
+    // What lands on you this turn, and what of it your draft lets through to the hull (forecast).
+    const landing = v.incoming.flatMap((s, i) => (s.landsIn === 0 ? [{ damage: s.damage, hull: this.fc?.incoming[i]?.hull ?? s.damage }] : []));
+    const lands = landing.reduce((a, s) => a + s.damage, 0);
+    const take = landing.reduce((a, s) => a + s.hull, 0);
+    const warn = !landing.length ? '' : take === lands ? fill(S.landing, { damage: lands }) : fill(S.landingTake, { damage: lands, hull: take });
     if (this.disengaging) return fill(S.disengaging, { turn: v.turn, toll: v.disengage.toll });
     return fill(S.turn, { turn: v.turn, landing: warn, waste: this.wasteText(v) });
   }
@@ -1602,7 +1656,7 @@ export class EncounterScene extends Phaser.Scene {
     this.syncCommit(v);
     this.spotRow(this.mineRow);
     this.spotRow(this.theirRow);
-    const { range, lock, moved } = this.launch(v);
+    const { range, lock, why } = this.fc ?? asItStands(v);
     const inRow = new Set(this.mineRow?.cards.map((c) => c.handId) ?? []);
     const held = me.handIds.filter((id) => !inRow.has(id));
     let gone = 0;
@@ -1632,8 +1686,8 @@ export class EncounterScene extends Phaser.Scene {
       const dim = !!p && !picked && (this.disengaging || CARDS[id].cost > me.energy - spend);
       const focused = !!p && this.keyboardNav && !this.watch && this.focusId === `card:${i}`;
       o.picked = picked;
-      this.paintFace(o, `${paletteName()}|${id}|${i}|${picked}|${dim}|${focused}|${range}|${lock}|${moved}`, () => {
-        this.card(id, -HAND.w / 2, -HAND.h / 2, HAND.w, HAND.h, { picked, dim, key: String(i + 1), range, lock, ifStill: moved });
+      this.paintFace(o, `${paletteName()}|${id}|${i}|${picked}|${dim}|${focused}|${range}|${lock}|${why}`, () => {
+        this.card(id, -HAND.w / 2, -HAND.h / 2, HAND.w, HAND.h, { picked, dim, key: String(i + 1), range, lock, why });
         if (focused) {
           const g = this.graphics();
           g.lineStyle(3, hex(P.bright));
@@ -2633,9 +2687,9 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * A card's face. `range`: the band it would fire from, boxed; `ifStill`: your draft moves the ships
-   * there if the enemy holds still, so the box is dashed. `lock`: your draft's Target Lock, in a
-   * weapon's damage.
+   * A card's face. `range`: the band it would fire from, boxed; `why`: your draft or a Tractor pull
+   * moves the ships there (Forecast.why). `lock`: your draft's Target Lock, in a weapon's damage. Where
+   * either changes the number in the box from the here-and-now, the box is the one mark: dashed.
    */
   private card(
     id: CardId,
@@ -2643,7 +2697,7 @@ export class EncounterScene extends Phaser.Scene {
     y: number,
     w: number,
     h: number,
-    o: { picked: boolean; dim: boolean; key: string; range: RangeIndex; lock?: number; ifStill?: boolean; side?: string },
+    o: { picked: boolean; dim: boolean; key: string; range: RangeIndex; lock?: number; why?: Why | null; side?: string },
   ) {
     const c = CARDS[id];
     // A weapon wears its kind's color: a stripe along the top, its kind line and its damage where it hits hardest.
@@ -2683,7 +2737,7 @@ export class EncounterScene extends Phaser.Scene {
         for (const r of [0, 1, 2] as RangeIndex[]) {
           const cx = right - 32 + r * 16;
           bandIcon(g, r, cx, lineY, 12, hex(firesAt(c, r) ? ink(P.text) : P.off));
-          if (r === o.range) bandBox(g, cx - 8, lineY - 8, 16, 16, hex(ink(P.bright)), { dashed: !!o.ifStill, width: 1, radius: 3 });
+          if (r === o.range) bandBox(g, cx - 8, lineY - 8, 16, 16, hex(ink(P.bright)), { dashed: !!o.why, width: 1, radius: 3 });
         }
       }
     }
@@ -2698,7 +2752,7 @@ export class EncounterScene extends Phaser.Scene {
    * A weapon's damage at each band, Long to Close, under each band's key cap: the band where it
    * hits hardest large, in its kind's color. The band it would fire from is boxed (bandBox).
    */
-  private bandRow(c: CardDef, x: number, top: number, w: number, h: number, o: { range: RangeIndex; lock?: number; ifStill?: boolean; dim: boolean }) {
+  private bandRow(c: CardDef, x: number, top: number, w: number, h: number, o: { range: RangeIndex; lock?: number; why?: Why | null; dim: boolean }) {
     const g = this.graphics();
     const cw = w / 3;
     const best = bestRange(c);
@@ -2706,7 +2760,7 @@ export class EncounterScene extends Phaser.Scene {
     for (const r of [0, 1, 2] as RangeIndex[]) {
       const cx = x + cw * (r + 0.5);
       const here = r === o.range;
-      if (here) bandBox(g, x + cw * r + 2, top, cw - 4, h, hex(ink(P.bright)), { dashed: !!o.ifStill });
+      if (here) bandBox(g, x + cw * r + 2, top, cw - 4, h, hex(ink(P.bright)), { dashed: !!o.why || (o.lock ?? 0) > 0 });
       bandIcon(g, r, cx, top + 11, 16, hex(ink(here ? P.bright : P.dim)));
       const big = r === best;
       const t = this.label(cx, top + h - 14, String(launchDamage(c, r, o.lock ?? 0)), big ? 19 : 14, ink(big ? P.kind[c.kind!] : P.text));
@@ -2716,10 +2770,10 @@ export class EncounterScene extends Phaser.Scene {
 
   /**
    * One card of their hand, shown once your sensors reach it: framed in intel pink, striped in its
-   * kind's color, with the glyphs of their deck list: a weapon's damage at the band you're in and
-   * when it lands, or any other card's type.
+   * kind's color, with the glyphs of their deck list: a weapon's damage at the band it would fire
+   * from (`moved`: your draft or a Tractor pull moves it there) and when it lands, or any other card's type.
    */
-  private miniCard(id: CardId, x: number, y: number, w: number, h: number, range: RangeIndex) {
+  private miniCard(id: CardId, x: number, y: number, w: number, h: number, range: RangeIndex, moved: boolean) {
     const c = CARDS[id];
     const kind = kindColor(id);
     this.rect(x, y, w, h, hex(P.card), mix(P.card, P.intel, 0.6));
@@ -2728,7 +2782,7 @@ export class EncounterScene extends Phaser.Scene {
     const cy = y + h - 11;
     const glyph = this.cardGlyph(this.graphics(), c, x + 10, cy, P.enemy);
     if (c.type === 'weapon') {
-      this.bandPair(c, range, x + 19, cy);
+      this.bandPair(c, range, x + 19, cy, { moved });
       timeBadge(this, this.layer, x + w - 11, cy, flightOf(c, range), kind!);
     } else {
       this.label(glyph ? x + 19 : x + 5, cy, TEXT.types[c.type].toUpperCase(), 12, reaches(c, range) ? P.dim : P.off).setOrigin(0, 0.5);
@@ -2736,15 +2790,16 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * One line of their deck list: the card's glyph and name, and for a weapon its damage at the
-   * band you're in and when it lands. A Tackle card that can't reach this band is dimmed.
+   * One line of their deck list: the card's glyph and name, and for a weapon its damage at the band
+   * it would fire from (`moved`: your draft or a Tractor pull moves it there) and when it lands. A
+   * Tackle card that can't reach that band is dimmed.
    */
-  private deckLine(id: CardId, text: string, x: number, cy: number, w: number, range: RangeIndex) {
+  private deckLine(id: CardId, text: string, x: number, cy: number, w: number, range: RangeIndex, moved: boolean) {
     const c = CARDS[id];
     this.cardGlyph(this.graphics(), c, x + 5, cy, P.enemy);
     this.label(x + 14, cy, text, 12, reaches(c, range) ? (kindColor(id) ?? P.text) : P.dim).setOrigin(0, 0.5);
     if (c.type === 'weapon') {
-      this.bandPair(c, range, x + w - 46, cy);
+      this.bandPair(c, range, x + w - 46, cy, { moved });
       timeBadge(this, this.layer, x + w - 6, cy, flightOf(c, range), P.kind[c.kind!]);
     }
   }
@@ -2765,23 +2820,21 @@ export class EncounterScene extends Phaser.Scene {
 
   /**
    * A band's key cap and a card's damage there, as on the hand card's band row: the number in the
-   * card's kind color at the band where it hits hardest. `boxed`: the band the ships are in.
+   * card's kind color at the band where it hits hardest. `moved`: the band isn't the one the ships are
+   * in, since your draft or a Tractor pull moves them there, so the pair wears the one mark, a dashed box.
    * Returns its width.
    */
-  private bandPair(c: CardDef, r: RangeIndex, x: number, cy: number, o: { boxed?: boolean; into?: Phaser.GameObjects.Container } = {}): number {
+  private bandPair(c: CardDef, r: RangeIndex, x: number, cy: number, o: { moved?: boolean; into?: Phaser.GameObjects.Container } = {}): number {
     const into = o.into ?? this.layer;
     const size = 12;
     const g = this.add.graphics();
     into.add(g);
-    bandIcon(g, r, x + size / 2, cy, size, hex(o.boxed ? P.bright : P.dim));
+    bandIcon(g, r, x + size / 2, cy, size, hex(o.moved ? P.bright : P.dim));
     const best = r === bestRange(c);
     const t = this.label(x + size + 3, cy, String(damageAt(c, r)), 12, best ? P.kind[c.kind!] : P.text, undefined, undefined, into);
     t.setOrigin(0, 0.5);
     const w = size + 3 + t.width;
-    if (o.boxed) {
-      g.lineStyle(1, hex(P.bright));
-      g.strokeRoundedRect(x - 3, cy - size / 2 - 3, w + 6, size + 6, 3);
-    }
+    if (o.moved) bandBox(g, x - 3, cy - size / 2 - 2, w + 6, size + 4, hex(P.bright), { dashed: true, width: 1, radius: 3 }); // clear of the next line's
     return w;
   }
 }
@@ -2907,18 +2960,29 @@ function drawCardBack(scene: Phaser.Scene, into: Phaser.GameObjects.Container, w
   into.add(q);
 }
 
+/** What the forecast says a shot landing on you does, when your draft changes it from a plain hit; null when it doesn't. */
+function changed(l: Landing | null): Landing | null {
+  return l && (l.stop || l.blocked || l.pinned) ? l : null;
+}
+
 /**
  * A shot in flight: its kind's icon pointing where it flies over a disc that brightens as it
  * nears, its damage, the turns until it lands in a ring (solid on its landing turn), and the icon
  * of the card that stops it, lit when the ship it flies at holds one. Drawn from (0, 0) rightward,
  * about SHOT.w wide. Returns the ring that pulses round a shot landing on you this turn, for
  * update() to beat, or null.
+ *
+ * `landing`: what your draft does to a shot landing on you this turn (forecast), in the one mark, a
+ * dashed box, where the counter's icon goes. Stopped: the glyph of what stops it, a card's or your
+ * move's, and its damage struck through. A shield: how much it takes off. Pinned: the Tackle that
+ * stops your move from dodging it, in the enemy's color, with no box, since your draft changes nothing.
  */
-function drawShotMark(scene: Phaser.Scene, into: Phaser.GameObjects.Container, s: ShotView, mine: boolean, lit: boolean) {
+function drawShotMark(scene: Phaser.Scene, into: Phaser.GameObjects.Container, s: ShotView, mine: boolean, lit: boolean, landing: Landing | null = null) {
   const kind = CARDS[s.card].kind!;
   const color = P.kind[kind];
   const soon = Math.min(2, Math.max(0, s.landsIn));
-  const urgent = soon === 0 && !mine;
+  const stopped = !!landing?.stop;
+  const urgent = soon === 0 && !mine && !stopped;
   const look = mine ? NEARING[1] : NEARING[soon];
   let halo: Phaser.GameObjects.Graphics | null = null;
   if (urgent) {
@@ -2929,22 +2993,43 @@ function drawShotMark(scene: Phaser.Scene, into: Phaser.GameObjects.Container, s
   }
   const g = scene.add.graphics();
   into.add(g);
-  g.fillStyle(hex(color), look.disc);
+  g.fillStyle(hex(color), stopped ? look.disc * 0.4 : look.disc);
   g.fillCircle(8, 0, 11);
-  kindIcon(g, kind, 8, 0, 15, hex(color), look.icon, !mine);
+  kindIcon(g, kind, 8, 0, 15, hex(color), stopped ? look.icon * 0.5 : look.icon, !mine);
   const t = scene.add.text(21, 0, String(s.damage), {
     fontFamily: FONT,
     fontSize: '15px',
-    color: urgent ? P.bright : color,
+    color: stopped ? P.dim : urgent ? P.bright : color,
     stroke: P.page,
     strokeThickness: 3,
   });
   t.setOrigin(0, 0.5);
   into.add(t);
   const ring = 21 + t.width + 11;
-  timeBadge(scene, into, ring, 0, s.landsIn, urgent ? P.bright : color);
-  if (CARD_ORDER.some((id) => counters(CARDS[id]) === kind)) {
-    counterIcon(g, kind, ring + 20, 0, 14, hex(lit ? (mine ? P.enemy : P.you) : P.off));
+  timeBadge(scene, into, ring, 0, s.landsIn, urgent ? P.bright : stopped ? P.dim : color);
+  let slot = ring + 20; // the middle of what comes after the ring: the counter's icon, or what your draft does
+  const mark = (w: number) => bandBox(g, slot - 10, -10, w, 20, hex(P.bright), { dashed: true, width: 1.2, radius: 3 });
+  if (landing?.stop) {
+    const strike = scene.add.graphics(); // over the damage, not under its outline
+    into.add(strike);
+    strike.lineStyle(2, hex(P.you));
+    strike.lineBetween(19, 0, 23 + t.width, 0);
+    if (landing.stop === 'move') effectIcon(g, { verb: 'move', bands: 1, next: false }, slot, 0, 14, hex(P.you));
+    else counterIcon(g, kind, slot, 0, 14, hex(P.you));
+    mark(20);
+    return halo;
   }
+  if (landing?.blocked) {
+    effectIcon(g, { verb: 'block', amount: landing.blocked }, slot - 2, 2, 12, hex(P.you));
+    const less = scene.add.text(slot + 6, 0, fill(F.shieldOff, { blocked: landing.blocked }), { fontFamily: FONT, fontSize: '13px', color: P.you, stroke: P.page, strokeThickness: 3 });
+    less.setOrigin(0, 0.5);
+    into.add(less);
+    mark(less.width + 22);
+    slot += less.width + 22;
+  } else if (CARD_ORDER.some((id) => counters(CARDS[id]) === kind)) {
+    counterIcon(g, kind, slot, 0, 14, hex(lit ? (mine ? P.enemy : P.you) : P.off));
+    slot += 20;
+  }
+  if (landing?.pinned) tackleIcon(g, slot, 0, 13, hex(P.enemy));
   return halo;
 }

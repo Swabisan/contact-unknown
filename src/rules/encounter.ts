@@ -26,10 +26,10 @@ import {
   type DodgeBy,
   type Encounter,
   type EventBody,
+  type Landing,
   type NpcPilot,
   type Pilot,
   type Played,
-  type PlayerView,
   type Result,
   type Ship,
   type Shot,
@@ -273,7 +273,7 @@ export function dodgesByMove(thrust: number, cards: readonly CardDef[], from: Ra
 }
 
 /** Bands a commit moves its own ship: its Thrust and its maneuver cards together, + toward the enemy. */
-const ownMove = (thrust: number, cards: readonly CardDef[]) => thrust * TUNING.thrust.move + sum(cards.map((c) => c.move ?? 0));
+export const ownMove = (thrust: number, cards: readonly CardDef[]) => thrust * TUNING.thrust.move + sum(cards.map((c) => c.move ?? 0));
 
 /** What one side brings to the maneuvers: its Thrust, its cards, and the Tackle on its ship as the turn starts. */
 interface Mover {
@@ -286,7 +286,7 @@ interface Mover {
  * The range rule: where the maneuvers take the ships from `from`. Both sides' moves and any Tractor
  * pull add up, unless a Station Keep holds the range. A Jammer breaks the Tackle on its ship first,
  * so nothing pulls it. `held`: a Station Keep stopped a move or a pull. `pulls`: the bands each ship
- * is pulled. The rules (maneuverPhase) and the screen (launchFrom) both read it here, so they agree.
+ * is pulled.
  */
 function maneuver(from: RangeIndex, movers: readonly Mover[]): { to: RangeIndex; held: boolean; pulls: number[] } {
   const moves = movers.map((m) => ownMove(m.thrust, m.cards));
@@ -295,32 +295,6 @@ function maneuver(from: RangeIndex, movers: readonly Mover[]): { to: RangeIndex;
     return { to: from, held: [...moves, ...pulls].some((b) => b !== 0), pulls: movers.map(() => 0) };
   }
   return { to: clampRange(from + sum(moves) + sum(pulls)), held: false, pulls };
-}
-
-/** What a draft would launch its shots with, if the enemy holds still (launchFrom). */
-export interface Launch {
-  /** The band they would fire from. The enemy's shots fire from it too: every weapon fires after the maneuvers. */
-  range: RangeIndex;
-  /** What the draft's Target Locks add to each of its weapons. */
-  lock: number;
-  /** The draft's own move is part of why `range` is not the band the ships are in, so it rests on the enemy holding still. */
-  moved: boolean;
-}
-
-/**
- * Where the shots of `c`, the commit you are drafting, would launch from if the enemy holds still:
- * your own move, and any Tractor pull on either ship. The enemy's move can't be known. A disengage
- * drops everything else, so nothing moves or fires.
- */
-export function launchFrom(v: PlayerView, c: Commit): Launch {
-  if (c.disengage) return { range: v.range, lock: 0, moved: false };
-  const ids = c.cards.map((i) => v.me.hand[i]);
-  const cards = ids.map((id) => CARDS[id]);
-  const { to } = maneuver(v.range, [
-    { thrust: c.thrust, cards, tackle: v.me.tackle },
-    { thrust: 0, cards: [], tackle: v.enemy.tackle },
-  ]);
-  return { range: to, lock: lockOf(ids), moved: to !== v.range && ownMove(c.thrust, cards) !== 0 };
 }
 
 export function played(ship: Ship, c: Commit): Played {
@@ -370,12 +344,36 @@ interface Guard {
   pinned: number; // kinetic shots its own move would have dodged, had Tackle not held it
 }
 
+/** A shot that landed this turn, and what it did. */
+export type Landed = Landing & { shot: Shot };
+
 /**
- * Step 3: reveal both commits, then resolve in the fixed order
- * disengage → maneuvers → sensors → shields → weapons. Weapons on both sides fire at once,
- * and every shot due this turn lands, the ones fired now at Close included.
+ * Step 3: reveal both commits, then resolve them together in one fixed order of operations. Every
+ * card's effect belongs to one step, a step reads only what the steps before it settled, and a tie
+ * goes to the older shot, so the same commits on the same table always resolve the same way:
+ *
+ * 0. Disengage. A ship that disengages pays its toll and leaves, and drops the rest of its commit.
+ *    Nothing else resolves, and every shot in flight is lost.
+ * 1. Maneuvers. A Jammer breaks the Tackle on its own ship. Then, if either ship plays Station Keep,
+ *    the range holds. Otherwise both ships' moves (Thrust, Afterburner, Hard Reverse) and the Tractor
+ *    pulls on ships still held add up, and the sum moves the range once, stopping at Long and Close.
+ * 2. Sensors. A Jammer cancels the other ship's Active Scan and Target Lock this turn. Target Locks
+ *    add to every weapon their ship fires this turn; scans and jams set next turn's reveal levels.
+ * 3. Shields, set before any shot lands: Brace and shield cards add up; Point Defense and Evasive
+ *    Roll count the shots they stop; a ship whose own move goes somewhere from where the turn
+ *    started dodges TUNING.moveDodge kinetic shots, unless Tackle still holds it (dodgesByMove).
+ * 4. Weapons. Every weapon and Tackle card fires at the band the maneuvers left, both ships at once.
+ *    Tackle lands now and holds next turn. A shot carries its damage at that band plus its Target
+ *    Locks, and lands after its kind's flight from that band. Then every shot due this turn lands,
+ *    the ones just fired included. On each ship, Point Defense shoots down the hardest missiles,
+ *    Evasive Roll dodges the hardest kinetic shots and a move the next hardest; shields take what
+ *    they can from the rest, oldest shot first; the hull takes what is left.
+ * 5. Hull. Both ships take their damage at once. A ship at 0 is destroyed; both at 0, nobody wins.
+ *
+ * Returns each shot that landed and what it did, in the order they landed; the events say the same
+ * for the log. The screen's projected numbers come from running this same function (forecast.ts).
  */
-export function resolveTurn(e: Encounter) {
+export function resolveTurn(e: Encounter): Landed[] {
   if (e.phase !== 'resolve') throw new Error(`cannot resolve during ${e.phase}`);
   const commits = SIDES.map((s) => e.commits[s] ?? EMPTY_COMMIT);
   const p: Plays = {
@@ -388,14 +386,17 @@ export function resolveTurn(e: Encounter) {
 
   if (disengagePhase(e, p)) {
     discardPlayed(e, commits);
-    return;
+    return [];
   }
   const from = e.range; // where the turn started: a move dodges only if it points somewhere from here
   maneuverPhase(e, p);
   const locks = sensorPhase(e, p);
   const guards = shieldPhase(e, p, from);
-  const hullDamage = weaponPhase(e, p, locks, guards);
-  for (const s of SIDES) e.ships[s].hp = Math.max(0, e.ships[s].hp - hullDamage[s]);
+  const landed = weaponPhase(e, p, locks, guards);
+  for (const s of SIDES) {
+    const hull = sum(landed.filter((l) => l.shot.from !== s).map((l) => l.hull));
+    e.ships[s].hp = Math.max(0, e.ships[s].hp - hull);
+  }
 
   discardPlayed(e, commits);
   for (const s of SIDES) {
@@ -410,6 +411,7 @@ export function resolveTurn(e: Encounter) {
     for (const s of SIDES) if (destroyed[s]) emit(e, { type: 'destroyed', side: s });
     endEncounter(e, { winner, how: 'hull', destroyed, toll: [0, 0] });
   }
+  return landed;
 }
 
 /**
@@ -487,9 +489,9 @@ function shieldPhase(e: Encounter, p: Plays, from: RangeIndex): Guard[] {
 /**
  * 4. Weapons, fired at the range the maneuvers left: each launches a shot with its damage
  * at that band, landing after its kind's flight time from that band, and Tackle lands at once. Then every shot due this
- * turn lands, oldest first. Returns the hull damage each ship takes.
+ * turn lands, oldest first. Returns each shot that landed and what it did, in that order.
  */
-function weaponPhase(e: Encounter, p: Plays, locks: number[], guards: Guard[]): number[] {
+function weaponPhase(e: Encounter, p: Plays, locks: number[], guards: Guard[]): Landed[] {
   const tackle: TackleEffect[] = [{ ...NO_TACKLE }, { ...NO_TACKLE }];
   for (const s of SIDES) {
     const t = other(s);
@@ -527,12 +529,11 @@ function weaponPhase(e: Encounter, p: Plays, locks: number[], guards: Guard[]): 
     kinetic.slice(0, g.dodge + g.moveDodge).forEach((shot, i) => stopped.set(shot, i < g.dodge ? 'card' : 'move'));
     for (const shot of kinetic.slice(g.dodge, g.dodge + g.pinned)) pinned.add(shot);
   }
-  const hullDamage = [0, 0];
-  for (const shot of landing) {
+  return landing.map((shot) => {
     const s = shot.from;
     const t = other(s);
     const g = guards[t];
-    const stop = stopped.get(shot);
+    const stop = stopped.get(shot) ?? null;
     if (stop === 'shotDown') {
       emit(e, { type: 'shotDown', side: s, target: t, card: shot.card });
     } else if (stop) {
@@ -540,11 +541,11 @@ function weaponPhase(e: Encounter, p: Plays, locks: number[], guards: Guard[]): 
     } else {
       const blocked = Math.min(g.shield, shot.damage);
       g.shield -= blocked;
-      hullDamage[t] += shot.damage - blocked;
       emit(e, { type: 'hit', side: s, target: t, card: shot.card, damage: shot.damage, blocked, pinned: pinned.has(shot) });
+      return { shot, stop, blocked, hull: shot.damage - blocked, pinned: pinned.has(shot) };
     }
-  }
-  return hullDamage;
+    return { shot, stop, blocked: 0, hull: 0, pinned: false };
+  });
 }
 
 /** Played cards go to the discard pile. The hand indices in the commits are stale after this; lastReveal keeps what was played. */

@@ -1,5 +1,5 @@
 /** How much damage a set of cards could deal: shared by the threat number and the AI. */
-import { CARDS, type CardId, type RangeIndex } from '../data/tuning';
+import { CARDS, TUNING, type CardId, type RangeIndex } from '../data/tuning';
 import { damageAt, landsAtOnce } from './cards';
 
 /**
@@ -29,4 +29,12 @@ export function maxVolley(cards: readonly CardId[], range: RangeIndex, energy: n
     if (cost <= energy) best = Math.max(best, damage + lock * guns);
   }
   return best;
+}
+
+/**
+ * The threat number: the most their revealed hand could launch at `range`, capped by their stored
+ * energy once that shows too; null while their hand is hidden, since hidden cards are never assumed.
+ */
+export function threatAt(hand: readonly CardId[] | null, range: RangeIndex, energy: number | null): number | null {
+  return hand ? maxVolley(hand, range, energy ?? TUNING.energyMax) : null;
 }

@@ -123,6 +123,8 @@ export const TEXT = {
     hp: '{hp}/{max}',
     threat: 'THREAT',
     unknownThreat: '?',
+    /** Between the threat now and the threat at the band your draft moves to. */
+    threatTo: '→',
     /** {seen}: the reveals up to your level, joined with commas. */
     sensors: 'Sensors {level}/{max} at {band}: {seen}.',
     /** What each sensors level shows, level 1 first. */
@@ -136,6 +138,8 @@ export const TEXT = {
     needs: 'needs {band}',
     /** A band label's disengage toll. */
     toll: '−{toll}',
+    /** On a shot landing on you: what the shield your draft raises takes off it. */
+    shieldOff: '−{blocked}',
 
     /** Your ship's panel. */
     you: 'YOU · {hull}',
@@ -188,6 +192,8 @@ export const TEXT = {
     status: {
       turn: 'TURN {turn} · Play every card your energy covers, then Space.{landing}{waste}',
       landing: '  {damage} damage lands this turn.',
+      /** The same, when your draft stops or blocks some of it: {hull} is what reaches your hull. */
+      landingTake: '  {damage} damage lands, you take {hull}.',
       waste: '  {energy} energy will be wasted.',
       disengaging: 'TURN {turn} · DISENGAGE: you leave before anything else resolves, paying {toll} hull. Space commits; D takes it back.',
       waiting: 'Waiting for the enemy to commit…',
@@ -310,6 +316,8 @@ export const TEXT = {
     weapon: '{kind} · WEAPON',
     /** Your draft moves the ships to {band} if the enemy holds still: the band your shots would fire from. */
     still: '{band} if they hold still',
+    /** A Tractor pull moves the ships to {band}, your draft aside, if the enemy holds still. */
+    pulled: 'Pulled to {band} if they hold still',
     /** The Target Locks in your draft, in a weapon's damage. */
     lock: '+{lock} from {card}',
     /** A Tackle card's band row. */
@@ -356,6 +364,8 @@ export const TEXT = {
     landsOnYou: '{effect} · {damage} lands on you',
     /** A stop card with nothing to stop. {shot}: stopped; {where}: you or them. */
     nothingLands: 'no {shot} lands on {where} this turn',
+    /** The same, when such shots land but the rest of your draft already stops them. */
+    nothingElseLands: 'no other {shot} lands on {where} this turn',
     you: 'you',
     them: 'them',
     /** On what a scan clears. */

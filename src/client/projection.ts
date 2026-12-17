@@ -2,7 +2,8 @@
  * A card's effect, projected onto the viewport while the card is hovered or focused (slice 04):
  * what it would do if its owner played it now. A weapon or Tackle card fires after the maneuvers, so
  * yours and theirs are drawn from the band your draft would leave if the enemy holds still
- * (Stage.launch), with a ghost of their ship there. It is drawn in the action language
+ * (Stage.forecast), with a ghost of their ship there. Which shots a card stops is the rules' own
+ * pick: the forecast of the turn with the card, against the turn without it (Play). It is drawn in the action language
  * (cardEffects in src/rules/cards.ts), one picture per verb, shared by every card that speaks it:
  *
  * - hit: an arrow from the shooter to its target, through the place on the grid where its shot
@@ -24,8 +25,8 @@ import { TEXT } from '../data/text';
 import { CARDS, RANGE_NAMES, TUNING, type CardDef, type CardId, type RangeIndex, type WeaponKind } from '../data/tuning';
 import { cardEffects, firesAt, flightOf, launchDamage, type CardEffect } from '../rules/cards';
 import { effectLabel, stillText } from '../rules/describe';
-import type { Launch } from '../rules/encounter';
-import type { PlayerView, ShotView, TackleEffect } from '../rules/types';
+import type { Forecast } from '../rules/forecast';
+import type { Landing, PlayerView, ShotView, TackleEffect } from '../rules/types';
 import { fill } from '../rules/words';
 import { FONT, effectIcon } from './icons';
 import { hex, P } from './palette';
@@ -46,8 +47,8 @@ export interface Rect {
 /** Where things are on the viewport, from the scene. */
 export interface Stage {
   view: PlayerView;
-  /** What your draft would launch with if the enemy holds still: the band every shot fires from, theirs too, and your Target Lock. */
-  launch: Launch;
+  /** What your draft would do if the enemy holds still: the band every shot fires from, theirs too, and your Target Lock. */
+  forecast: Forecast;
   /** The viewport: words stay inside it. */
   bounds: Rect;
   /** Where the enemy ship sits at a band, and its scale. */
@@ -78,6 +79,15 @@ export interface Stage {
   shotMark(into: Container, shot: ShotView, mine: boolean): void;
 }
 
+/**
+ * The turn without the card and with it, each as the rules would play it (forecast): yours on top of
+ * your draft, theirs played instead of nothing. What changes between them is what the card does.
+ */
+export interface Play {
+  base: Forecast;
+  with: Forecast;
+}
+
 /** How faint a ghost is: the enemy ship at another band, a shield not yet raised. */
 const GHOST = 0.35;
 
@@ -86,6 +96,7 @@ interface Ctx {
   into: Container;
   g: Graphics;
   st: Stage;
+  play: Play;
   c: CardDef;
   card: CardId;
   mine: boolean;
@@ -104,22 +115,27 @@ interface Ctx {
 }
 
 /** Draw `card`'s projection into `into`, as its owner would play it now: you (`mine`) or the enemy. */
-export function drawProjection(scene: Phaser.Scene, into: Container, card: CardId, mine: boolean, st: Stage) {
+export function drawProjection(scene: Phaser.Scene, into: Container, card: CardId, mine: boolean, st: Stage, play: Play) {
   const g = scene.add.graphics();
   into.add(g);
   const c = CARDS[card];
   const now = st.view.range;
-  const band = c.type === 'weapon' || c.type === 'tackle' ? st.launch.range : now;
+  const band = c.type === 'weapon' || c.type === 'tackle' ? st.forecast.range : now;
   const them = st.shipAt(band);
   const themTag = { x: them.x, y: them.y - st.span.ry * them.s - 14 };
   // Your ship is below the viewport: what acts on it is drawn in the clear strip under the Close line.
   const youTag = { x: st.you.x, y: st.band(2).y + 22 };
   const youAt = { x: st.you.x, y: st.band(2).y + 40 };
   const side = mine ? P.you : P.enemy;
-  const x: Ctx = { scene, into, g, st, c, card, mine, side, band, them, themTag, youTag, youAt, tags: new Tags(scene, into, st.bounds) };
+  const x: Ctx = { scene, into, g, st, play, c, card, mine, side, band, them, themTag, youTag, youAt, tags: new Tags(scene, into, st.bounds) };
   const effects = cardEffects(c);
+  // A card the rules would refuse with the rest of the commit does nothing: say why, at its owner.
+  if (play.with.refused && !play.base.refused) {
+    x.tags.add(ownerTag(x), effects[0] ?? null, TEXT.rejects[play.with.refused], P.off);
+    return;
+  }
   if (band !== now) {
-    const words = st.launch.moved ? stillText(band) : RANGE_NAMES[band];
+    const words = stillText(band, st.forecast.why ?? 'move');
     shift(x, st.shipAt(now), band, P.range, false, { verb: 'move', bands: band - now, next: false }, words);
   }
   // Tackle out of reach does nothing at this band: say so at its target.
@@ -140,7 +156,7 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
   hit(x, e) {
     const { g, st, mine, them } = x;
     const color = mine ? P.kind[e.kind] : P.danger;
-    const damage = launchDamage(x.c, x.band, mine ? st.launch.lock : 0);
+    const damage = launchDamage(x.c, x.band, mine ? st.forecast.lock : 0);
     const from = mine ? st.launcher(e.kind) : { x: them.x, y: them.y + 10 * them.s };
     const to = mine ? { x: them.x, y: them.y } : { x: x.youAt.x + 70, y: x.youAt.y };
     if (damage <= 0) {
@@ -222,19 +238,27 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
   },
 
   stop(x, e) {
-    const { g, st } = x;
-    // The shots landing on the card's owner this turn: yours land on them, theirs on you.
-    const stopped = st.marks
-      .filter((m) => m.mine !== x.mine && m.shot.landsIn === 0 && CARDS[m.shot.card].kind === e.kind)
-      .sort((a, b) => b.shot.damage - a.shot.damage)
-      .slice(0, e.count);
+    const { g, st, play } = x;
+    // The shots landing on the card's owner this turn that a card of its kind stops with it played and
+    // not without: the rules' own pick. Theirs land on you, yours on them.
+    const shots = x.mine ? st.view.incoming : st.view.outgoing;
+    const landings = (f: Forecast) => (x.mine ? f.incoming : f.outgoing);
+    const by: Landing['stop'] = e.kind === 'missile' ? 'shotDown' : 'card';
+    const stops = (f: Forecast, i: number) => landings(f)[i]?.stop === by;
+    const stopped = st.marks.filter((m) => {
+      const i = shots.indexOf(m.shot);
+      return m.mine !== x.mine && i >= 0 && stops(play.with, i) && !stops(play.base, i);
+    });
     for (const m of stopped) {
       g.lineStyle(2.5, hex(x.side), 0.95);
       g.strokeCircle(m.at.x, m.at.y, 17 * m.scale);
       effectIcon(g, e, m.at.x - 26 * m.scale, m.at.y, 16, hex(x.side));
     }
     const where = x.mine ? TEXT.projection.you : TEXT.projection.them;
-    const words = stopped.length ? effectLabel(e) : fill(TEXT.projection.nothingLands, { shot: TEXT.stopped[e.kind], where });
+    // None to stop: none lands, or the rest of the commit stops every one that does.
+    const lands = shots.some((s, i) => CARDS[s.card].kind === e.kind && landings(play.base)[i]);
+    const none = lands ? TEXT.projection.nothingElseLands : TEXT.projection.nothingLands;
+    const words = stopped.length ? effectLabel(e) : fill(none, { shot: TEXT.stopped[e.kind], where });
     x.tags.add(ownerTag(x), e, words, stopped.length ? x.side : P.dim);
   },
 

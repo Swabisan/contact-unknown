@@ -8,7 +8,7 @@ import { TEXT } from '../src/data/text';
 import { CARDS, CARD_ORDER, RANGE_NAMES, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
 import { simulate } from '../src/ai/sim';
 import { cardEffects, counterCard, flightOf, launchDamage, lockOf } from '../src/rules/cards';
-import { cardText, cardsNamed, describeEvent, effectLabel, landsFromEach, landsText, logLines, reachText, stopText } from '../src/rules/describe';
+import { cardText, cardsNamed, describeEvent, effectLabel, landsFromEach, landsText, logLines, reachText, stillText, stopText } from '../src/rules/describe';
 import { distanceText, kindRows } from '../src/client/screenText';
 import type { GameEvent } from '../src/rules/types';
 import { capital, fill, joinAnd } from '../src/rules/words';
@@ -176,6 +176,12 @@ describe('detail words', () => {
     expect(stopText(CARDS.torpedo)).toBe(fill(D.stop, { card: CARDS[counterCard('missile')!].name }));
     expect(stopText(CARDS.railgun)).toBe(fill(D.stop, { card: CARDS[counterCard('kinetic')!].name }));
     expect(stopText(CARDS.lance)).toBe(D.shieldsOnly);
+  });
+
+  it('say what a projected band rests on: your move, or a Tractor pull; the enemy holding still, either way', () => {
+    expect(stillText(1)).toBe(fill(D.still, { band: RANGE_NAMES[1] }));
+    expect(stillText(2, 'pull')).toBe(fill(D.pulled, { band: RANGE_NAMES[2] }));
+    expect(D.pulled).not.toBe(D.still);
   });
 
   it('say where Tackle fires, from TUNING.tackle.ranges', () => {
