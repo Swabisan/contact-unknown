@@ -28,6 +28,7 @@ import {
   type NpcPilot,
   type Pilot,
   type Played,
+  type PlayerView,
   type Result,
   type Ship,
   type Shot,
@@ -267,8 +268,58 @@ export function validateCommit(ship: CommitShip, c: Commit, block: DisengageBloc
  */
 export function dodgesByMove(thrust: number, cards: readonly CardDef[], from: RangeIndex, tackle: TackleEffect): number {
   if (isHeld(tackle) && !freesShip(cards)) return 0;
-  const own = thrust * TUNING.thrust.move + sum(cards.map((c) => c.move ?? 0));
-  return clampRange(from + own) !== from ? TUNING.moveDodge : 0;
+  return clampRange(from + ownMove(thrust, cards)) !== from ? TUNING.moveDodge : 0;
+}
+
+/** Bands a commit moves its own ship: its Thrust and its maneuver cards together, + toward the enemy. */
+const ownMove = (thrust: number, cards: readonly CardDef[]) => thrust * TUNING.thrust.move + sum(cards.map((c) => c.move ?? 0));
+
+/** What one side brings to the maneuvers: its Thrust, its cards, and the Tackle on its ship as the turn starts. */
+interface Mover {
+  thrust: number;
+  cards: readonly CardDef[];
+  tackle: TackleEffect;
+}
+
+/**
+ * The range rule: where the maneuvers take the ships from `from`. Both sides' moves and any Tractor
+ * pull add up, unless a Station Keep holds the range. A Jammer breaks the Tackle on its ship first,
+ * so nothing pulls it. `held`: a Station Keep stopped a move or a pull. `pulls`: the bands each ship
+ * is pulled. The rules (maneuverPhase) and the screen (launchFrom) both read it here, so they agree.
+ */
+function maneuver(from: RangeIndex, movers: readonly Mover[]): { to: RangeIndex; held: boolean; pulls: number[] } {
+  const moves = movers.map((m) => ownMove(m.thrust, m.cards));
+  const pulls = movers.map((m) => (freesShip(m.cards) ? 0 : m.tackle.tractor));
+  if (movers.some((m) => m.cards.some((c) => c.anchor))) {
+    return { to: from, held: [...moves, ...pulls].some((b) => b !== 0), pulls: movers.map(() => 0) };
+  }
+  return { to: clampRange(from + sum(moves) + sum(pulls)), held: false, pulls };
+}
+
+/** What a draft would launch its shots with, if the enemy holds still (launchFrom). */
+export interface Launch {
+  /** The band they would fire from. The enemy's shots fire from it too: every weapon fires after the maneuvers. */
+  range: RangeIndex;
+  /** What the draft's Target Locks add to each of its weapons. */
+  lock: number;
+  /** The draft's own move is part of why `range` is not the band the ships are in, so it rests on the enemy holding still. */
+  moved: boolean;
+}
+
+/**
+ * Where the shots of `c`, the commit you are drafting, would launch from if the enemy holds still:
+ * your own move, and any Tractor pull on either ship. The enemy's move can't be known. A disengage
+ * drops everything else, so nothing moves or fires.
+ */
+export function launchFrom(v: PlayerView, c: Commit): Launch {
+  if (c.disengage) return { range: v.range, lock: 0, moved: false };
+  const ids = c.cards.map((i) => v.me.hand[i]);
+  const cards = ids.map((id) => CARDS[id]);
+  const { to } = maneuver(v.range, [
+    { thrust: c.thrust, cards, tackle: v.me.tackle },
+    { thrust: 0, cards: [], tackle: v.enemy.tackle },
+  ]);
+  return { range: to, lock: lockOf(ids), moved: to !== v.range && ownMove(c.thrust, cards) !== 0 };
 }
 
 export function played(ship: Ship, c: Commit): Played {
@@ -380,10 +431,7 @@ function disengagePhase(e: Encounter, p: Plays): boolean {
   return true;
 }
 
-/**
- * 1. Maneuvers. A Jammer breaks the Tackle on its ship first. Then both ships' moves
- * and any Tractor pull add up, unless Station Keep holds the range.
- */
+/** 1. Maneuvers. A Jammer breaks the Tackle on its ship first, then the ships move (maneuver). */
 function maneuverPhase(e: Encounter, p: Plays) {
   for (const s of SIDES) {
     if (isHeld(e.ships[s].tackle) && freesShip(p.defs[s])) {
@@ -392,15 +440,11 @@ function maneuverPhase(e: Encounter, p: Plays) {
     }
   }
   const before = e.range;
-  const moves = SIDES.map((s) => p.played[s].thrust * TUNING.thrust.move + sum(p.defs[s].map((c) => c.move ?? 0)));
-  const pulls = SIDES.map((s) => e.ships[s].tackle.tractor);
-  if (p.defs.some((d) => d.some((c) => c.anchor))) {
-    if ([...moves, ...pulls].some((m) => m !== 0)) emit(e, { type: 'rangeHeld' });
-    return;
-  }
+  const { to, held, pulls } = maneuver(before, SIDES.map((s) => ({ thrust: p.played[s].thrust, cards: p.defs[s], tackle: e.ships[s].tackle })));
+  if (held) emit(e, { type: 'rangeHeld' });
   for (const s of SIDES) if (pulls[s] > 0) emit(e, { type: 'pulled', side: s, bands: pulls[s] });
-  e.range = clampRange(before + sum(moves) + sum(pulls));
-  if (e.range !== before) emit(e, { type: 'rangeChanged', from: before, to: e.range });
+  e.range = to;
+  if (to !== before) emit(e, { type: 'rangeChanged', from: before, to });
 }
 
 /** 2. Sensors. Jammers act first and cancel the other side's sensors. Returns each side's Target Lock bonus. */

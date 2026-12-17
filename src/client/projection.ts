@@ -1,10 +1,12 @@
 /**
  * A card's effect, projected onto the viewport while the card is hovered or focused (slice 04):
- * what it would do if its owner played it now, at this band. It is drawn in the action language
+ * what it would do if its owner played it now. A weapon or Tackle card fires after the maneuvers, so
+ * yours and theirs are drawn from the band your draft would leave if the enemy holds still
+ * (Stage.launch), with a ghost of their ship there. It is drawn in the action language
  * (cardEffects in src/rules/cards.ts), one picture per verb, shared by every card that speaks it:
  *
  * - hit: an arrow from the shooter to its target, through the place on the grid where its shot
- *   would wait, with that shot's mark (damage at this band, turns until it lands). Missiles arc,
+ *   would wait, with that shot's mark (damage at that band, turns until it lands). Missiles arc,
  *   kinetic shots fly straight, and energy is a beam that lands at once.
  * - move: a ghost of the enemy ship at the band the range would reach, and an arrow to it.
  * - hold: clamps on the ship that can't move, both ships for Station Keep.
@@ -20,7 +22,8 @@
 import * as Phaser from 'phaser';
 import { CARDS, RANGE_NAMES, TUNING, type CardDef, type CardId, type RangeIndex, type WeaponKind } from '../data/tuning';
 import { cardEffects, firesAt, flightOf, launchDamage, type CardEffect } from '../rules/cards';
-import { effectLabel } from '../rules/describe';
+import { effectLabel, stillText } from '../rules/describe';
+import type { Launch } from '../rules/encounter';
 import type { PlayerView, ShotView, TackleEffect } from '../rules/types';
 import { FONT, effectIcon } from './icons';
 import { hex, P } from './palette';
@@ -41,8 +44,8 @@ export interface Rect {
 /** Where things are on the viewport, from the scene. */
 export interface Stage {
   view: PlayerView;
-  /** The Target Lock in your draft: what it adds to each weapon you fire this turn. */
-  lock: number;
+  /** What your draft would launch with if the enemy holds still: the band every shot fires from, theirs too, and your Target Lock. */
+  launch: Launch;
   /** The viewport: words stay inside it. */
   bounds: Rect;
   /** Where the enemy ship sits at a band, and its scale. */
@@ -86,6 +89,9 @@ interface Ctx {
   mine: boolean;
   /** The owner's color. */
   side: string;
+  /** The band the card acts at: for a card that fires, the one your draft would launch from; else the one the ships are in. */
+  band: RangeIndex;
+  /** The enemy ship at that band. */
   them: Point & { s: number };
   /** Where words about the enemy ship go (above it), and about yours (under the Close line). */
   themTag: Point;
@@ -100,17 +106,23 @@ export function drawProjection(scene: Phaser.Scene, into: Container, card: CardI
   const g = scene.add.graphics();
   into.add(g);
   const c = CARDS[card];
-  const them = st.shipAt(st.view.range);
+  const now = st.view.range;
+  const band = c.type === 'weapon' || c.type === 'tackle' ? st.launch.range : now;
+  const them = st.shipAt(band);
   const themTag = { x: them.x, y: them.y - st.span.ry * them.s - 14 };
   // Your ship is below the viewport: what acts on it is drawn in the clear strip under the Close line.
   const youTag = { x: st.you.x, y: st.band(2).y + 22 };
   const youAt = { x: st.you.x, y: st.band(2).y + 40 };
   const side = mine ? P.you : P.enemy;
-  const x: Ctx = { scene, into, g, st, c, card, mine, side, them, themTag, youTag, youAt, tags: new Tags(scene, into, st.bounds) };
+  const x: Ctx = { scene, into, g, st, c, card, mine, side, band, them, themTag, youTag, youAt, tags: new Tags(scene, into, st.bounds) };
   const effects = cardEffects(c);
+  if (band !== now) {
+    const words = st.launch.moved ? stillText(band) : RANGE_NAMES[band];
+    shift(x, st.shipAt(now), band, P.range, false, { verb: 'move', bands: band - now, next: false }, words);
+  }
   // Tackle out of reach does nothing at this band: say so at its target.
-  if (c.type === 'tackle' && !firesAt(c, st.view.range)) {
-    x.tags.add(targetTag(x), effects[0], `can't reach at ${RANGE_NAMES[st.view.range]}`, P.off);
+  if (c.type === 'tackle' && !firesAt(c, band)) {
+    x.tags.add(targetTag(x), effects[0], `can't reach at ${RANGE_NAMES[band]}`, P.off);
     return;
   }
   for (const e of effects) VERBS[e.verb](x, e as never);
@@ -126,15 +138,15 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
   hit(x, e) {
     const { g, st, mine, them } = x;
     const color = mine ? P.kind[e.kind] : P.danger;
-    const damage = launchDamage(x.c, st.view.range, mine ? st.lock : 0);
+    const damage = launchDamage(x.c, x.band, mine ? st.launch.lock : 0);
     const from = mine ? st.launcher(e.kind) : { x: them.x, y: them.y + 10 * them.s };
     const to = mine ? { x: them.x, y: them.y } : { x: x.youAt.x + 70, y: x.youAt.y };
     if (damage <= 0) {
       line(g, [from, lerp(from, to, 0.5)], color, true);
-      x.tags.add(lerp(from, to, 0.5), e, `can't fire at ${RANGE_NAMES[st.view.range]}`, P.off);
+      x.tags.add(lerp(from, to, 0.5), e, `can't fire at ${RANGE_NAMES[x.band]}`, P.off);
       return;
     }
-    const flight = flightOf(x.c, st.view.range);
+    const flight = flightOf(x.c, x.band);
     const shot: ShotView = { card: x.card, damage, landsIn: flight };
     const bow = e.kind === 'missile' ? 0.22 : 0;
     if (flight <= 0) {
@@ -157,25 +169,12 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
   },
 
   move(x, e) {
-    const { g, st, them } = x;
-    const to = Math.max(0, Math.min(2, st.view.range + e.bands)) as RangeIndex;
-    if (to === st.view.range) {
+    const to = Math.max(0, Math.min(2, x.band + e.bands)) as RangeIndex;
+    if (to === x.band) {
       x.tags.add(x.themTag, e, `already at ${RANGE_NAMES[to]}`, P.dim);
       return;
     }
-    const ghost = st.shipAt(to);
-    st.ghostShip(x.into, ghost.x, ghost.y, ghost.s);
-    const band = st.band(to);
-    g.lineStyle(6, hex(x.side), 0.2);
-    g.lineBetween(st.cx - band.half, band.y, st.cx + band.half, band.y);
-    g.lineStyle(2, hex(x.side), 0.9);
-    g.lineBetween(st.cx - band.half, band.y, st.cx + band.half, band.y);
-    const ax = them.x + st.span.rx * Math.max(them.s, ghost.s) + 16;
-    const a = { x: ax, y: them.y };
-    const b = { x: ax, y: ghost.y };
-    line(g, [a, b], x.side, e.next, 2.5);
-    arrowHead(g, a, b, x.side);
-    x.tags.add({ x: ax + 6, y: lerp(a, b, 0.5).y }, e, `${effectLabel(e)} · ${RANGE_NAMES[to]}`, x.side, 'right');
+    shift(x, x.them, to, x.side, e.next, e, `${effectLabel(e)} · ${RANGE_NAMES[to]}`);
   },
 
   hold(x, e) {
@@ -185,7 +184,7 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
     if (e.on === 'both') {
       onThem();
       onYou();
-      const band = st.band(st.view.range);
+      const band = st.band(x.band);
       x.g.lineStyle(5, hex(x.side), 0.25);
       x.g.lineBetween(st.cx - band.half, band.y, st.cx + band.half, band.y);
       x.tags.add(x.themTag, e, effectLabel(e), x.side);
@@ -246,7 +245,7 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
       return;
     }
     const R = TUNING.reveal;
-    const next = Math.min(R.max, R.byRange[st.view.range] + e.levels);
+    const next = Math.min(R.max, R.byRange[x.band] + e.levels);
     const cleared = st.hidden.filter((h) => h.level <= next);
     for (const h of cleared) {
       dashedRect(g, h, P.intel);
@@ -279,6 +278,27 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
     x.tags.add(ownerTag(x), e, effectLabel(e), x.side);
   },
 };
+
+/**
+ * The range changing to band `to`, from the enemy ship at `from`: a ghost of it there, that band's
+ * line lit, and an arrow between them with words beside it. `dashed`: next turn, not this one.
+ */
+function shift(x: Ctx, from: Point & { s: number }, to: RangeIndex, color: string, dashed: boolean, e: CardEffect, words: string) {
+  const { g, st } = x;
+  const ghost = st.shipAt(to);
+  st.ghostShip(x.into, ghost.x, ghost.y, ghost.s);
+  const band = st.band(to);
+  g.lineStyle(6, hex(color), 0.2);
+  g.lineBetween(st.cx - band.half, band.y, st.cx + band.half, band.y);
+  g.lineStyle(2, hex(color), 0.9);
+  g.lineBetween(st.cx - band.half, band.y, st.cx + band.half, band.y);
+  const ax = from.x + st.span.rx * Math.max(from.s, ghost.s) + 16;
+  const a = { x: ax, y: from.y };
+  const b = { x: ax, y: ghost.y };
+  line(g, [a, b], color, dashed, 2.5);
+  arrowHead(g, a, b, color);
+  x.tags.add({ x: ax + 6, y: lerp(a, b, 0.5).y }, e, words, color, 'right');
+}
 
 /** Where words about your sensors go: past the end of the sensors line, so the deck list's header stays clear. */
 const sensorsTag = (st: Stage): Point => ({ x: st.sensors.x + st.sensors.w + 12, y: st.sensors.y + st.sensors.h / 2 + 4 });

@@ -7,9 +7,9 @@
  */
 import * as Phaser from 'phaser';
 import { CARDS, type CardId, type RangeIndex } from '../data/tuning';
-import { bestRange, cardEffects, counterCard, counters, damageAt, firesAt, flightByBand, flightOf } from '../rules/cards';
-import { cardText, effectLabel, landsText, reachText, stopText } from '../rules/describe';
-import { FONT, bandIcon, counterIcon, effectIcon, kindIcon, tackleIcon, timeBadge } from './icons';
+import { bestRange, cardEffects, counterCard, counters, firesAt, flightByBand, flightOf, launchDamage } from '../rules/cards';
+import { cardText, effectLabel, landsText, reachText, stillText, stopText } from '../rules/describe';
+import { FONT, bandBox, bandIcon, counterIcon, effectIcon, kindIcon, tackleIcon, timeBadge } from './icons';
 import { hex, mix, P } from './palette';
 
 export interface CardPanel {
@@ -21,8 +21,12 @@ export interface CardPanel {
   header: string;
   /** Whose card it is: the header, the frame and the cost pips take this color. */
   tone: string;
-  /** The band the ships are in, boxed in a weapon's or Tackle card's band row; null boxes none. */
+  /** The band the card would fire from, boxed in a weapon's or Tackle card's band row; null boxes none. */
   range: RangeIndex | null;
+  /** Your draft moves the ships to `range` if the enemy holds still: its box is dashed, and a row says so. */
+  ifStill?: boolean;
+  /** What the Target Locks in your draft add to a weapon's damage, at every band; a row says so. */
+  lock?: number;
   /** At least this tall, so panels side by side line up (cardPanelHeight measures each). */
   minH?: number;
 }
@@ -82,11 +86,23 @@ export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Cont
   const body = text(left, y, cardText(c), 13, P.text, inner);
   y += body.height + 10;
 
+  // Under the band row: what the boxed band and the damage rest on, while your draft changes them.
+  const lock = c.type === 'weapon' ? (o.lock ?? 0) : 0;
+  const draftRows = (at: number) => {
+    let h = 0;
+    if (o.ifStill && o.range !== null) {
+      h += row(at + h, (cx, cy) => bandBox(g, cx - 7, cy - 7, 14, 14, hex(P.bright), { dashed: true, width: 1.2 }), stillText(o.range)) + 4;
+    }
+    if (lock > 0) h += row(at + h, (cx, cy) => effectIcon(g, { verb: 'lock', amount: lock }, cx, cy, 14, hex(o.tone)), `+${lock} from ${CARDS.lock.name}`) + 4;
+    return h;
+  };
+
   if (c.type === 'weapon') {
     // A kind whose flight differs by band (kinetic) shows each band's beside its damage; any other, one badge.
     const byBand = flightByBand(c);
     const perBand = (r: RangeIndex, cx: number, cy: number) => timeBadge(scene, into, cx + 22, cy, flightOf(c, r), kind!, 7);
-    y += bandRow(scene, into, g, o, left, y, inner, (r) => String(damageAt(c, r)), (r) => (r === bestRange(c) ? kind! : P.text), (r) => r === bestRange(c), byBand ? perBand : undefined) + 8;
+    y += bandRow(scene, into, g, o, left, y, inner, (r) => String(launchDamage(c, r, lock)), (r) => (r === bestRange(c) ? kind! : P.text), (r) => r === bestRange(c), byBand ? perBand : undefined) + 8;
+    y += draftRows(y);
     y += row(
       y,
       (cx, cy) => {
@@ -99,6 +115,7 @@ export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Cont
   } else {
     if (c.type === 'tackle') {
       y += bandRow(scene, into, g, o, left, y, inner, (r) => (firesAt(c, r) ? 'fires' : '—'), (r) => (firesAt(c, r) ? P.text : P.off), () => false) + 4;
+      y += draftRows(y);
       y += row(y, (cx, cy) => tackleIcon(g, cx, cy, 13, hex(P.text)), reachText(c)) + 6;
     }
     for (const e of cardEffects(c)) {
@@ -130,7 +147,7 @@ export function cardPanelHeight(scene: Phaser.Scene, card: CardId, w: number): n
 }
 
 /**
- * Three cells, Long to Close, each a band's key cap over a value; the band the ships are in boxed.
+ * Three cells, Long to Close, each a band's key cap over a value; the band the card fires from boxed.
  * `big`: the value drawn large (a weapon's best band). Returns its height.
  */
 function bandRow(
@@ -152,10 +169,7 @@ function bandRow(
   for (const r of BANDS) {
     const cx = x + cw * (r + 0.5);
     const here = r === o.range;
-    if (here) {
-      g.lineStyle(1.5, hex(P.bright));
-      g.strokeRoundedRect(x + cw * r + 3, top, cw - 6, h, 4);
-    }
+    if (here) bandBox(g, x + cw * r + 3, top, cw - 6, h, hex(P.bright), { dashed: !!o.ifStill });
     bandIcon(g, r, cx, top + 11, 16, hex(here ? P.bright : P.dim));
     const t = scene.add.text(cx, top + h - 13, value(r), { fontFamily: FONT, fontSize: big(r) ? '19px' : '14px', color: color(r) });
     t.setOrigin(0.5, 0.5);

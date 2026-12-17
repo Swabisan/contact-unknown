@@ -1,5 +1,5 @@
 /** Short text for log lines and result screens. Shared by the rules and the client. */
-import { CARDS, PERSONAS, RANGE_NAMES, TUNING, type CardDef, type CardId, type WeaponKind } from '../data/tuning';
+import { CARDS, PERSONAS, RANGE_NAMES, TUNING, type CardDef, type CardId, type RangeIndex, type WeaponKind } from '../data/tuning';
 import { bestRange, counterCard, flightByBand, flightOf, rangesOf, type CardEffect } from './cards';
 import { other, type GameEvent, type LogLine, type NamedCard, type Pilot, type Played, type Side } from './types';
 
@@ -19,6 +19,9 @@ export function cardText(c: CardDef): string {
 
 /** What any Tackle does to the ship it holds, besides its own effect: `whose` moves don't dodge kinetic shots. '' with that rule off (TUNING.moveDodge). */
 export const pinText = (whose: string) => (TUNING.moveDodge > 0 ? `${whose} moves won't dodge kinetic shots` : '');
+
+/** The band your draft moves the ships to, and what that rests on: the enemy's move can't be known. */
+export const stillText = (r: RangeIndex) => `${RANGE_NAMES[r]} if they hold still`;
 
 export function describePlayed(p: Played): string {
   if (p.disengage) return 'Disengage';

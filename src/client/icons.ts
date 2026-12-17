@@ -49,6 +49,31 @@ const OUTLINES: Record<WeaponKind, Corner[]> = {
 };
 
 /**
+ * The box round the band a card fires from. Solid: the band the ships are in. `dashed`: the band your
+ * draft moves them to if the enemy holds still, which can't be known, so the box is broken, as a
+ * projection's lines are for what hasn't happened yet. Shape says it, not color, so the greybox reads.
+ */
+export function bandBox(g: G, x: number, y: number, w: number, h: number, color: number, o: { dashed: boolean; width?: number; radius?: number }) {
+  const width = o.width ?? 1.5;
+  g.lineStyle(width, color);
+  if (!o.dashed) {
+    g.strokeRoundedRect(x, y, w, h, o.radius ?? 4);
+    return;
+  }
+  // Each side in an odd number of equal pieces, every other one drawn, so every corner is.
+  const side = (x1: number, y1: number, x2: number, y2: number) => {
+    const n = 2 * Math.max(1, Math.round(Math.hypot(x2 - x1, y2 - y1) / (width * 6))) + 1;
+    for (let i = 0; i < n; i += 2) {
+      g.lineBetween(x1 + ((x2 - x1) * i) / n, y1 + ((y2 - y1) * i) / n, x1 + ((x2 - x1) * (i + 1)) / n, y1 + ((y2 - y1) * (i + 1)) / n);
+    }
+  };
+  side(x, y, x + w, y);
+  side(x + w, y, x + w, y + h);
+  side(x + w, y + h, x, y + h);
+  side(x, y + h, x, y);
+}
+
+/**
  * Draw a kind's icon into `g`, `size` pixels tall, centered on (x, y). `down` turns it to point
  * down the screen, as a shot coming at you does.
  */
