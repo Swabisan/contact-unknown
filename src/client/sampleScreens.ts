@@ -1,7 +1,7 @@
 /**
  * Sample data for the screens between fights, so each opens on its own under `npm run dev`
  * before the run loop feeds them (slice 10): ?screen=title, first (a title with no record yet),
- * loot, jump or destroyed. Their choices lead on through the other samples, so the whole loop can
+ * loot, jump, extract (the jump's stash step) or destroyed. Their choices lead on through the other samples, so the whole loop can
  * be clicked through by mouse or keys: loot → jump → fight on → destroyed → a real fight, or
  * jump → extract → stash → title. ?seed=<n> rolls different decks. Dev only: the release build
  * never loads this file.
@@ -9,6 +9,7 @@
 import { CARDS, type CardId } from '../data/tuning';
 import { rollBuild, rollNpc } from '../rules/encounter';
 import { mulberry32 } from '../rules/rng';
+import { lootOffer } from '../rules/run';
 import type { DestroyedData } from './DestroyedScene';
 import type { JumpData } from './JumpScene';
 import type { LootData } from './LootScene';
@@ -43,8 +44,9 @@ export function sampleScreen(name: string): Next | null {
     return { key: 'destroyed', data };
   };
 
-  const jump = (deck: CardId[], outcome: string): Next => {
+  const jump = (deck: CardId[], outcome: string, stashing = false): Next => {
     const data: JumpData = {
+      stashing,
       outcome,
       hullClass: 'frigate',
       hull: 27,
@@ -66,7 +68,7 @@ export function sampleScreen(name: string): Next | null {
   const loot = (): Next => {
     const data: LootData = {
       enemy: { hullClass: 'corvette', pilot: enemy.pilot },
-      cards: [...new Set(enemy.build.cards)],
+      cards: lootOffer(enemy.build.cards, rng),
       deck: you.cards,
       onPick: (card) => jump([...you.cards, card], `Enemy destroyed: +${amount(339)} haul, and the ${CARDS[card].name} joins your deck.`),
       onPass: () => jump(you.cards, `Enemy destroyed: +${amount(339)} haul. You left its cards behind.`),
@@ -83,6 +85,8 @@ export function sampleScreen(name: string): Next | null {
       return loot();
     case 'jump':
       return jump(you.cards, 'The enemy disengaged: your streak grows, with no loot and no haul.');
+    case 'extract':
+      return jump([...you.cards, stash], 'The enemy disengaged: your streak grows, with no loot and no haul.', true);
     case 'destroyed':
       return destroyed();
     default:

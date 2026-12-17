@@ -5,7 +5,7 @@
  * click also unlocks the audio (the kit's listeners), which starts the music.
  */
 import { type CardId } from '../data/tuning';
-import { cardFace } from './cardFace';
+import { cardPanelHeight, drawCardPanel } from './cardPanel';
 import { HELP_PANEL, helpPanel } from './helpPanel';
 import { hex, P } from './palette';
 import { amount } from './screenText';
@@ -49,29 +49,30 @@ export class TitleScene extends Screen<TitleData> {
       y = note.y + note.height;
     }
 
-    // A contact, unidentified, in the enemy's color.
-    this.ship(null, P.enemy, x + LEFT.w / 2, Math.max(y + 80, 280), 1.7);
-
-    // Your record: the best banked haul, and the card your next run starts with.
-    const top = 372;
-    this.label(x, top, 'BEST SCORE', 13, P.dim);
-    if (d.best === null) {
-      this.label(x, top + 20, '—', 30, P.dim);
-      this.label(x, top + 62, 'Extract from a run to bank your haul as a score.', 12, P.dim, 180);
-    } else {
-      this.label(x, top + 20, amount(d.best), 30, P.you);
-      this.label(x, top + 62, 'Your highest banked haul.', 12, P.dim, 180);
-    }
-    const sx = x + 210;
-    this.label(sx, top, 'STASH', 13, P.dim);
+    // Laid out from the bottom, since the stash card's panel is as tall as its card needs:
+    // START RUN, the stash above it, your best score above that, and the ship in the room left.
+    const startY = 624;
+    const stashH = d.stash ? cardPanelHeight(this, d.stash, LEFT.w) : 84;
+    const stashY = startY - 14 - stashH;
+    this.label(x, stashY - 20, 'STASH', 13, P.dim);
     if (d.stash) {
-      cardFace(this, this.layer, d.stash, sx, top + 20, 210, 200);
+      drawCardPanel(this, this.layer, { card: d.stash, x, y: stashY, w: LEFT.w, header: 'STARTS YOUR NEXT RUN', tone: P.you, range: null });
     } else {
-      this.rect(sx, top + 20, 210, 200, hex(P.space), hex(P.edge));
-      this.label(sx + 12, top + 34, 'Empty. Extracting from a run stashes one card here for your next run.', 12, P.dim, 186);
+      this.rect(x, stashY, LEFT.w, stashH, hex(P.space), hex(P.edge));
+      this.label(x + 14, stashY + 16, 'Empty. Extracting from a run stashes one card here, to start your next run with.', 13, P.dim, LEFT.w - 28);
     }
 
-    this.button('btn:start', x, 614, LEFT.w, 54, 'START RUN  Space', 'main', () => this.start(), 18);
+    const bestY = stashY - 20 - 74;
+    this.label(x, bestY, 'BEST SCORE', 13, P.dim);
+    this.label(x, bestY + 18, d.best === null ? '—' : amount(d.best), 30, d.best === null ? P.dim : P.you);
+    const caption = d.best === null ? 'Extract from a run to bank your haul as a score.' : 'Your highest banked haul.';
+    this.label(x + 190, bestY + 26, caption, 12, P.dim, LEFT.w - 190);
+
+    // A contact, unidentified, in the enemy's color, as large as the room between allows.
+    const room = bestY - 16 - y;
+    if (room >= 60) this.ship(null, P.enemy, x + LEFT.w / 2, y + room / 2, Math.min(1.7, room / 100));
+
+    this.button('btn:start', x, startY, LEFT.w, 50, 'START RUN  Space', 'main', () => this.start(), 18);
     this.footer('Space or Enter starts');
 
     helpPanel(this, this.layer, SCREEN.w - 20 - HELP_PANEL.w, (SCREEN.h - HELP_PANEL.h) / 2);

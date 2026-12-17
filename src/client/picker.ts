@@ -1,17 +1,23 @@
 /**
- * Picking one card from a deck, as the loot screen and the stash step of an extraction do: each
- * different card drawn in full (cardFace), picked by a click, a number key or the arrows, and
- * taken by picking it again, by Enter or by Space.
+ * Picking one card, as the loot screen and the stash step of an extraction do. A card shows in
+ * full as slice 04's card panel (cardPanel.ts), the panel the fight shows when you point at a
+ * card: the loot's few side by side, all one height; a whole deck as a list, with the picked
+ * card's panel beside it. A click, a number key or the arrows pick a card; picking it again,
+ * Enter or Space takes it.
  */
-import type { CardId } from '../data/tuning';
-import { cardFace, countById } from './cardFace';
-import { grid, Screen } from './ui';
+import { CARDS, type CardId } from '../data/tuning';
+import { cardGlyph, countById, kindColor } from './cardList';
+import { cardPanelHeight, drawCardPanel } from './cardPanel';
+import { hex, mix, P } from './palette';
+import { Screen } from './ui';
 
-const MAX_CARD = { w: 230, h: 214 };
-const GAP = 14;
+/** The widest a panel in a row gets, and the gap between panels. */
+const ROW = { maxW: 300, gap: 20 };
+/** The deck list: its width, the tallest a line gets, the gap before the panel, and the panel's width. */
+const LIST = { w: 440, maxRowH: 36, gap: 28, panelW: 360 };
 
 export abstract class PickScreen<D extends object> extends Screen<D> {
-  /** The index of the card picked, among the different cards on show. */
+  /** The index of the card picked, among the cards on show. */
   protected picked: number | null = null;
   private choices: CardId[] = [];
   private take: ((id: CardId) => void) | null = null;
@@ -21,32 +27,71 @@ export abstract class PickScreen<D extends object> extends Screen<D> {
   }
 
   /**
-   * Lay out each different card in `cards` in `area`, with `note(id, count)` along its bottom.
-   * `tag` marks the picked card; `take` is called with it once it is taken. Returns where the
-   * cards end.
+   * Each card of `cards` as a panel, side by side across `area` from its top, all as tall as the
+   * tallest. Its header carries its key, `note(id)`, and `tag` once picked; `take` is called with
+   * the card taken. Returns where the panels end.
    */
-  protected picker(
-    cards: readonly CardId[],
-    area: { x: number; y: number; w: number; h: number },
-    tag: string,
-    note: (id: CardId, count: number) => string,
-    take: (id: CardId) => void,
-  ) {
-    const choices = countById(cards);
-    this.choices = choices.map((c) => c.id);
+  protected panelRow(cards: readonly CardId[], area: { x: number; y: number; w: number }, tag: string, note: (id: CardId) => string, take: (id: CardId) => void): number {
+    this.choices = [...cards];
     this.take = take;
-    const at = grid(choices.length, area, MAX_CARD, GAP);
-    choices.forEach(({ id, count }, i) => {
-      const { x, y } = at.at(i);
-      const frame = cardFace(this, this.layer, id, x, y, at.w, at.h, {
-        selected: this.picked === i,
-        key: i < 9 ? String(i + 1) : undefined,
-        tag,
-        note: note(id, count),
-      });
-      this.clickable(frame, `card:${i}`, () => this.choose(i));
+    const n = cards.length;
+    const w = Math.min(ROW.maxW, (area.w - ROW.gap * (n - 1)) / Math.max(1, n));
+    const left = area.x + (area.w - (n * w + ROW.gap * (n - 1))) / 2;
+    const h = Math.max(0, ...cards.map((id) => cardPanelHeight(this, id, w)));
+    cards.forEach((id, i) => {
+      const x = left + i * (w + ROW.gap);
+      this.panel(id, i, x, area.y, w, h, tag, note(id));
+      this.clickable(this.rect(x, area.y, w, h, 0, undefined, 1, 0.001), `card:${i}`, () => this.choose(i));
     });
-    return at.bottom;
+    return area.y + h;
+  }
+
+  /**
+   * A deck as a list of its different cards in `area`, one line each with its key, glyph, count and
+   * `note(id)`, and the picked card's panel beside the list. `take` is called with the card taken.
+   */
+  protected panelList(cards: readonly CardId[], area: { x: number; y: number; w: number; h: number }, tag: string, note: (id: CardId) => string, take: (id: CardId) => void) {
+    const counts = countById(cards);
+    this.choices = counts.map((c) => c.id);
+    this.take = take;
+    const rowH = Math.min(LIST.maxRowH, Math.floor(area.h / Math.max(1, counts.length)));
+    const glyphs: [CardId, number][] = [];
+    counts.forEach(({ id, count }, i) => {
+      const y = area.y + i * rowH;
+      const picked = this.picked === i;
+      const row = this.rect(area.x, y, LIST.w, rowH - 4, picked ? mix(P.card, P.you, 0.18) : hex(P.card), picked ? hex(P.you) : hex(P.cardEdge), picked ? 2 : 1);
+      const cy = y + (rowH - 4) / 2;
+      if (i < 9) this.label(area.x + 10, cy, String(i + 1), 12, P.dim).setOrigin(0, 0.5);
+      glyphs.push([id, cy]);
+      this.label(area.x + 46, cy, `${count} × ${CARDS[id].name}`, 14, kindColor(id) ?? P.bright).setOrigin(0, 0.5);
+      const words = picked ? `${tag} · ${note(id)}` : note(id);
+      if (words) {
+        const t = this.label(0, cy, words, 12, picked ? P.you : P.dim).setOrigin(0, 0.5);
+        t.setX(area.x + LIST.w - 10 - t.width);
+      }
+      this.clickable(row, `card:${i}`, () => this.choose(i));
+    });
+    // The glyphs after the lines' boxes, so the boxes don't cover them.
+    const g = this.graphics();
+    for (const [id, cy] of glyphs) cardGlyph(g, id, area.x + 34, cy);
+
+    const px = area.x + LIST.w + LIST.gap;
+    const id = this.chosen();
+    if (id) this.panel(id, this.picked!, px, area.y, LIST.panelW, 0, tag, note(id));
+    else this.label(px, area.y + 6, 'Pick a card to see it in full.', 14, P.dim, LIST.panelW);
+  }
+
+  /** One card's panel: the picked one in your color, outlined, with `tag` in its header. */
+  private panel(id: CardId, i: number, x: number, y: number, w: number, minH: number, tag: string, note: string) {
+    const picked = this.picked === i;
+    const key = i < 9 ? `${i + 1}  ` : '';
+    const header = `${key}${picked ? `${tag} · ` : ''}${note}`.toUpperCase();
+    const h = drawCardPanel(this, this.layer, { card: id, x, y, w, header, tone: picked ? P.you : P.dim, range: null, minH });
+    if (picked) {
+      const g = this.graphics();
+      g.lineStyle(2, hex(P.you));
+      g.strokeRect(x - 3, y - 3, w + 6, h + 6);
+    }
   }
 
   /** The card picked, or null. */

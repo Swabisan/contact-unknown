@@ -10,14 +10,13 @@ import {
   RANGE_NAMES,
   TUNING,
   WEAPON_KINDS,
-  type CardDef,
   type CardId,
   type HullClassId,
   type RangeIndex,
   type WeaponKind,
 } from '../data/tuning';
-import { counters, flightOf } from '../rules/cards';
-import { cardText, describePilot } from '../rules/describe';
+import { counterCard } from '../rules/cards';
+import { describePilot } from '../rules/describe';
 import type { RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
 
@@ -67,16 +66,11 @@ export function share(f: number): string {
   return known[f] ?? `${Math.round(f * 100)}%`;
 }
 
-/** When a shot lands, from its flight time. */
-export function landsText(flight: number): string {
+/** When a shot lands, from its flight time, short, for the how-to-play table ("next turn"). */
+export function landsIn(flight: number): string {
   if (flight <= 0) return 'at once';
   if (flight === 1) return 'next turn';
   return `in ${flight} turns`;
-}
-
-/** The card that stops a kind's shots as they land (Point Defense, Evasive Roll), or null. */
-export function counterCard(kind: WeaponKind): CardId | null {
-  return CARD_ORDER.find((id) => counters(CARDS[id]) === kind) ?? null;
 }
 
 export function kindRows(): KindRow[] {
@@ -89,7 +83,7 @@ export function kindRows(): KindRow[] {
       shares: RANGES.map((r) => share(w.bands[r] ?? 0)),
       full: RANGES.filter((r) => w.bands[r] === top),
       flight: w.flight,
-      lands: landsText(w.flight),
+      lands: landsIn(w.flight),
       stoppedBy: stop ? CARDS[stop].name : 'only shields',
     };
   });
@@ -180,20 +174,6 @@ export function helpSections(): HelpSection[] {
 
 /** The keys, for the panel's last line. */
 export const HELP_KEYS = 'I deck inspector · M sound · H this panel';
-
-/**
- * A card's full details: its rules text, and for a weapon when its shot lands and what stops it.
- * The loot and stash pickers show this on every card.
- */
-export function cardDetails(c: CardDef): string {
-  const text = cardText(c);
-  if (c.type !== 'weapon') return text;
-  const flight = flightOf(c);
-  const stop = counterCard(c.kind!);
-  const lands = flight === 0 ? 'Lands the turn it fires, with no warning' : `Lands ${landsText(flight)}`;
-  const stops = stop ? `; ${CARDS[stop].name} stops it` : '';
-  return `${text} ${lands}${stops}.`;
-}
 
 /** A card's name with "a" or "an". */
 export function aCard(id: CardId): string {

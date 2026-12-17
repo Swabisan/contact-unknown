@@ -9,7 +9,8 @@ import type * as Phaser from 'phaser';
 import type { RangeIndex } from '../data/tuning';
 import { bandIcon, counterIcon, kindIcon, timeBadge } from './icons';
 import { hex, mix, P } from './palette';
-import { counterCard, helpSections, HELP_KEYS, kindRows } from './screenText';
+import { counterCard } from '../rules/cards';
+import { helpSections, HELP_KEYS, kindRows } from './screenText';
 import { addGraphics, addRect, addText } from './ui';
 
 type Container = Phaser.GameObjects.Container;

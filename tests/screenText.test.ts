@@ -4,9 +4,8 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { CARDS, TUNING } from '../src/data/tuning';
-import { cardText } from '../src/rules/describe';
 import { getAt, setAt } from '../src/dev/tunables';
-import { cardDetails, causeText, extractedText, helpSections, kindRows, outcomeText, share } from '../src/client/screenText';
+import { causeText, extractedText, helpSections, kindRows, outcomeText, share } from '../src/client/screenText';
 
 const helpText = () =>
   helpSections()
@@ -73,16 +72,6 @@ describe('how to play', () => {
     expect(rows[1].stoppedBy).toBe(CARDS.evasive.name);
     tune('TUNING.weapons.missile.bands.2', 0);
     expect(kindRows()[0].shares[2]).toBe('—');
-  });
-});
-
-describe('card details', () => {
-  it("are the card's text, and for a weapon when it lands and what stops it", () => {
-    expect(cardDetails(CARDS.deflector)).toBe(cardText(CARDS.deflector));
-    expect(cardDetails(CARDS.torpedo)).toContain(cardText(CARDS.torpedo));
-    expect(cardDetails(CARDS.torpedo)).toContain(`in ${TUNING.weapons.missile.flight} turns`);
-    expect(cardDetails(CARDS.torpedo)).toContain('Point Defense stops it');
-    expect(cardDetails(CARDS.laser)).toContain('no warning');
   });
 });
 

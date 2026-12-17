@@ -30,6 +30,8 @@ export interface JumpData {
   stash: CardId | null;
   /** Whether extracting stashes a card at all (SPEC, Goal: the stash is a switch in the data file). */
   stashOn: boolean;
+  /** Open on the stash step, as if EXTRACT were already chosen (the sample screens). */
+  stashing?: boolean;
   onFightOn: () => Next;
   /** Bank the haul and end the run, stashing `card`. */
   onExtract: (card: CardId | null) => Next;
@@ -46,7 +48,7 @@ export class JumpScene extends PickScreen<JumpData> {
   /** No button starts focused: Enter alone should not choose between pushing on and banking. */
   protected reset() {
     super.reset();
-    this.step = 'choose';
+    this.step = this.props.stashing ? 'stash' : 'choose';
   }
 
   protected draw() {
@@ -93,13 +95,7 @@ export class JumpScene extends PickScreen<JumpData> {
     this.label(40, 26, 'EXTRACT: STASH ONE CARD', 30, P.you);
     const replaces = d.stash ? ` It replaces the ${CARDS[d.stash].name} in your stash.` : '';
     this.label(40, 68, `It starts your next run in your deck.${replaces} Then your haul of ${amount(d.haul)} is banked.`, 15, P.text, 1200);
-    this.picker(
-      d.deck,
-      { x: 40, y: 104, w: 1200, h: 512 },
-      'STASH',
-      (id, n) => `${n} in your deck${id === d.stash ? ' · in your stash now' : ''}`,
-      (id) => this.go(d.onExtract(id)),
-    );
+    this.panelList(d.deck, { x: 40, y: 112, w: 1200, h: 504 }, 'stash', (id) => (id === d.stash ? 'in your stash now' : ''), (id) => this.go(d.onExtract(id)));
     this.button('btn:back', 40, 630, 200, 50, 'BACK  Esc', 'idle', () => this.back());
     const id = this.chosen();
     const bank = id ? `STASH ${CARDS[id].name.toUpperCase()} · BANK  Space` : 'PICK A CARD';

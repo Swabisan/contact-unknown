@@ -1,13 +1,14 @@
 /**
- * Loot, after a kill (SPEC, Encounter: the winner picks 1 card from the loser's deck): every
- * different card in the enemy's deck, each in full, with how many of it you have. The one you
- * take joins your deck; where the run allows, you may leave them all and keep your deck lean.
+ * Loot, after a kill (SPEC, Encounter: the winner picks 1 card from the loser's deck): the cards
+ * of the enemy's deck the run offers (RUN.lootChoices, drawn at random), each in full as slice 04's
+ * card panel, all one height, with how many of it you have. The one you take joins your deck;
+ * where the run allows, you may leave them all and keep your deck lean.
  * The pilot is named only if your sensors identified it (SPEC, Multiplayer: hidden pilot).
  */
 import { CARDS, HULLS, type CardId, type HullClassId } from '../data/tuning';
 import { describePilot } from '../rules/describe';
 import type { Pilot } from '../rules/types';
-import { deckList } from './cardFace';
+import { deckList } from './cardList';
 import { P } from './palette';
 import { PickScreen } from './picker';
 import type { Next } from './ui';
@@ -15,7 +16,7 @@ import type { Next } from './ui';
 export interface LootData {
   /** The ship you destroyed (null if its class was never seen), and its pilot if your sensors identified it. */
   enemy: { hullClass: HullClassId | null; pilot: Pilot | null };
-  /** The cards on offer: each different card in its deck. */
+  /** The cards on offer: different cards of its deck (Run.loot). */
   cards: CardId[];
   /** Your deck before the pick. */
   deck: CardId[];
@@ -38,16 +39,16 @@ export class LootScene extends PickScreen<LootData> {
     this.label(40, 68, `From the wreck of ${ship}: ${pilot}. Take one card from its deck; it joins yours.`, 15, P.text, 1200);
 
     const mine = (id: CardId) => d.deck.filter((c) => c === id).length;
-    const bottom = this.picker(
+    const bottom = this.panelRow(
       d.cards,
-      { x: 40, y: 104, w: 1200, h: 450 },
-      'TAKE',
+      { x: 40, y: 116, w: 1200 },
+      'take',
       (id) => (mine(id) ? `you have ${mine(id)}` : 'new to your deck'),
       (id) => this.go(d.onPick(id)),
     );
 
-    this.label(40, bottom + 16, `YOUR DECK · ${d.deck.length}`, 12, P.dim);
-    deckList(this, this.layer, d.deck, 40, bottom + 34, { w: 1200, colW: 220, rows: 2 });
+    this.label(40, bottom + 28, `YOUR DECK · ${d.deck.length}`, 12, P.dim);
+    deckList(this, this.layer, d.deck, 40, bottom + 46, { w: 1200, colW: 220, rows: 2 });
 
     if (d.onPass) this.button('btn:pass', 40, 630, 240, 50, 'LEAVE IT  Esc', 'idle', () => this.pass(), 16, 'keep your deck as it is');
     const id = this.chosen();

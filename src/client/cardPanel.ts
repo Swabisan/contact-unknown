@@ -23,6 +23,8 @@ export interface CardPanel {
   tone: string;
   /** The band the ships are in, boxed in a weapon's or Tackle card's band row; null boxes none. */
   range: RangeIndex | null;
+  /** At least this tall, so panels side by side line up (cardPanelHeight measures each). */
+  minH?: number;
 }
 
 const PAD = 12;
@@ -96,7 +98,7 @@ export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Cont
   }
   y += PAD - 4;
 
-  const h = y - o.y;
+  const h = Math.max(y - o.y, o.minH ?? 0);
   const frame = scene.add.rectangle(o.x, o.y, o.w, h, hex(P.overlay), 0.97).setOrigin(0, 0);
   frame.setStrokeStyle(1.5, mix(P.overlay, o.tone, 0.8));
   if (kind) {
@@ -107,6 +109,14 @@ export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Cont
   into.add(g);
   into.add(frame);
   into.sendToBack(frame);
+  return h;
+}
+
+/** How tall card `card`'s panel comes out at width `w`, measured by drawing it and taking it away. */
+export function cardPanelHeight(scene: Phaser.Scene, card: CardId, w: number): number {
+  const scratch = scene.add.container(0, 0);
+  const h = drawCardPanel(scene, scratch, { card, x: 0, y: 0, w, header: ' ', tone: P.dim, range: null });
+  scratch.destroy(true);
   return h;
 }
 

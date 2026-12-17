@@ -5,7 +5,7 @@
  * pilot is named only if your sensors identified it (SPEC, Multiplayer: hidden pilot).
  */
 import { HULLS, type CardId, type HullClassId } from '../data/tuning';
-import { deckList } from './cardFace';
+import { deckList } from './cardList';
 import { hex, P } from './palette';
 import { amount, causeText, type Cause } from './screenText';
 import { Screen, type Next } from './ui';
