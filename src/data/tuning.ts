@@ -139,10 +139,11 @@ export const TUNING = {
   },
   thrust: { cost: 1, move: 1 },
   /**
-   * Moving dodges kinetic shots (a prototype, slice 08): a ship whose own commit moves it (Thrust,
-   * Afterburner, Hard Reverse) dodges this many of the hardest kinetic shots landing on it that turn,
-   * after any Evasive Roll's. Its commit counts, not where the range ends up; a Tractor pull is not a move.
-   * Moving never dodges missiles or energy shots. 0 turns the rule off.
+   * Moving dodges kinetic shots (a prototype, slice 08): a ship whose own commit would move it from where
+   * the turn started (Thrust, Afterburner, Hard Reverse) dodges this many of the hardest kinetic shots
+   * landing on it that turn, after any Evasive Roll's. A move that can't go anywhere (in at Close, out at
+   * Long) dodges nothing; one the enemy's move cancels, or Station Keep holds, still dodges. A Tractor pull
+   * is not a move. Moving never dodges missiles or energy shots. 0 turns the rule off.
    */
   moveDodge: 1,
   /**

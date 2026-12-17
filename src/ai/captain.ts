@@ -130,13 +130,14 @@ function bothMoved(v: PlayerView): boolean {
 /** Damage of the `n` hardest shots in `shots`. */
 const hardest = (shots: ShotView[], n: number) => sum(shots.map((s) => s.damage).sort((a, b) => b - a).slice(0, n));
 
-/** Kinetic shots a commit dodges: its cards' (Evasive Roll) and its move's (dodgesByMove). */
-const dodgesOf = (defs: readonly CardDef[], thrust: number) => sum(defs.map((x) => x.dodge ?? 0)) + dodgesByMove(thrust, defs);
+/** Kinetic shots a commit dodges from range `from`: its cards' (Evasive Roll) and its move's (dodgesByMove). */
+const dodgesOf = (defs: readonly CardDef[], thrust: number, from: RangeIndex) =>
+  sum(defs.map((x) => x.dodge ?? 0)) + dodgesByMove(thrust, defs, from);
 
-/** What a commit's Point Defense and dodges stop of the shots `landing`. */
-function countered(defs: readonly CardDef[], thrust: number, landing: ShotView[]): number {
+/** What a commit's Point Defense and dodges stop of the shots `landing`, from range `from`. */
+function countered(defs: readonly CardDef[], thrust: number, landing: ShotView[], from: RangeIndex): number {
   const of = (kind: WeaponKind) => landing.filter((s) => CARDS[s.card].kind === kind);
-  return hardest(of('missile'), sum(defs.map((x) => x.intercept ?? 0))) + hardest(of('kinetic'), dodgesOf(defs, thrust));
+  return hardest(of('missile'), sum(defs.map((x) => x.intercept ?? 0))) + hardest(of('kinetic'), dodgesOf(defs, thrust, from));
 }
 
 /** The hardest kinetic shot the enemy could fire at `r` that lands at once (at Close): from their hand once seen, else their deck. */
@@ -226,13 +227,13 @@ export class Captain implements Controller {
   /** The most it could stop of the shots landing this turn: Point Defense, dodges (a move's too) and shields, energy allowing. */
   private stoppable(v: PlayerView): number {
     const landing = v.incoming.filter((s) => s.landsIn === 0);
-    // Thrust stops something only by dodging a kinetic shot, and out dodges what in does, for the same energy.
+    // Thrust stops something only by dodging a kinetic shot.
     const thrusts = TUNING.moveDodge > 0 && landing.some((s) => CARDS[s.card].kind === 'kinetic');
     let best = 0;
     for (const c of allCommits(v.me.hand.length)) {
-      if (c.thrust === -1 || (c.thrust === 1 && !thrusts) || validateCommit(v.me, c, null)) continue;
+      if ((c.thrust !== 0 && !thrusts) || validateCommit(v.me, c, null)) continue;
       const defs = c.cards.map((i) => CARDS[v.me.hand[i]]);
-      const stopped = countered(defs, c.thrust, landing);
+      const stopped = countered(defs, c.thrust, landing, v.range);
       const shield = (c.brace ? TUNING.brace.shield : 0) + sum(defs.map((x) => x.shield ?? 0));
       best = Math.max(best, stopped + Math.min(shield, sum(landing.map((s) => s.damage)) - stopped));
     }
@@ -259,9 +260,9 @@ export class Captain implements Controller {
 
     const lock = sum(defs.map((x) => x.lock ?? 0));
     const landing = v.incoming.filter((s) => s.landsIn === 0);
-    const stopped = countered(defs, c.thrust, landing);
+    const stopped = countered(defs, c.thrust, landing, v.range);
     // Dodges the kinetic shots landing now leave over, for one fired at Close that lands at once.
-    const spare = Math.max(0, dodgesOf(defs, c.thrust) - landing.filter((s) => CARDS[s.card].kind === 'kinetic').length);
+    const spare = Math.max(0, dodgesOf(defs, c.thrust, v.range) - landing.filter((s) => CARDS[s.card].kind === 'kinetic').length);
     const shield = (c.brace ? TUNING.brace.shield : 0) + sum(defs.map((x) => x.shield ?? 0));
     const hurt = v.me.hp < v.me.startHp * d.hurtBelow;
     const guardWorth = d.guardWorth + (hurt ? d.hurtGuardBonus : 0);

@@ -310,11 +310,16 @@ describe('weapon timing', () => {
       return e;
     };
     const rolled = fire({ cards: [0] }, ['evasive']);
-    const juked = fire({ thrust: 1 }); // at Close already: still a move
+    // A Thrust out that the shooter's Thrust in cancels: the range stays at Close, and the move dodges.
+    const juked = encounter(2, { hand: ['railgun'] }, {});
+    exchange(juked, { cards: [0], thrust: 1 }, { thrust: -1 });
     for (const [e, by] of [[rolled, 'card'], [juked, 'move']] as const) {
+      expect(e.range).toBe(2);
       expect(e.ships[1].hp).toBe(18);
       expect(e.events).toContainEqual(expect.objectContaining({ type: 'dodged', card: 'railgun', by }));
     }
+    // A Thrust in at Close goes nowhere, so it dodges nothing.
+    expect(fire({ thrust: 1 }).ships[1].hp).toBe(18 - dmg('railgun'));
     // Moving out of Close puts the shot at Medium: it flies a turn instead, and lands unless the target moves again.
     const out = fire({ thrust: -1 });
     expect(out.range).toBe(1);
@@ -325,7 +330,7 @@ describe('weapon timing', () => {
   it('a move dodges one kinetic shot, and stacks with Evasive Roll: two fired at Close, both dodged', () => {
     W.kinetic.bands = [1, 1, 1];
     const e = encounter(2, { hand: ['railgun', 'autocannon'], energy: 9 }, { hand: ['evasive'] });
-    exchange(e, { cards: [0, 1] }, { cards: [0], thrust: 1 });
+    exchange(e, { cards: [0, 1], thrust: 1 }, { cards: [0], thrust: -1 }); // their Thrust in holds the range at Close
     expect(e.ships[1].hp).toBe(18);
     expect(e.events.filter((ev) => ev.type === 'dodged')).toMatchObject([
       { card: 'railgun', by: 'card' },
@@ -430,10 +435,11 @@ describe('moving dodges kinetic shots (TUNING.moveDodge)', () => {
 
   it('moving never dodges missiles or energy shots', () => {
     const e = landing(encounter(0), 'torpedo', 'swarm');
-    exchange(e, {}, { thrust: -1 }); // a Thrust out at Long
+    exchange(e, {}, { thrust: 1 }); // a Thrust in from Long: a real move
     expect(hp(e)).toBe(18 - dmg('torpedo') - dmg('swarm'));
     const f = encounter(2, { hand: ['laser'] }, {});
-    exchange(f, { cards: [0] }, { thrust: 1 }); // a Thrust in at Close: the laser still fires there
+    exchange(f, { cards: [0], thrust: 1 }, { thrust: -1 }); // a Thrust out from Close that the shooter cancels: the laser still fires there
+    expect(f.range).toBe(2);
     expect(hp(f)).toBe(18 - dmg('laser'));
     expect([...dodges(e), ...dodges(f)]).toEqual([]);
   });
@@ -446,15 +452,37 @@ describe('moving dodges kinetic shots (TUNING.moveDodge)', () => {
     expect(dodges(e)).toEqual([]);
   });
 
-  it('the commit counts, not the range: a move that clamps at a band edge, that the enemy cancels or that Station Keep holds still dodges', () => {
-    const clamped = landing(encounter(2), 'railgun');
-    exchange(clamped, {}, { thrust: 1 });
+  it('a move must point somewhere the ship can go from where the turn started: in at Close, out at Long, or moves that cancel each other dodge nothing', () => {
+    const inAtClose = landing(encounter(2), 'railgun');
+    exchange(inAtClose, {}, { thrust: 1 });
+    const outAtLong = landing(encounter(0), 'railgun');
+    exchange(outAtLong, {}, { thrust: -1 });
+    const afterburnerAtClose = landing(encounter(2, {}, { hand: ['afterburner'] }), 'railgun');
+    exchange(afterburnerAtClose, {}, { cards: [0] });
+    const both = landing(encounter(1, {}, { hand: ['afterburner', 'reverse'], energy: 9 }), 'railgun');
+    exchange(both, {}, { cards: [0, 1] });
+    for (const e of [inAtClose, outAtLong, afterburnerAtClose, both]) {
+      expect(hp(e)).toBe(18 - dmg('railgun'));
+      expect(dodges(e)).toEqual([]);
+    }
+    const outAtClose = landing(encounter(2), 'railgun');
+    exchange(outAtClose, {}, { thrust: -1 });
+    const inAtLong = landing(encounter(0), 'railgun');
+    exchange(inAtLong, {}, { thrust: 1 });
+    const pastTheEdge = landing(encounter(1, {}, { hand: ['afterburner'] }), 'railgun'); // +2 from Medium stops at Close: it still moved
+    exchange(pastTheEdge, {}, { cards: [0] });
+    for (const e of [outAtClose, inAtLong, pastTheEdge]) expect(dodges(e)).toEqual([['railgun', 'move']]);
+  });
+
+  it('a move still dodges when the enemy’s move cancels it or Station Keep holds the range: the ship tried', () => {
     const cancelled = landing(encounter(1), 'railgun');
     exchange(cancelled, { thrust: 1 }, { thrust: -1 });
     const held = landing(encounter(1, { hand: ['stationKeep'] }), 'railgun');
     exchange(held, { cards: [0] }, { thrust: -1 });
-    expect([clamped.range, cancelled.range, held.range]).toEqual([2, 1, 1]);
-    for (const e of [clamped, cancelled, held]) {
+    const heldAtClose = landing(encounter(2), 'railgun');
+    exchange(heldAtClose, { thrust: 1 }, { thrust: -1 });
+    expect([cancelled.range, held.range, heldAtClose.range]).toEqual([1, 1, 2]);
+    for (const e of [cancelled, held, heldAtClose]) {
       expect(hp(e)).toBe(18);
       expect(dodges(e)).toEqual([['railgun', 'move']]);
     }

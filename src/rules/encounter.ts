@@ -250,13 +250,15 @@ export function validateCommit(ship: CommitShip, c: Commit, block: DisengageBloc
 }
 
 /**
- * Kinetic shots a ship dodges by moving (TUNING.moveDodge): when its own commit moves it, by
- * Thrust or a maneuver card with a `move`. The commit counts, not the range: a move that clamps
- * at a band edge, that the enemy's move cancels or that Station Keep holds still dodges. A
- * Tractor pull is not a move, and a Scrambled ship's commit cannot move unless a Jammer breaks it.
+ * Kinetic shots a ship dodges by moving (TUNING.moveDodge): when its own commit, Thrust and maneuver
+ * cards together, would move it from `from`, the range the turn started at. A move that can't go
+ * anywhere dodges nothing: Thrust in at Close or out at Long, or moves that cancel each other. A move
+ * the enemy's cancels, or that Station Keep holds, still dodges: the ship tried. A Tractor pull is
+ * not a move, and a Scrambled ship's commit cannot move unless a Jammer breaks it.
  */
-export function dodgesByMove(thrust: number, cards: readonly CardDef[]): number {
-  return thrust !== 0 || cards.some((c) => (c.move ?? 0) !== 0) ? TUNING.moveDodge : 0;
+export function dodgesByMove(thrust: number, cards: readonly CardDef[], from: RangeIndex): number {
+  const own = thrust * TUNING.thrust.move + sum(cards.map((c) => c.move ?? 0));
+  return clampRange(from + own) !== from ? TUNING.moveDodge : 0;
 }
 
 export function played(ship: Ship, c: Commit): Played {
@@ -325,9 +327,10 @@ export function resolveTurn(e: Encounter) {
     discardPlayed(e, commits);
     return;
   }
+  const from = e.range; // where the turn started: a move dodges only if it points somewhere from here
   maneuverPhase(e, p);
   const locks = sensorPhase(e, p);
-  const guards = shieldPhase(e, p);
+  const guards = shieldPhase(e, p, from);
   const hullDamage = weaponPhase(e, p, locks, guards);
   for (const s of SIDES) e.ships[s].hp = Math.max(0, e.ships[s].hp - hullDamage[s]);
 
@@ -407,14 +410,14 @@ function sensorPhase(e: Encounter, p: Plays): number[] {
 }
 
 /** 3. Shields, Point Defense and dodges (Evasive Roll's and a move's), against the shots that land this turn. */
-function shieldPhase(e: Encounter, p: Plays): Guard[] {
+function shieldPhase(e: Encounter, p: Plays, from: RangeIndex): Guard[] {
   return SIDES.map((s) => {
     const d = p.defs[s];
     const g: Guard = {
       shield: (p.played[s].brace ? TUNING.brace.shield : 0) + sum(d.map((c) => c.shield ?? 0)),
       intercept: sum(d.map((c) => c.intercept ?? 0)),
       dodge: sum(d.map((c) => c.dodge ?? 0)),
-      moveDodge: dodgesByMove(p.played[s].thrust, d),
+      moveDodge: dodgesByMove(p.played[s].thrust, d, from),
     };
     if (g.shield > 0) emit(e, { type: 'shieldsUp', side: s, shield: g.shield });
     return g;

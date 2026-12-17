@@ -48,7 +48,8 @@ describe('the AI and moving dodges', () => {
 
   /**
    * At Close, the enemy's hand shows a Railgun, which would land the turn it fires. With energy for one
-   * thing, the AI moves to dodge it rather than Brace against it. readMoves 0: it expects the enemy to hold still.
+   * thing, Bracing is all that helps: a Thrust in at Close goes nowhere, so it dodges nothing.
+   * readMoves 0: it expects the enemy to hold still.
    */
   async function railgunAtClose(): Promise<CommitAnswer> {
     TUNING.weapons.kinetic.bands = [1, 1, 1];
@@ -58,12 +59,19 @@ describe('the AI and moving dodges', () => {
     return new Captain({ ...CAPTAINS.cagey, readMoves: 0 }, mulberry32(1)).commit(viewFor(e, 1));
   }
 
-  it('at Close, moves to dodge a kinetic shot it fears will land at once', async () => {
-    expect(await railgunAtClose()).toMatchObject({ disengage: false, thrust: 1, brace: false });
+  it('at Close, braces against a kinetic shot it fears will land at once: a Thrust in there dodges nothing', async () => {
+    expect(await railgunAtClose()).toMatchObject({ disengage: false, thrust: 0, brace: true });
   });
 
-  it('at Close with the count at 0, braces against it instead', async () => {
-    TUNING.moveDodge = 0;
-    expect(await railgunAtClose()).toMatchObject({ disengage: false, thrust: 0, brace: true });
+  it('dodges a kinetic shot landing on it by moving where it can go: out from Close, in from Long', async () => {
+    for (const [range, thrust] of [
+      [2, -1],
+      [0, 1],
+    ] as const) {
+      const e = encounter(range, {}, { energy: TUNING.energyPerTurn });
+      e.shots.push({ from: 0, card: 'railgun', damage: CARDS.railgun.damage!, launched: 0, lands: e.turn });
+      const answer = await new Captain(CAPTAINS.cagey, mulberry32(1)).commit(viewFor(e, 1));
+      expect(answer).toMatchObject({ disengage: false, thrust });
+    }
   });
 });
