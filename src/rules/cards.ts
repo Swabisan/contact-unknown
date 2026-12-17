@@ -28,6 +28,17 @@ export function damageAt(c: CardDef, range: RangeIndex): number {
   return Math.max(1, Math.round(c.damage! * bandFactor(c, range)));
 }
 
+/** What cards played together add to each weapon fired with them: their Target Locks. */
+export function lockOf(cards: readonly CardId[]): number {
+  return cards.reduce((n, id) => n + (CARDS[id].lock ?? 0), 0);
+}
+
+/** The damage a weapon's shot is launched with at `range`: damageAt plus its side's Target Lock (`lock`), where it fires. */
+export function launchDamage(c: CardDef, range: RangeIndex, lock: number): number {
+  const damage = damageAt(c, range);
+  return damage > 0 ? damage + lock : 0;
+}
+
 /** The range where a weapon hits hardest: its kind's own band (the farthest, on a tie). Long for cards that deal no damage. */
 export function bestRange(c: CardDef): RangeIndex {
   return RANGES.reduce((best, r) => (bandFactor(c, r) > bandFactor(c, best) ? r : best), RANGES[0]);

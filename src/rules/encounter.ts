@@ -15,7 +15,7 @@ import {
   type RangeIndex,
   type WeaponKind,
 } from '../data/tuning';
-import { damageAt, firesAt, flightOf } from './cards';
+import { firesAt, flightOf, launchDamage, lockOf } from './cards';
 import { pick, shuffle, type Rng, type SeededRng } from './rng';
 import {
   SIDES,
@@ -401,7 +401,7 @@ function sensorPhase(e: Encounter, p: Plays): number[] {
   for (const s of SIDES) {
     const jammed = jams[other(s)] > 0;
     const scan = sum(p.defs[s].map((c) => c.scan ?? 0));
-    const lock = sum(p.defs[s].map((c) => c.lock ?? 0));
+    const lock = lockOf(p.played[s].cards);
     if (jammed && scan + lock > 0) emit(e, { type: 'sensorsJammed', side: s });
     locks[s] = jammed ? 0 : lock;
     e.ships[s].revealMod = (jammed ? 0 : scan) - jams[other(s)];
@@ -444,7 +444,7 @@ function weaponPhase(e: Encounter, p: Plays, locks: number[], guards: Guard[]): 
         tackle[t].scramble ||= !!c.scramble;
         emit(e, { type: 'tackled', side: s, target: t, card });
       } else {
-        const shot = { from: s, card, damage: damageAt(c, e.range) + locks[s], launched: e.turn, lands: e.turn + flightOf(c, e.range) };
+        const shot = { from: s, card, damage: launchDamage(c, e.range, locks[s]), launched: e.turn, lands: e.turn + flightOf(c, e.range) };
         e.shots.push(shot);
         emit(e, { type: 'launched', side: s, target: t, card, damage: shot.damage, lands: shot.lands });
       }

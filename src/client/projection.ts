@@ -18,7 +18,7 @@
  */
 import * as Phaser from 'phaser';
 import { CARDS, RANGE_NAMES, TUNING, type CardDef, type CardId, type RangeIndex, type WeaponKind } from '../data/tuning';
-import { cardEffects, damageAt, firesAt, flightOf, type CardEffect } from '../rules/cards';
+import { cardEffects, firesAt, flightOf, launchDamage, type CardEffect } from '../rules/cards';
 import { effectLabel } from '../rules/describe';
 import type { PlayerView, ShotView, TackleEffect } from '../rules/types';
 import { FONT, effectIcon } from './icons';
@@ -40,6 +40,8 @@ export interface Rect {
 /** Where things are on the viewport, from the scene. */
 export interface Stage {
   view: PlayerView;
+  /** The Target Lock in your draft: what it adds to each weapon you fire this turn. */
+  lock: number;
   /** The viewport: words stay inside it. */
   bounds: Rect;
   /** Where the enemy ship sits at a band, and its scale. */
@@ -123,7 +125,7 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
   hit(x, e) {
     const { g, st, mine, them } = x;
     const color = P.kind[e.kind];
-    const damage = damageAt(x.c, st.view.range);
+    const damage = launchDamage(x.c, st.view.range, mine ? st.lock : 0);
     const from = mine ? st.launcher(e.kind) : { x: them.x, y: them.y + 10 * them.s };
     const to = mine ? { x: them.x, y: them.y } : { x: x.youAt.x + 70, y: x.youAt.y };
     if (damage <= 0) {

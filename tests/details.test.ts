@@ -3,9 +3,9 @@
  * language, and the words the detail panel shows. All of it is read from tuning.ts.
  */
 import { describe, expect, it } from 'vitest';
-import { CARDS, CARD_ORDER, TUNING, type CardId } from '../src/data/tuning';
+import { CARDS, CARD_ORDER, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
 import { simulate } from '../src/ai/sim';
-import { cardEffects, counterCard, flightOf } from '../src/rules/cards';
+import { cardEffects, counterCard, flightOf, launchDamage, lockOf } from '../src/rules/cards';
 import { cardsNamed, describeEvent, effectLabel, landsText, logLines, reachText, stopText } from '../src/rules/describe';
 import type { GameEvent } from '../src/rules/types';
 import { encounter, exchange } from './fixtures';
@@ -91,6 +91,28 @@ describe('the action language', () => {
         expect(label('reverse')).toBe(`range ${-CARDS.reverse.move!} bands farther this turn`);
       },
     );
+  });
+});
+
+describe('the damage a projection shows', () => {
+  const weapons = CARD_ORDER.filter((id) => CARDS[id].type === 'weapon');
+
+  it('is what the rules launch the shot with, at every band, with no Target Lock, one or two', () => {
+    for (const id of weapons) {
+      for (const range of [0, 1, 2] as RangeIndex[]) {
+        for (const locks of [[], ['lock'], ['lock', 'lock']] as CardId[][]) {
+          const hand = [id, ...locks];
+          const e = encounter(range, { hand: [...hand], energy: 20 });
+          exchange(e, { cards: hand.map((_, i) => i) }, {});
+          const launched = e.events.flatMap((ev) => (ev.type === 'launched' ? [ev.damage] : []));
+          expect(launched, `${id} at ${range} with ${locks.length} locks`).toEqual([launchDamage(CARDS[id], range, lockOf(hand))]);
+        }
+      }
+    }
+  });
+
+  it('stays 0 where a weapon cannot fire, Target Lock or not', () => {
+    withNumbers([[TUNING.weapons.missile, { bands: [1, 0.5, 0] }]], () => expect(launchDamage(CARDS.torpedo, 2, 1)).toBe(0));
   });
 });
 

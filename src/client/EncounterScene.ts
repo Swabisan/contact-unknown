@@ -27,7 +27,7 @@ import {
   type RangeIndex,
   type WeaponKind,
 } from '../data/tuning';
-import { bestRange, counters, damageAt, firesAt, flightByBand, flightOf, rangesOf } from '../rules/cards';
+import { bestRange, counters, damageAt, firesAt, flightByBand, flightOf, lockOf, rangesOf } from '../rules/cards';
 import { cardText, describePilot } from '../rules/describe';
 import { runEncounter } from '../rules/driver';
 import { commitCost, newEncounter, rollNpc, validateCommit } from '../rules/encounter';
@@ -1028,6 +1028,7 @@ export class EncounterScene extends Phaser.Scene {
     const lanes = (mine: boolean, line: number) => [...this.shots.values()].filter((m) => m.mine === mine && shotLine(m.shot.landsIn, mine) === line).length;
     return {
       view: v,
+      lock: lockOf([...this.picked].map((i) => v.me.hand[i])),
       bounds: VIEW,
       cx: CX,
       shipAt: (r) => ({ x: CX, y: SHIP_AT[r].y, s: SHIP_AT[r].scale }),
