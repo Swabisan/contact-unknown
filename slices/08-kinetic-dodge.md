@@ -61,71 +61,90 @@ The rule, as decided for the prototype:
 
 ## Hand-back
 
+**Rework (the owner, in this builder session, 2026-12-16):** "Rework kinetic time to hit to be based on distance, close = 0 turns (blockable by evasive maneuvers), medium = 1, long = 2. Kinetic dodge behaves as evasive maneuvers: it blocks 1 and the effect is stackable with evasive maneuvers." Built as asked. A move's dodge already counted 1 and stacked with Evasive Roll, so that part is unchanged. The first version's numbers (a kinetic shot always took 1 turn) stay below for comparison.
+
 **What changed**
-- `TUNING.moveDodge` (tuning.ts, a plain literal, 1 on this branch, 0 turns it off): a ship whose own commit moves it (Thrust in or out, Afterburner, Hard Reverse) dodges that many of the hardest kinetic shots landing on it that turn, after any Evasive Roll's. The commit counts, not the range: a clamped move, a move the enemy's cancels and a move Station Keep holds all dodge; a Tractor pull does not; a Scrambled ship can't move unless a Jammer breaks it. `dodgesByMove` in encounter.ts is the one place that decides it, shared with the AI.
-- The `dodged` event has a `by`: `'card'` (Evasive Roll) or `'move'`. The log reads "Railgun: dodged" for Evasive Roll and "Railgun: dodged by moving" for a move. When both dodge, Evasive Roll takes the hardest shots and the move the next. The screen plays its usual dodge effect for either.
-- AI (captain.ts): it counts a move's dodge when it scores a commit and when it judges what it can stop (`stoppable`, which decides running). One change beyond counting it: after a turn when both ships moved, a captain may hold still (`yieldRate`); it no longer does when a move would dodge a kinetic shot landing now. Otherwise it would never score the commits that dodge on those turns.
+- Kinetic flight by distance. Each kind's `TUNING.weapons[kind].flight` is now a list by band (Long, Medium, Close), like its damage `bands`: missiles `[2, 2, 2]`, kinetic `[2, 1, 0]`, energy `[0, 0, 0]`. `flightOf(card, range)` and `landsAtOnce(card, range)` (cards.ts) take the band the shot fires at. A kinetic shot fired at Close lands the turn it fires, so Evasive Roll or a move's dodge meets it only on a guess. Moving out of Close makes it a Medium shot that flies a turn.
+- `TUNING.moveDodge` (a plain literal, 1 here, 0 turns it off): a ship whose own commit moves it (Thrust in or out, Afterburner, Hard Reverse) dodges that many of the hardest kinetic shots landing on it that turn, after Evasive Roll's, and the two stack. The commit counts, not the range: a clamped move, a move the enemy's cancels and a move Station Keep holds all dodge; a Tractor pull does not; a Scrambled ship can't move unless a Jammer breaks it. `dodgesByMove` (encounter.ts) decides it, for the rules and the AI.
+- The `dodged` event has a `by`: `'card'` (Evasive Roll) or `'move'`. The log reads "Railgun: dodged" for Evasive Roll and "Railgun: dodged by moving" for a move. When both dodge, Evasive Roll takes the hardest shot and the move the next. The screen plays its usual dodge effect for either.
+- AI (captain.ts): it counts a move's dodge when it scores a commit and when it judges what it can stop (`stoppable`, which decides running). After a turn when both ships moved, a captain may hold still (`yieldRate`); it no longer does when a move would dodge a kinetic shot landing now. The threat number and the AI count a kinetic shot at Close among those that land at once. At Close, a dodge left spare after the shots landing now counts against the hardest kinetic shot the AI fears will be fired at it.
+- Screen: the time-to-impact badges show the flight from the band the card is shown at: your hand and the deck inspector at the current range, and their hand and deck list at the band you're in. A kinetic shot that lands at once has no mark in flight; it plays from the ship or from mid-way, the path energy shots take.
 - `npm run roster` prints a new line: of the kinetic shots that land, the share that hit, are dodged by a move, or are dodged by Evasive Roll.
-- WIKI.md: the rule in Rules at a glance, and "your own move" among the kinetic counters, both shown only while the count is above 0.
-- Tests: tests/rules.test.ts has a "moving dodges kinetic shots" block: a mover dodges the hardest shot (Thrust either way, Afterburner, Hard Reverse); a ship holding still is hit (with Brace or Station Keep too); missiles and energy shots aren't dodged; a Tractor pull isn't a move; clamped, cancelled and Station-Kept moves dodge; the move's dodge adds to Evasive Roll's; the count sets how many; the Scrambler pins and a Jammer frees; at 0 nothing changes. tests/events.test.ts covers the event and both log lines. The new tests/captain.test.ts has the AI move to dodge a shot it would otherwise run from, run from it at count 0, and move even when it would otherwise hold still. I broke each AI change on purpose and checked that a test fails. `pinMoveDodge` (fixtures.ts) pins the count at 1 in those three files, as `pinBands` pins the bands.
+- WIKI.md: kinetic "Lands" by band; the move's dodge in Rules at a glance and among the kinetic counters (only while the count is above 0). scripts/economy-sim.ts reads the flight by band.
+- Tests, in tests/rules.test.ts:
+  - The move's dodge: a mover dodges the hardest shot (Thrust either way, Afterburner, Hard Reverse); a ship holding still is hit (with Brace or Station Keep too); missiles and energy shots aren't dodged; a Tractor pull isn't a move; clamped, cancelled and Station-Kept moves dodge; the move's dodge adds to Evasive Roll's; the count sets how many; a Scrambler pins and a Jammer frees; at 0 nothing changes.
+  - Flight by distance: kinetic shots land 2, 1 and 0 turns after they fire from Long, Medium and Close. One fired at Close is dodged that turn by Evasive Roll or a move, and becomes a Medium shot if the target moves out. A move and Evasive Roll together dodge two shots fired at Close. The threat number counts kinetic shots at Close among those that land at once.
+
+  tests/events.test.ts covers the event and both log lines. The new tests/captain.test.ts checks five things: the AI moves to dodge a shot it would otherwise run from; it runs from that shot at count 0; it moves even when it would otherwise hold still; at Close it moves to dodge a Railgun it fears will land at once; and at count 0 it braces against that Railgun instead. I broke each AI change on purpose, and a test failed each time. `pinBands` (fixtures.ts) now pins the flight times too; I kept its name, so other slices that call it don't conflict. `pinMoveDodge` pins the count at 1.
 - "Shots fired on the way in land together" used to have the target Thrust on the turn its Railgun landed. Now the shooter does the closing and the target holds still, so the test checks the same thing.
-- tests/sim.test.ts has a 30-second timeout. 500 fights take about 5.7 s with the rule on (fights are a third longer) against Vitest's 5-second default; they took about 4.2 s before.
+- tests/sim.test.ts has a 30-second timeout. With the rule on, 500 fights run past Vitest's 5-second default because fights are longer.
 
-**How to see it.** `npm run dev` in this worktree serves on port 5181. Fly to Medium against a Frigate or Interdictor; when a Railgun or Autocannon shot shows "lands next turn", Thrust (either way) that turn: the log says "dodged by moving" and the shot streaks past. Hold still and it hits. `?watch` shows AI against AI. To compare with the rule off, set `TUNING.moveDodge` to 0 in the tuning panel (`` ` ``).
+**How to see it.** Run `npm run dev` in this worktree; it serves on port 5181. Most enemies carry a Railgun or Autocannon.
+- At Medium, their kinetic shot shows "lands next turn". Thrust either way that turn: the log says "dodged by moving". Hold still and it hits.
+- At Close, a kinetic shot lands the turn it fires, so dodging is a guess. Thrust in (the range stays at Close) or play Evasive Roll on a turn you expect one.
+- `?watch` shows AI against AI. Set `TUNING.moveDodge` to 0 in the tuning panel (`` ` ``) to compare.
 
-**Evidence.** Typecheck, all 80 tests and the build pass. Roster, `npm run roster -- --fights 4000 TUNING.moveDodge=0` and `... TUNING.moveDodge=5`, seeds 1–4000 (each run's hull scores are good to ±1 point). 5 is enough to dodge every kinetic shot a moving ship takes: a hand of 5 fires at most 5, and they all land together.
+**Evidence.** Typecheck, all 85 tests and the build pass. I looked at the screenshots myself:
+- `npm run shots -- --seed 1 --keys E --turns 3,5,end`: you Thrust in every turn, against an Ironclad. Turn 5's log has "T4 ENEMY Railgun: dodged by moving": the Railgun fired at Close, landing at once, missed your Thrust, clamped at Close.
+- `npm run shots -- --watch --seed 7 --turns 2,3,4,5`: turn 4's log has "T3 YOU Railgun launched: 4 damage, lands T5", a Railgun fired from Long flying two turns.
 
-| | 0 (off) | 1 (this branch) | 5 (every shot on a mover) |
-|---|---|---|---|
-| Corvette | 50% | 66% | 68% |
-| Frigate | 49% | 29% | 22% |
-| Monitor | 50% | 76% | 78% |
-| Interdictor | 47% | 20% | 21% |
-| Ironclad | 54% | 58% | 60% |
-| Turns per fight | 5.5 | 7.2 | 7.5 |
-| Fights of 4–6 turns | 51% | 40% | 39% |
-| Ending in a disengage | 30% | 26% | 27% |
-| Both destroyed | 11% | 8% | 7% |
-| Kinetic shots landing | 12,892 | 20,125 | 21,528 |
-| … hit | 83% | 23% | 13% |
-| … dodged by a move | 0% | 69% | 81% |
-| … dodged by Evasive Roll | 17% | 7% | 6% |
+Roster, `npm run roster -- --fights 4000` with `TUNING.moveDodge=0` and `=5`, seeds 1–4000; hull scores are good to ±1 point. 5 dodges every kinetic shot a moving ship takes: a hand of 5 fires at most 5. The first two columns are the first version, with kinetic always 1 turn.
 
-- At 0, the roster matches a run of the code before this slice in every number (diffed whole), so the switch truly turns the rule off.
-- Why kinetic shots still hit with the rule on (a scratch count over 2000 fights, from the target's view when it committed). At 1: 63% hit a ship that could have moved and didn't, 33% were a second shot at a ship that moved, 4% hit a Scrambled ship. At 5: 93% could have moved and didn't, 7% Scrambled. None hit a ship that couldn't afford Thrust.
+| | before this slice (0, kinetic 1 turn) | first version (1, kinetic 1 turn) | by distance, 0 | **by distance, 1 (this branch)** | by distance, 5 |
+|---|---|---|---|---|---|
+| Corvette | 50% | 66% | 40% | **61%** | 68% |
+| Frigate | 49% | 29% | 54% | **35%** | 24% |
+| Monitor | 50% | 76% | 51% | **72%** | 72% |
+| Interdictor | 47% | 20% | 55% | **31%** | 29% |
+| Ironclad | 54% | 58% | 50% | **51%** | 56% |
+| Turns per fight | 5.5 | 7.2 | 5.0 | **6.3** | 6.6 |
+| Fights of 4–6 turns | 51% | 40% | 51% | **48%** | 46% |
+| Ending in a disengage | 30% | 26% | 24% | **22%** | 23% |
+| Both destroyed | 11% | 8% | 20% | **16%** | 11% |
+| Kinetic shots landing | 12,892 | 20,125 | 13,205 | **18,235** | 20,169 |
+| … hit | 83% | 23% | 89% | **44%** | 23% |
+| … dodged by a move | 0% | 69% | 0% | **50%** | 75% |
+| … dodged by Evasive Roll | 17% | 7% | 11% | **6%** | 2% |
 
-**Reading.** The rule overcorrects, as the slice feared, and hard. Thrust costs 1 of the 3 energy a turn and every kinetic shot is in plain sight, so a ship dodges almost every one it sees. The two kinetic hulls lose 20–27 points. The Monitor gains 26, mostly from them (86% against the Frigate, 94% against the Interdictor), since moving never dodges missiles. Fights grow 1.7 turns longer, and fewer fall in the 4–6 target. Tackle's "second job" barely shows: a Scrambler pinned the target for 4–7% of the kinetic hits, and no hit landed on a ship that a Web, or anything else, had priced out of Thrust. The AIs also move far more (Ilse Quorne moves on 36% of turns, up from 16%; Tamsin Rook on 49%, up from 30%), and both ships' moves add up, so a dodge likely also moves the kinetic shooter off Medium, its own band. That is a likely reason the kinetic hulls lose twice over, not a measured one.
+- At 0 with the first version's timing, the roster matched the code from before this slice in every number (diffed whole), so the switch truly turns the rule off.
+- Kinetic shots by the band they were fired from, on this branch (a scratch count over 2000 fights): from Long 48% hit, 47% dodged by a move; from Medium 20% hit, 72% dodged by a move; from Close 57% hit, 38% dodged by a move. Evasive Roll took the rest, 5–8%. At count 0, Close shots hit 94%.
+- First version: of the kinetic shots that still hit, 63% hit a ship that could have moved and didn't, 33% were a second shot at a ship that moved, and 4% hit a Scrambled ship. None hit a ship that couldn't afford Thrust.
 
-**Two retune probes** (4000 fights each, count 1; not applied, since retuning is out of scope):
+**Reading.**
+- The two halves pull opposite ways. Flight by distance alone (count 0) makes kinetic guns strong: the Frigate and Interdictor lead at 54–55%, and the Corvette falls to 40%, since a brawler at Close now takes kinetic shots it can't see coming. Fights get shorter (5.0 turns), and both ships die more often (20%).
+- The move's dodge at 1 pulls the kinetic hulls back down to 31–35%, and lifts the Monitor to 72%, since moving never dodges missiles. That is better than the first version (20–29%, fights of 7.2 turns), but still far from even.
+- The dilemma the owner wanted shows up at Close: shots there land unseen, and 57% hit. At Medium, the kinetic band, a shot is seen a turn ahead and Thrust costs 1 energy, so it is a near-sure dodge (20% hit). That is where the rule still overcorrects.
+
+**First version's retune probes** (kinetic always 1 turn, count 1, 4000 fights each; not applied, since retuning is out of scope):
 
 | | count 1 | Thrust costs 2 | Railgun 10, Autocannon 6 |
 |---|---|---|---|
-| Corvette | 66% | 65% | 66% |
 | Frigate | 29% | 33% | 30% |
-| Monitor | 76% | 76% | 74% |
 | Interdictor | 20% | 22% | 25% |
-| Ironclad | 58% | 53% | 54% |
-| Turns per fight | 7.2 | 6.7 | 7.1 |
-| Fights of 4–6 turns | 40% | 49% | 40% |
+| Monitor | 76% | 76% | 74% |
 | Kinetic shots hit / dodged by a move | 23% / 69% | 53% / 34% | 17% / 75% |
 
-Neither number brings the kinetic hulls back. A dearer Thrust halves the dodging but taxes every move, and harder kinetic guns just get dodged.
+Neither number brought the kinetic hulls back: a dearer Thrust halves the dodging but taxes every move, and harder kinetic guns just get dodged.
 
-**Critic.** `critic.py` (qwen3.5:9b) on `git diff main...HEAD`: NO DEFECTS FOUND.
+**Critic.** On the first version, `critic.py` (qwen3.5:9b) on `git diff main...HEAD` found no defects. On the rework it was skipped at the owner's request (2026-12-17), so the flight-by-distance changes have had no critic pass.
 
 ## For main
 
-- **The owner's call: keep, rework or drop the rule.** My read from the numbers: don't keep it as built. If you like how it plays, rework the rule in code; tuning the numbers didn't rescue it (the probes above). Variants worth a slice, each a code change:
-  1. Only maneuver cards dodge (Afterburner, Hard Reverse), not Thrust. Dodging then needs a card you may not hold, like Evasive Roll, but it still costs the band.
-  2. A move grazes: it halves the kinetic shots landing on the ship instead of dodging them.
-  3. A move dodges only if the ship ends in a different band, reversing this slice's "the commit counts" decision. Station Keep, Tractor and the band edges then pin the target, which gives Tackle its second job for real.
-- **If the rule is dropped:** drop the slice, or set `TUNING.moveDodge` to 0 and merge to keep the switch for those variants (at 0 the roster matches the old code exactly). The roster's kinetic hit/dodge line is useful either way, but it reads the event's `by`, so it needs the rule's code (which changes nothing at 0).
-- **The AI only half knows the rule.** It dodges, but when it fires a kinetic weapon it still counts the shot at full damage, never expecting the target to move. Under any version of the rule, the captain should discount a kinetic launch by the chance the target can move (for example, unless a Scrambler holds it next turn), or the sim will understate the kinetic hulls. Judge the rule by playing it too.
-- **SPEC, only if a version of the rule is kept** (Weapons: time to impact):
-  - Counter table, Kinetic row: "Evasive Roll dodges it; so does any move of your own (Thrust, Afterburner, Hard Reverse)".
+- **The owner's call: keep, rework or drop each half.**
+  - Flight by distance alone (`TUNING.moveDodge` 0) is the closest to even of the versions measured: 40–55%, with the Corvette weakest.
+  - With the move's dodge at 1, the kinetic hulls sit at 31–35% and the Monitor at 72%.
+  - If you like the dodge in play, the place to rein it in is Medium, where a seen shot is a near-sure dodge. Code variants worth a slice: only maneuver cards dodge (Afterburner, Hard Reverse), not Thrust; or a move grazes, halving the shot; or a move dodges only if the ship ends in another band, so Station Keep, Tractor and the band edges pin the target and Tackle gets its second job. The probes above show that tuning numbers alone didn't fix it.
+- **If the move's dodge is dropped:** set `TUNING.moveDodge` to 0 and merge to keep flight by distance and the switch, or drop the slice. The roster's kinetic hit/dodge line reads the event's `by`, so it needs this code, which changes nothing at 0.
+- **The AI only half knows the rule.** It dodges, but when it fires a kinetic weapon it still counts the shot at full damage, never expecting the target to move. The captain could discount a kinetic launch by the chance the target moves (unless a Scrambler holds it), or save its kinetic fire for Close. Until then, the sim likely understates the kinetic hulls under the rule. Judge it by playing too.
+- **SPEC** (Weapons: time to impact), for flight by distance if it stays:
+  - The table's Kinetic row: "Lands: 2 turns later from Long, the next turn from Medium, at once from Close".
+  - "Warning time is set by the type, wherever it fires" holds for missiles and energy only. A kinetic shot's warning is set by the distance it fires from.
+  - CLAUDE.md's spec summary says "kinetic at Medium next turn"; it needs the same change.
+- **SPEC, if the move's dodge stays:**
+  - The counter table's Kinetic row: "Evasive Roll dodges it; so does any move of your own (Thrust, Afterburner, Hard Reverse)".
   - "Range is checked at launch" gets a second sentence: "A kinetic shot misses a ship that moves the turn it lands; missiles and energy shots don't."
   - "Avoiding damage is a dilemma": dodging a kinetic shot costs Thrust's energy and your band.
   - Open items, Roster: the table above.
-- **scripts/economy-sim.ts** models kinetic counters as Evasive Roll only. If a version of the rule stays, add the move there too.
-- **Teaching it on screen** (slices 03 and 04): the screen shows a move's dodge with the same effect and "DODGED" float as Evasive Roll's. If the rule stays, a kinetic shot that lands next turn could say "move to dodge".
+- **Tools:** `npm run weapons` tries band layouts only; flight layouts would go well beside them. scripts/economy-sim.ts models the kinetic counter as Evasive Roll only.
+- **Teaching it on screen** (slices 03 and 04): a move's dodge plays the same effect and "DODGED" float as Evasive Roll's. A kinetic shot at Close has no mark in flight, since it lands at once. If the rules stay, a kinetic card at Close could say "lands at once", and a kinetic shot landing next turn could say "move to dodge".
 - Out of scope but noticed: "Target Lock" is already a sensor card's name, if missiles' "can't be dodged" ever gets a name.
