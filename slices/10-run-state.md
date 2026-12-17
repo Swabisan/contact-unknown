@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/10-run-state
 worktree: .worktrees/10-run-state
 port: 5183
 started: 2026-12-16
+merged: 2026-12-17
 ---
 # Fights string into a run: hull carries over, the streak and haul count up, and each contact is tougher
 
