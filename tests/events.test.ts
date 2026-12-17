@@ -151,6 +151,7 @@ describe('events', () => {
     const e = encounter(0, { hand: ['lance'], energy: CARDS.lance.cost - 1 }, { hand: ['laser'] });
     applyCommits(e, [commit({ cards: [0] }), commit({ cards: [0] })]);
     expect(ofType(e, 'commitRejected')).toMatchObject([{ side: 0, reason: 'energy' }]);
+    expect(logLines(ofType(e, 'commitRejected'))[0].text).toBe(fill(TEXT.log.commitRejected, { reason: TEXT.rejects.energy }));
     expect(ofType(e, 'committed')).toEqual([
       { type: 'committed', side: 0, turn: 1 },
       { type: 'committed', side: 1, turn: 1 },
