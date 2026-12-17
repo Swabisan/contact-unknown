@@ -75,7 +75,7 @@ A weapon's type sets where it hits hardest and when it lands (2026-12-15). Every
 
 1. Roll a random build, plus your stash card if you have one. The stash card rides into every new run, after a death too, until an extraction replaces it.
 2. Fight an encounter.
-   - **Kill:** your streak goes up by 1, your haul grows, and you may pick 1 card from the enemy's deck (one of each different card it holds) to add to yours, or leave it. A pick you don't take lapses at the jump. Loot ignores the copy limit for now, so a deck can hold a fourth copy of a card (owner, 2026-12-17).
+   - **Kill:** your streak goes up by 1, your haul grows, and you may pick 1 of four cards drawn at random from the enemy's deck (`RUN.lootChoices`; the owner's call, 2026-12-17, so the offer fits one row) to add to yours, or leave it and keep a lean deck. A pick you don't take lapses at the jump. Loot ignores the copy limit for now, so a deck can hold a fourth copy of a card (owner, 2026-12-17).
    - **The enemy disengages:** a win with nothing attached. Your streak goes up by 1, with no loot and no haul.
    - **You disengage, or both disengage:** no loot. Your streak and haul stay the same, and you have paid the toll in hull.
    - Either way, the next enemy is tougher.
@@ -96,7 +96,7 @@ A weapon's type sets where it hits hardest and when it lands (2026-12-15). Every
 
 A run is a string of encounters played with one randomly rolled build.
 
-- **Win** by reducing the enemy hull to 0 (you pick 1 card from their deck) or by making them disengage (a win with nothing attached: your streak goes up, with no loot and no haul). Your streak goes up by 1 and your **haul** grows. Your streak is your rank.
+- **Win** by reducing the enemy hull to 0 (you pick 1 of four cards drawn from their deck) or by making them disengage (a win with nothing attached: your streak goes up, with no loot and no haul). Your streak goes up by 1 and your **haul** grows. Your streak is your rank.
 - **Escalation:** every encounter, won or run, makes the next enemy tougher and its haul bigger, with new enemy patterns rather than more hull (see Progression). Progression is horizontal for now; card upgrades or rarity are being considered.
 - **Extract** from the jump screen between fights. Your haul is banked as score, you carry **one card** (the stash) into your next run, and the run ends. The stash holds one card, and the next extraction replaces it. The stash is a single on/off switch in the data file.
 - Your best score is saved in the browser.
@@ -124,7 +124,7 @@ From the owner's progression worksheet (2026-12-15).
 
 ## Controls
 
-Mouse or touch (Phaser pointer events), plus full keyboard control: **1–5** pick cards, **arrow keys/Tab** move focus (an arrow moves to the nearest card or button in its direction, so the keyboard reaches their hand, their deck list, the deck inspector and the log), **Space** commits, **D** toggles Disengage in your commit, **R** redraws your hand, **I** opens the deck inspector, **M** mutes. Every action works with both. Accessibility here means reaching players through the browser, not screen-reader support.
+Mouse or touch (Phaser pointer events), plus full keyboard control: **1–5** pick cards, **arrow keys/Tab** move focus (an arrow moves to the nearest card or button in its direction, so the keyboard reaches their hand, their deck list, the deck inspector and the log), **Space** commits, **D** toggles Disengage in your commit, **R** redraws your hand, **I** opens the deck inspector, **H** opens the how-to-play panel (anywhere), **M** mutes. After a fight, **Space** continues; on the loot and stash pickers, **1–9** pick, **Space** takes and **Esc** leaves or goes back; on the jump, **F** fights on and **X** extracts. Every action works with both. Accessibility here means reaching players through the browser, not screen-reader support.
 
 ## Platform and tech
 
@@ -186,7 +186,7 @@ One AI with adjustable values, giving three captains: **reckless**, **cagey** an
 └─────────────────────────────────────────────────┴──────────┘
 ```
 
-**Five screens:** title and queue, encounter, loot (pick 1 of the enemy's cards), jump (fight on or extract), and destroyed (see your new build).
+**Five screens:** title and queue, encounter, loot (pick 1 of the enemy's cards), jump (fight on or extract), and destroyed (see your new build). Built 2026-12-17 (slice 11), without the queue: the title shows your best score and stash card, and the how-to-play panel beside START RUN; **H** opens the same panel over a fight or any screen between fights. After a fight, the result box says how it ended, and CONTINUE opens the loot screen (after a kill), then the jump, or the destroyed screen. Extracting asks which card of your deck to stash. A card shown in full anywhere is slice 04's detail panel.
 
 **Assets:** ships, icons and effects drawn in code (Art direction, above), sound effects made in jsfxr, one free font, and either no music or one free loop.
 
