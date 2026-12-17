@@ -79,14 +79,33 @@ The rule, as decided for the prototype:
 - "Shots fired on the way in land together" used to have the target Thrust on the turn its Railgun landed. Now the shooter does the closing and the target holds still, so the test checks the same thing.
 - tests/sim.test.ts has a 30-second timeout. With the rule on, 500 fights run past Vitest's 5-second default because fights are longer.
 
+**The rebase onto slices 01, 04, 06, 10 and 11** (2026-12-17):
+- Conflicts:
+  - CLAUDE.md, the tests line: main's, plus the AI tests.
+  - CLAUDE.md, the weapon-bands bullet: mine, beside main's new hand-ids bullet.
+  - EncounterScene.ts, the hand card's kind row: main's `this.target`, with `flightOf(c, o.range)`.
+- Calls on main that merged cleanly but met the new `flightOf(card, range)`:
+  - In the fight, at the current range: the face-off and hand (`card()`), their hand and deck list (`miniCard`, `deckLine`), and the projection (projection.ts:134; slice 12 is building there).
+  - Where a card is shown in full, every band. A new `flightByBand(card)` (cards.ts) says when a weapon's flight differs by band, which is kinetic. Then slice 04's detail panel and the deck inspector draw a small badge beside each band's damage, and other weapons keep their one badge. `landsText` reads "Lands 2 turns later from Long, next turn from Medium, at once from Close." for kinetic and is unchanged for the rest. WIKI.md already listed every band.
+- The how-to-play panel (slice 11):
+  - `KindRow.flight` is a list by band, and `byBand` marks kinetic. Its LANDS cell shows each band's key cap and badge.
+  - A sentence built from tuning.ts goes before "Shields block any kind": "Kinetic shots land in 2 turns from Long, next turn from Medium and at once from Close."
+- Tests: my event test's log lines carry slice 04's `cards`. tests/details.test.ts sets flight as lists and checks the per-band words. tests/screenText.test.ts checks the per-band row and sentence, and that they go away when every band's flight is the same.
+- The roster numbers below were measured before this rebase and not rerun (the rerun was stopped). Main changed the AI's hurt and run reckoning to the hull a ship starts with, which equals its max in a single roster fight, but I haven't confirmed the numbers are unchanged.
+
 **How to see it.** Run `npm run dev` in this worktree; it serves on port 5181. Most enemies carry a Railgun or Autocannon.
 - At Medium, their kinetic shot shows "lands next turn". Thrust either way that turn: the log says "dodged by moving". Hold still and it hits.
 - At Close, a kinetic shot lands the turn it fires, so dodging is a guess. Thrust in (the range stays at Close) or play Evasive Roll on a turn you expect one.
 - `?watch` shows AI against AI. Set `TUNING.moveDodge` to 0 in the tuning panel (`` ` ``) to compare.
+- The title's how-to-play panel (H in a fight), a kinetic card's details (hover it), and the deck inspector (I) show a kinetic gun's flight from each band.
 
-**Evidence.** Typecheck, all 85 tests and the build pass. I looked at the screenshots myself:
-- `npm run shots -- --seed 1 --keys E --turns 3,5,end`: you Thrust in every turn, against an Ironclad. Turn 5's log has "T4 ENEMY Railgun: dodged by moving": the Railgun fired at Close, landing at once, missed your Thrust, clamped at Close.
-- `npm run shots -- --watch --seed 7 --turns 2,3,4,5`: turn 4's log has "T3 YOU Railgun launched: 4 damage, lands T5", a Railgun fired from Long flying two turns.
+**Evidence.** After the rebase, typecheck, all 139 tests and the build pass, and `npm run wiki` changes nothing. I looked at each screenshot myself:
+- `npm run shots -- --screen title`: the how-to-play table's KINETIC row shows L 2, M 1, C ! under LANDS, with the kinetic sentence below it. The stash card is a Railgun in slice 04's detail panel: a badge beside each band's damage (4 ②, 7 ①, 4 !), and the per-band "Lands" line.
+- `npm run shots -- --screen loot`: energy weapons' panels keep one "!" badge and "Lands the turn it fires."
+- `npm run shots -- --seed 2 --keys I --turns 1`: the deck inspector of a Frigate. The Autocannon and Railgun rows have a badge beside each band's damage; the Swarm Missile and Pulse Laser rows keep the single badge.
+- `npm run shots -- --watch --seed 7 --turns 3,4`: at Long, the Railgun in hand wears a "2" badge. At turn 4 the log reads "T3 YOU Railgun launched: 4 damage, lands T5", and its slug waits on the grid with "1" to go.
+- Before the rebase, `npm run shots -- --seed 1 --keys E --turns 3,5,end` (you Thrust in every turn, against an Ironclad) showed "T4 ENEMY Railgun: dodged by moving" at turn 5: a Railgun fired at Close, landing at once, missed a Thrust clamped at Close. After the rebase that seed meets a Corvette, which carries no kinetic gun.
+- The face-off: not shot. The tool shoots only at commit prompts, and by then the face-off has gone, even with `--settle 0`.
 
 Roster, `npm run roster -- --fights 4000` with `TUNING.moveDodge=0` and `=5`, seeds 1–4000; hull scores are good to ±1 point. 5 dodges every kinetic shot a moving ship takes: a hand of 5 fires at most 5. The first two columns are the first version, with kinetic always 1 turn.
 
@@ -147,4 +166,7 @@ Neither number brought the kinetic hulls back: a dearer Thrust halves the dodgin
   - Open items, Roster: the table above.
 - **Tools:** `npm run weapons` tries band layouts only; flight layouts would go well beside them. scripts/economy-sim.ts models the kinetic counter as Evasive Roll only.
 - **Teaching it on screen** (slices 03 and 04): a move's dodge plays the same effect and "DODGED" float as Evasive Roll's. A kinetic shot at Close has no mark in flight, since it lands at once. If the rules stay, a kinetic card at Close could say "lands at once", and a kinetic shot landing next turn could say "move to dodge".
+- **Screenshot tool:** it can't shoot the face-off, which plays between the commit and the next prompt. An option to shoot partway through a turn's resolution would cover it (slice 06's work, and this slice's face-off badge). Until then, look at the face-off in `npm run dev`. A face-off card's badge shows the flight at the range the turn started at; the tag under it shows the turn the shot really lands, if a maneuver moved the range.
+- **Slice 12** is building in projection.ts, at the line this slice changed (`flightOf(x.c, st.view.range)`). Whichever merges second rebases onto the other there.
+- **Wording:** the how-to-play panel says "in 2 turns" and the card details say "2 turns later" (two existing helpers, `landsIn` and `landsText`). Slice 13, which moves every sentence the player reads into one file, can make them one.
 - Out of scope but noticed: "Target Lock" is already a sensor card's name, if missiles' "can't be dodged" ever gets a name.
