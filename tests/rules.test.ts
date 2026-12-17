@@ -213,7 +213,7 @@ describe('weapon bands', () => {
       { card: 'swarm', damage: half('swarm') },
     ]);
     expect(damageAt(CARDS.torpedo, 1)).toBe(half('torpedo'));
-    expect(e.shots.map((s) => s.lands)).toEqual([1 + W.missile.flight, 1 + W.missile.flight]); // flight is the kind's, at any band
+    expect(e.shots.map((s) => s.lands)).toEqual([1 + W.missile.flight[1], 1 + W.missile.flight[1]]); // the flight from Medium, where they fired
 
     const f = encounter(2, { hand: ['torpedo'] }, {});
     exchange(f, { cards: [0] }, {});
@@ -232,12 +232,13 @@ describe('weapon bands', () => {
     expect(launched(e)).toEqual([{ card: 'railgun', damage: Math.round(dmg('railgun') * 0.5) + CARDS.lock.lock! }]);
   });
 
-  it('the threat counts damage at the current band; atOnce counts only shots that land the turn they fire', () => {
+  it('the threat counts damage at the current band; atOnce counts only shots that land the turn they fire there', () => {
     W.kinetic.bands = [0, 1, 1];
     W.energy.bands = [0, 0.5, 1];
     const hand: CardId[] = ['railgun', 'lance'];
     expect(maxVolley(hand, 1, 9)).toBe(dmg('railgun') + damageAt(CARDS.lance, 1));
     expect(maxVolley(hand, 1, 9, true)).toBe(damageAt(CARDS.lance, 1));
+    expect(maxVolley(hand, 2, 9, true)).toBe(dmg('railgun') + dmg('lance')); // kinetic lands at once from Close
     expect(maxVolley(hand, 0, 9)).toBe(0);
   });
 });
@@ -248,7 +249,7 @@ describe('weapon timing', () => {
   it('a missile lands two turns after launch, wherever the ships are by then', () => {
     const e = encounter(0, { hand: ['torpedo'] }, {});
     exchange(e, { cards: [0] }, {});
-    expect(e.shots).toEqual([{ from: 0, card: 'torpedo', damage: dmg('torpedo'), launched: 1, lands: 1 + W.missile.flight }]);
+    expect(e.shots).toEqual([{ from: 0, card: 'torpedo', damage: dmg('torpedo'), launched: 1, lands: 1 + W.missile.flight[0] }]);
     expect(e.ships[1].hp).toBe(18);
     nextTurn(e);
     exchange(e, { thrust: 1 }, { thrust: 1 }); // range Long → Close
@@ -288,6 +289,48 @@ describe('weapon timing', () => {
       [3, 'laser'],
     ]);
     expect(e.ships[1].hp).toBe(30 - dmg('torpedo') - dmg('railgun') - dmg('laser'));
+  });
+
+  it('a kinetic shot flies by distance: two turns from Long, one from Medium, at once from Close', () => {
+    expect(W.kinetic.flight).toEqual([2, 1, 0]);
+    W.kinetic.bands = [1, 1, 1];
+    for (const r of [0, 1, 2] as RangeIndex[]) {
+      const e = encounter(r, { hand: ['railgun'] }, {});
+      exchange(e, { cards: [0] }, {});
+      expect(e.events).toContainEqual(expect.objectContaining({ type: 'launched', card: 'railgun', lands: 1 + W.kinetic.flight[r] }));
+      expect(e.ships[1].hp).toBe(r === 2 ? 18 - dmg('railgun') : 18);
+    }
+  });
+
+  it('a kinetic shot fired at Close can be dodged the turn it fires, by Evasive Roll or a move, as a guess', () => {
+    W.kinetic.bands = [1, 1, 1];
+    const fire = (them: Partial<Commit>, hand: CardId[] = []) => {
+      const e = encounter(2, { hand: ['railgun'] }, { hand });
+      exchange(e, { cards: [0] }, them);
+      return e;
+    };
+    const rolled = fire({ cards: [0] }, ['evasive']);
+    const juked = fire({ thrust: 1 }); // at Close already: still a move
+    for (const [e, by] of [[rolled, 'card'], [juked, 'move']] as const) {
+      expect(e.ships[1].hp).toBe(18);
+      expect(e.events).toContainEqual(expect.objectContaining({ type: 'dodged', card: 'railgun', by }));
+    }
+    // Moving out of Close puts the shot at Medium: it flies a turn instead, and lands unless the target moves again.
+    const out = fire({ thrust: -1 });
+    expect(out.range).toBe(1);
+    expect(out.ships[1].hp).toBe(18);
+    expect(out.shots).toMatchObject([{ card: 'railgun', lands: 2 }]);
+  });
+
+  it('a move dodges one kinetic shot, and stacks with Evasive Roll: two fired at Close, both dodged', () => {
+    W.kinetic.bands = [1, 1, 1];
+    const e = encounter(2, { hand: ['railgun', 'autocannon'], energy: 9 }, { hand: ['evasive'] });
+    exchange(e, { cards: [0, 1] }, { cards: [0], thrust: 1 });
+    expect(e.ships[1].hp).toBe(18);
+    expect(e.events.filter((ev) => ev.type === 'dodged')).toMatchObject([
+      { card: 'railgun', by: 'card' },
+      { card: 'autocannon', by: 'move' },
+    ]);
   });
 
   it('Target Lock is counted at launch', () => {

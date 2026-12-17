@@ -66,12 +66,24 @@ describe('how to play', () => {
     for (const row of rows) {
       const w = TUNING.weapons[row.kind];
       expect(row.shares).toEqual(w.bands.map(share));
-      expect(row.flight).toBe(w.flight);
+      expect(row.flight).toEqual(w.flight);
     }
     expect(rows[0].stoppedBy).toBe(CARDS.pointDefense.name);
     expect(rows[1].stoppedBy).toBe(CARDS.evasive.name);
     tune('TUNING.weapons.missile.bands.2', 0);
     expect(kindRows()[0].shares[2]).toBe('—');
+  });
+
+  it('says when a kind whose flight differs by band lands from each, and tables the rest in one phrase', () => {
+    for (const [r, n] of [2, 1, 0].entries()) tune(`TUNING.weapons.kinetic.flight.${r}`, n);
+    for (const r of [0, 1, 2]) tune(`TUNING.weapons.missile.flight.${r}`, 2);
+    const [missile, kinetic] = kindRows();
+    expect([missile.byBand, missile.lands]).toEqual([false, 'in 2 turns']);
+    expect([kinetic.byBand, kinetic.lands]).toEqual([true, 'by distance']);
+    expect(helpText()).toContain('Kinetic shots land in 2 turns from Long, next turn from Medium and at once from Close.');
+    for (const r of [0, 1, 2]) tune(`TUNING.weapons.kinetic.flight.${r}`, 1);
+    expect(kindRows()[1].lands).toBe('next turn');
+    expect(helpText()).not.toContain('shots land');
   });
 });
 

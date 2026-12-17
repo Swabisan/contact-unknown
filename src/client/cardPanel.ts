@@ -7,7 +7,7 @@
  */
 import * as Phaser from 'phaser';
 import { CARDS, type CardId, type RangeIndex } from '../data/tuning';
-import { bestRange, cardEffects, counterCard, counters, damageAt, firesAt, flightOf } from '../rules/cards';
+import { bestRange, cardEffects, counterCard, counters, damageAt, firesAt, flightByBand, flightOf } from '../rules/cards';
 import { cardText, effectLabel, landsText, reachText, stopText } from '../rules/describe';
 import { FONT, bandIcon, counterIcon, effectIcon, kindIcon, tackleIcon, timeBadge } from './icons';
 import { hex, mix, P } from './palette';
@@ -83,8 +83,17 @@ export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Cont
   y += body.height + 10;
 
   if (c.type === 'weapon') {
-    y += bandRow(scene, into, g, o, left, y, inner, (r) => String(damageAt(c, r)), (r) => (r === bestRange(c) ? kind! : P.text), (r) => r === bestRange(c)) + 8;
-    y += row(y, (cx, cy) => timeBadge(scene, into, cx, cy, flightOf(c), kind!), landsText(c)) + 6;
+    // A kind whose flight differs by band (kinetic) shows each band's beside its damage; any other, one badge.
+    const byBand = flightByBand(c);
+    const perBand = (r: RangeIndex, cx: number, cy: number) => timeBadge(scene, into, cx + 22, cy, flightOf(c, r), kind!, 7);
+    y += bandRow(scene, into, g, o, left, y, inner, (r) => String(damageAt(c, r)), (r) => (r === bestRange(c) ? kind! : P.text), (r) => r === bestRange(c), byBand ? perBand : undefined) + 8;
+    y += row(
+      y,
+      (cx, cy) => {
+        if (!byBand) timeBadge(scene, into, cx, cy, flightOf(c, bestRange(c)), kind!);
+      },
+      landsText(c),
+    ) + 6;
     // The icon a shot in flight wears for the card that stops it; none when only shields do.
     y += row(y, (cx, cy) => counterCard(c.kind!) && counterIcon(g, c.kind!, cx, cy, 14, hex(P.text)), stopText(c));
   } else {
@@ -135,6 +144,8 @@ function bandRow(
   value: (r: RangeIndex) => string,
   color: (r: RangeIndex) => string,
   big: (r: RangeIndex) => boolean,
+  /** Something to draw beside each band's value, centered on (cx, cy) of the value. */
+  beside?: (r: RangeIndex, cx: number, cy: number) => void,
 ): number {
   const h = 46;
   const cw = w / 3;
@@ -149,6 +160,7 @@ function bandRow(
     const t = scene.add.text(cx, top + h - 13, value(r), { fontFamily: FONT, fontSize: big(r) ? '19px' : '14px', color: color(r) });
     t.setOrigin(0.5, 0.5);
     into.add(t);
+    beside?.(r, cx, top + h - 13);
   }
   return h;
 }

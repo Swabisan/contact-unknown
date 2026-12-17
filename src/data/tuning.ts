@@ -30,7 +30,7 @@ export interface CardDef {
   // shield
   shield?: number; // blocks this much damage landing on you this turn
   intercept?: number; // destroys this many missiles landing on you this turn, the hardest first
-  // weapon: fires where its kind's band factor is above 0; its shot lands after the kind's flight time
+  // weapon: fires where its kind's band factor is above 0; its shot lands after its kind's flight time from the band it fires at
   kind?: WeaponKind;
   damage?: number; // at a band factor of 1
   // tackle: fires at TUNING.tackle.ranges and lands at once; its effect applies to the enemy next turn
@@ -56,7 +56,7 @@ const CARD_TABLE = {
   aegis: { name: 'Aegis Screen', type: 'shield', cost: 2, shield: 6, text: 'Block {shield} damage this turn.' },
   pointDefense: { name: 'Point Defense', type: 'shield', cost: 1, intercept: 1, text: 'Destroy the {intercept} hardest missile{s:intercept} landing on you this turn.' },
 
-  // Weapons fire last, at the range left after maneuvers, hardest in their kind's own band, and land when their kind's flight time is up.
+  // Weapons fire last, at the range left after maneuvers, hardest in their kind's own band, and land when their kind's flight time from that band is up.
   // The slower the kind, the more damage per energy: the target sees it coming.
   swarm: { name: 'Swarm Missile', type: 'weapon', kind: 'missile', cost: 1, damage: 4, text: '{damage} damage at {best}, less elsewhere.' },
   torpedo: { name: 'Torpedo', type: 'weapon', kind: 'missile', cost: 2, damage: 9, text: '{damage} damage at {best}, less elsewhere.' },
@@ -148,14 +148,16 @@ export const TUNING = {
   /**
    * Each weapon kind's rules for the range bands. `bands` scales the card's damage at
    * Long, Medium and Close: 1 full, 0.5 half (rounded, at least 1), 0 can't fire there.
-   * Target Lock adds after the scaling. `flight` is turns from launch to impact (0: the same turn).
+   * Target Lock adds after the scaling. `flight` is turns from launch to impact when fired at
+   * Long, Medium and Close (0: the same turn).
    * Steep falloff (decided 2026-12-15): every kind fires everywhere, full in its own band,
-   * half one band off, a quarter two off.
+   * half one band off, a quarter two off. Kinetic flight by distance (slice 08, 2026-12-16):
+   * 2 turns from Long, 1 from Medium, at once from Close, where only a dodge can meet it.
    */
   weapons: {
-    missile: { bands: [1, 0.5, 0.25], flight: 2 },
-    kinetic: { bands: [0.5, 1, 0.5], flight: 1 },
-    energy: { bands: [0.25, 0.5, 1], flight: 0 },
+    missile: { bands: [1, 0.5, 0.25], flight: [2, 2, 2] },
+    kinetic: { bands: [0.5, 1, 0.5], flight: [2, 1, 0] },
+    energy: { bands: [0.25, 0.5, 1], flight: [0, 0, 0] },
   },
   tackle: { ranges: [1, 2] as RangeIndex[] }, // where Tackle cards fire
   brace: { cost: 1, shield: 2 },

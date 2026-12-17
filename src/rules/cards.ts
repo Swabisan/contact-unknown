@@ -33,14 +33,22 @@ export function bestRange(c: CardDef): RangeIndex {
   return RANGES.reduce((best, r) => (bandFactor(c, r) > bandFactor(c, best) ? r : best), RANGES[0]);
 }
 
-/** Turns from launch until a weapon's shot lands: 0 lands the turn it fires. */
-export function flightOf(c: CardDef): number {
-  return c.type === 'weapon' ? TUNING.weapons[c.kind!].flight : 0;
+/** Turns from launch until a weapon's shot fired at `range` lands: its kind's flight from that band. 0 lands the turn it fires. */
+export function flightOf(c: CardDef, range: RangeIndex): number {
+  return c.type === 'weapon' ? (TUNING.weapons[c.kind!].flight[range] ?? 0) : 0;
 }
 
-/** A weapon whose shot lands the turn it fires, so no counter or warning can meet it. */
-export function landsAtOnce(c: CardDef): boolean {
-  return c.type === 'weapon' && flightOf(c) === 0;
+/** A weapon whose flight differs by the band it fires from (kinetic: by distance), so a full view of it shows each band's. */
+export function flightByBand(c: CardDef): boolean {
+  return new Set(rangesOf(c).map((r) => flightOf(c, r))).size > 1;
+}
+
+/**
+ * A weapon whose shot fired at `range` lands the turn it fires, with no warning: energy weapons,
+ * and kinetic ones at Close. Only a shield, or a dodge for a kinetic shot, can meet it, and only by a guess.
+ */
+export function landsAtOnce(c: CardDef, range: RangeIndex): boolean {
+  return c.type === 'weapon' && flightOf(c, range) === 0;
 }
 
 /**

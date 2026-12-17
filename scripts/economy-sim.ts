@@ -59,8 +59,8 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const clampRange = (r: number): RangeIndex => Math.max(0, Math.min(2, r)) as RangeIndex;
 const RANGES: RangeIndex[] = [0, 1, 2];
 const fires = (c: CardDef, r: RangeIndex) => c.type === 'weapon' && firesAt(c, r);
-/** Some weapon kind fires at r and lands the same turn (energy weapons, at Close by default). */
-const instantAt = (r: RangeIndex) => WEAPON_KINDS.some((k) => TUNING.weapons[k].flight === 0 && TUNING.weapons[k].bands[r] > 0);
+/** Some weapon kind fires at r and lands the same turn (energy weapons, and kinetic at Close). */
+const instantAt = (r: RangeIndex) => WEAPON_KINDS.some((k) => TUNING.weapons[k].flight[r] === 0 && TUNING.weapons[k].bands[r] > 0);
 const WEAPONS = Object.values(CARDS).filter((c) => c.type === 'weapon');
 const AVG_HIT = sum(WEAPONS.map((c) => c.damage!)) / WEAPONS.length;
 const DMG_PER_ENERGY = Math.max(...WEAPONS.map((c) => c.damage! / Math.max(1, c.cost)));
@@ -473,8 +473,10 @@ function economyLines(): string[] {
     .map((c) => `${c.name} ${c.shield ? c.shield : c.dodge ? `dodges ${c.dodge} kinetic` : `stops ${c.intercept} missile`} (${e(c.cost)})`);
   const weapons = WEAPONS.map((c) => {
     const w = TUNING.weapons[c.kind!];
-    const at = RANGES.filter((r) => firesAt(c, r)).map((r) => `${RANGE_NAMES[r][0]}${damageAt(c, r)}`);
-    return `${c.name} ${c.damage} (${e(c.cost)}, ${c.kind} at ${at.join(' ')}, lands +${w.flight})`;
+    const from = RANGES.filter((r) => firesAt(c, r));
+    const at = from.map((r) => `${RANGE_NAMES[r][0]}${damageAt(c, r)}`);
+    const flights = [...new Set(from.map((r) => `+${w.flight[r]}`))];
+    return `${c.name} ${c.damage} (${e(c.cost)}, ${c.kind} at ${at.join(' ')}, lands ${flights.length > 1 ? from.map((r) => `+${w.flight[r]}`).join('/') : flights[0]})`;
   });
   const lock = cards.find((c) => c.lock);
   const scan = cards.find((c) => c.scan);

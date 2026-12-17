@@ -40,8 +40,11 @@ export interface KindRow {
   shares: string[];
   /** The bands where it deals full damage. */
   full: RangeIndex[];
-  /** Turns from launch until it lands: 0 lands the turn it fires. */
-  flight: number;
+  /** Turns from launch until it lands, fired from Long, Medium and Close: 0 lands the turn it fires. */
+  flight: number[];
+  /** Its flight differs by the band it fires from (kinetic: by distance). */
+  byBand: boolean;
+  /** When it lands, short: 'next turn', or 'by distance' when byBand. */
   lands: string;
   /** The card that stops it as it lands, or what else can. */
   stoppedBy: string;
@@ -73,20 +76,36 @@ export function landsIn(flight: number): string {
   return `in ${flight} turns`;
 }
 
+/** The bands a weapon kind fires from. */
+const firesFrom = (kind: WeaponKind) => RANGES.filter((r) => (TUNING.weapons[kind].bands[r] ?? 0) > 0);
+
 export function kindRows(): KindRow[] {
   return WEAPON_KINDS.map((kind) => {
     const w = TUNING.weapons[kind];
     const top = Math.max(...w.bands);
     const stop = counterCard(kind);
+    const byBand = new Set(firesFrom(kind).map((r) => w.flight[r])).size > 1;
     return {
       kind,
       shares: RANGES.map((r) => share(w.bands[r] ?? 0)),
       full: RANGES.filter((r) => w.bands[r] === top),
-      flight: w.flight,
-      lands: landsIn(w.flight),
+      flight: [...w.flight],
+      byBand,
+      lands: byBand ? 'by distance' : landsIn(w.flight[firesFrom(kind)[0] ?? 0]),
       stoppedBy: stop ? CARDS[stop].name : 'only shields',
     };
   });
+}
+
+/** When the kinds whose flight differs by band land from each: "Kinetic shots land in 2 turns from Long, next turn from Medium and at once from Close." */
+export function distanceText(): string {
+  return kindRows()
+    .filter((row) => row.byBand)
+    .map((row) => {
+      const from = firesFrom(row.kind).map((r) => `${landsIn(row.flight[r])} from ${RANGE_NAMES[r]}`);
+      return `${row.kind[0].toUpperCase()}${row.kind.slice(1)} shots land ${joinAnd(from)}.`;
+    })
+    .join(' ');
 }
 
 /** What the sensors show at each band, in words: "at Long the hull class, at Medium their deck list, ...". */
@@ -148,7 +167,7 @@ export function helpSections(): HelpSection[] {
       kinds: true,
       lines: [
         { text: `Range is ${ranges}; both ships' Thrusts add up. Weapons hit hardest in their own band:` },
-        { text: "Shields block any kind, the turn they're up." },
+        { text: [distanceText(), "Shields block any kind, the turn they're up."].filter(Boolean).join(' ') },
         { text: sensorText() },
         { text: `Tackle (${tackle.join(', ')}) fires at ${tackleAt} and hinders the enemy's movement next turn. A Jammer breaks it.` },
       ],

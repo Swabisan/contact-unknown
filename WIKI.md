@@ -46,7 +46,7 @@ A weapon's kind sets its damage at each range (a share of the card's damage, rou
 | Kind | Hits hardest at | Long | Medium | Close | Lands | Stopped by |
 | --- | --- | --- | --- | --- | --- | --- |
 | **missile** | Long | 100% | 50% | 25% | 2 turns later | Point Defense, shields |
-| **kinetic** | Medium | 50% | 100% | 50% | 1 turn later | Evasive Roll, your own move, shields |
+| **kinetic** | Medium | 50% | 100% | 50% | 2 turns later from Long, 1 turn later from Medium, at once from Close | Evasive Roll, your own move, shields |
 | **energy** | Close | 25% | 50% | 100% | at once | shields |
 
 ## Cards
@@ -61,8 +61,8 @@ Damage at each range, before Target Lock; the bold number is the range where it 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **Swarm Missile** | missile | 1 | **4** | 2 | 1 | 2 turns later | 4.0 | Frigate (core ×1, pool 1), Monitor (core ×2, pool 1) |
 | **Torpedo** | missile | 2 | **9** | 5 | 2 | 2 turns later | 4.5 | Frigate (pool 1), Monitor (core ×2, pool 1), Ironclad (core ×1, pool 1) |
-| **Autocannon** | kinetic | 1 | 2 | **4** | 2 | 1 turn later | 4.0 | Corvette (pool 1), Frigate (core ×1, pool 2), Interdictor (core ×1, pool 1) |
-| **Railgun** | kinetic | 2 | 4 | **7** | 4 | 1 turn later | 3.5 | Frigate (core ×2, pool 1), Monitor (pool 1), Interdictor (core ×2, pool 1), Ironclad (core ×1, pool 1) |
+| **Autocannon** | kinetic | 1 | 2 | **4** | 2 | 2 turns later from Long, 1 turn later from Medium, at once from Close | 4.0 | Corvette (pool 1), Frigate (core ×1, pool 2), Interdictor (core ×1, pool 1) |
+| **Railgun** | kinetic | 2 | 4 | **7** | 4 | 2 turns later from Long, 1 turn later from Medium, at once from Close | 3.5 | Frigate (core ×2, pool 1), Monitor (pool 1), Interdictor (core ×2, pool 1), Ironclad (core ×1, pool 1) |
 | **Pulse Laser** | energy | 1 | 1 | 2 | **3** | at once | 3.0 | Corvette (core ×2, pool 2), Frigate (core ×1, pool 2), Interdictor (core ×1, pool 2) |
 | **Siege Lance** | energy | 2 | 2 | 3 | **6** | at once | 3.0 | Corvette (core ×1, pool 2), Interdictor (pool 1), Ironclad (core ×1, pool 1) |
 

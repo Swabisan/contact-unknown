@@ -95,13 +95,16 @@ describe('the action language', () => {
 });
 
 describe('detail words', () => {
-  it('say when a weapon lands, from its kind’s flight time', () => {
-    withNumbers([[TUNING.weapons.missile, { flight: 3 }]], () => {
-      expect(flightOf(CARDS.torpedo)).toBe(3);
+  it('say when a weapon lands, from its kind’s flight time from each band', () => {
+    withNumbers([[TUNING.weapons.missile, { flight: [3, 3, 3] }]], () => {
+      expect(flightOf(CARDS.torpedo, 0)).toBe(3);
       expect(landsText(CARDS.torpedo)).toBe('Lands 3 turns after it fires.');
     });
-    withNumbers([[TUNING.weapons.kinetic, { flight: 1 }]], () => expect(landsText(CARDS.railgun)).toBe('Lands next turn.'));
-    withNumbers([[TUNING.weapons.energy, { flight: 0 }]], () => expect(landsText(CARDS.lance)).toBe('Lands the turn it fires.'));
+    withNumbers([[TUNING.weapons.kinetic, { flight: [1, 1, 1] }]], () => expect(landsText(CARDS.railgun)).toBe('Lands next turn.'));
+    withNumbers([[TUNING.weapons.energy, { flight: [0, 0, 0] }]], () => expect(landsText(CARDS.lance)).toBe('Lands the turn it fires.'));
+    withNumbers([[TUNING.weapons.kinetic, { flight: [2, 1, 0], bands: [0.5, 1, 0.5] }]], () =>
+      expect(landsText(CARDS.railgun)).toBe('Lands 2 turns later from Long, next turn from Medium, at once from Close.'),
+    );
   });
 
   it('name what stops a shot, or only shields', () => {

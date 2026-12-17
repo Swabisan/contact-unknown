@@ -20,7 +20,7 @@ export const HELP_PANEL = { w: 760, h: 700 };
 const PAD = 22;
 const ROW = 22; // the kinds table's rows
 /** The table's columns, from the text's left edge: each band's share, when it lands, what stops it. */
-const COL = { band: 150, bandGap: 52, lands: 318, stop: 450 };
+const COL = { band: 150, bandGap: 52, lands: 318, landsGap: 40, stop: 450 };
 
 /**
  * Draw the panel with its top left at (x, y). `hint` goes top right (how to close it). Its text
@@ -92,8 +92,17 @@ function kindsTable(scene: Phaser.Scene, into: Container, g: Phaser.GameObjects.
       const full = row.full.includes(r as RangeIndex);
       addText(scene, into, x + COL.band + r * COL.bandGap, cy, s, 13, full ? color : P.text).setOrigin(0.5, 0.5);
     });
-    timeBadge(scene, into, x + COL.lands, cy, row.flight, color);
-    word(x + COL.lands + 14, cy, row.lands, P.text, 13);
+    if (row.byBand) {
+      // Its flight from each band: the band's key cap, then the turns to impact.
+      ([0, 1, 2] as RangeIndex[]).forEach((r) => {
+        const bx = x + COL.lands + r * COL.landsGap;
+        bandIcon(g, r, bx - 4, cy, 11, hex(P.dim));
+        timeBadge(scene, into, bx + 12, cy, row.flight[r], color);
+      });
+    } else {
+      timeBadge(scene, into, x + COL.lands, cy, row.flight[0], color);
+      word(x + COL.lands + 14, cy, row.lands, P.text, 13);
+    }
     const stopper = counterCard(row.kind);
     if (stopper) {
       counterIcon(g, row.kind, x + COL.stop, cy, 13, hex(P.you));

@@ -1,6 +1,6 @@
 /** Short text for log lines and result screens. Shared by the rules and the client. */
 import { CARDS, PERSONAS, RANGE_NAMES, type CardDef, type CardId, type WeaponKind } from '../data/tuning';
-import { bestRange, counterCard, flightOf, rangesOf, type CardEffect } from './cards';
+import { bestRange, counterCard, flightByBand, flightOf, rangesOf, type CardEffect } from './cards';
 import { other, type GameEvent, type LogLine, type NamedCard, type Pilot, type Played, type Side } from './types';
 
 /**
@@ -55,7 +55,7 @@ export function describeEvent(ev: GameEvent): { actor: Side | null; text: string
     case 'pulled':
       return { actor: ev.side, text: `pulled ${plural(ev.bands, 'band')} closer by ${CARDS.tractor.name}` };
     case 'launched':
-      // An energy weapon lands at once: its hit line says it all.
+      // A shot that lands at once (energy, kinetic at Close): its hit or dodge line says it all.
       return ev.lands > ev.turn
         ? { actor: ev.side, text: `${CARDS[ev.card].name} launched: ${ev.damage} damage, lands T${ev.lands}` }
         : null;
@@ -143,12 +143,20 @@ const RANGE_LIST = (rs: readonly number[]) => {
   return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 };
 
-/** When a weapon's shot lands, in words. */
+/**
+ * When a weapon's shot lands, in words: one sentence when its kind's flight is the same from every
+ * band it fires from, else the flight from each (kinetic: by distance).
+ */
 export function landsText(c: CardDef): string {
-  const n = flightOf(c);
-  if (n <= 0) return 'Lands the turn it fires.';
-  if (n === 1) return 'Lands next turn.';
-  return `Lands ${n} turns after it fires.`;
+  const from = rangesOf(c);
+  if (!flightByBand(c)) {
+    const n = flightOf(c, from[0] ?? 0);
+    if (n <= 0) return 'Lands the turn it fires.';
+    if (n === 1) return 'Lands next turn.';
+    return `Lands ${n} turns after it fires.`;
+  }
+  const when = (n: number) => (n <= 0 ? 'at once' : n === 1 ? 'next turn' : `${n} turns later`);
+  return `Lands ${from.map((r) => `${when(flightOf(c, r))} from ${RANGE_NAMES[r]}`).join(', ')}.`;
 }
 
 /** What can stop a weapon's shot, in words: the card that stops its kind as it lands, or only shields. */

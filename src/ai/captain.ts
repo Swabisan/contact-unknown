@@ -52,12 +52,12 @@ export function preferredRange(build: CardId[], closeBias: number): RangeIndex {
 /**
  * A rough guess at what a deck fires in one turn when the hand is hidden: its best
  * weapons at `range` for `energy`, scaled by the share of the deck a hand holds.
- * With `atOnce`, only weapons whose shots land the turn they fire.
+ * With `atOnce`, only weapons whose shots land the turn they fire at `range`.
  */
 function expectedVolley(deck: readonly CardId[], range: RangeIndex, energy: number, deckSize = deck.length, atOnce = false): number {
   const guns = deck
     .map((id) => CARDS[id])
-    .filter((c) => firesAt(c, range) && c.type === 'weapon' && (!atOnce || landsAtOnce(c)))
+    .filter((c) => firesAt(c, range) && c.type === 'weapon' && (!atOnce || landsAtOnce(c, range)))
     .sort((a, b) => damageAt(b, range) / Math.max(1, b.cost) - damageAt(a, range) / Math.max(1, a.cost));
   let left = energy;
   let damage = 0;
@@ -130,11 +130,19 @@ function bothMoved(v: PlayerView): boolean {
 /** Damage of the `n` hardest shots in `shots`. */
 const hardest = (shots: ShotView[], n: number) => sum(shots.map((s) => s.damage).sort((a, b) => b - a).slice(0, n));
 
-/** What a commit's Point Defense and dodges (Evasive Roll's, and its move's: dodgesByMove) stop of the shots `landing`. */
+/** Kinetic shots a commit dodges: its cards' (Evasive Roll) and its move's (dodgesByMove). */
+const dodgesOf = (defs: readonly CardDef[], thrust: number) => sum(defs.map((x) => x.dodge ?? 0)) + dodgesByMove(thrust, defs);
+
+/** What a commit's Point Defense and dodges stop of the shots `landing`. */
 function countered(defs: readonly CardDef[], thrust: number, landing: ShotView[]): number {
   const of = (kind: WeaponKind) => landing.filter((s) => CARDS[s.card].kind === kind);
-  const dodges = sum(defs.map((x) => x.dodge ?? 0)) + dodgesByMove(thrust, defs);
-  return hardest(of('missile'), sum(defs.map((x) => x.intercept ?? 0))) + hardest(of('kinetic'), dodges);
+  return hardest(of('missile'), sum(defs.map((x) => x.intercept ?? 0))) + hardest(of('kinetic'), dodgesOf(defs, thrust));
+}
+
+/** The hardest kinetic shot the enemy could fire at `r` that lands at once (at Close): from their hand once seen, else their deck. */
+function kineticAtOnce(v: PlayerView, r: RangeIndex): number {
+  const cards = v.enemy.hand ?? enemyDeck(v).cards;
+  return Math.max(0, ...cards.map((id) => CARDS[id]).filter((c) => c.kind === 'kinetic' && landsAtOnce(c, r)).map((c) => damageAt(c, r)));
 }
 
 /** Every commit of cards, Thrust and Brace: up to 2^5 card sets × 3 × 2. */
@@ -252,6 +260,8 @@ export class Captain implements Controller {
     const lock = sum(defs.map((x) => x.lock ?? 0));
     const landing = v.incoming.filter((s) => s.landsIn === 0);
     const stopped = countered(defs, c.thrust, landing);
+    // Dodges the kinetic shots landing now leave over, for one fired at Close that lands at once.
+    const spare = Math.max(0, dodgesOf(defs, c.thrust) - landing.filter((s) => CARDS[s.card].kind === 'kinetic').length);
     const shield = (c.brace ? TUNING.brace.shield : 0) + sum(defs.map((x) => x.shield ?? 0));
     const hurt = v.me.hp < v.me.startHp * d.hurtBelow;
     const guardWorth = d.guardWorth + (hurt ? d.hurtGuardBonus : 0);
@@ -262,13 +272,16 @@ export class Captain implements Controller {
       // Attack: what it launches there, and whether what lands this turn finishes them.
       const guns = defs.filter((x) => x.type === 'weapon' && firesAt(x, r));
       const attack = sum(guns.map((g) => damageAt(g, r) + lock));
-      const landsNow = outgoingNow + sum(guns.filter(landsAtOnce).map((g) => damageAt(g, r) + lock));
+      const landsNow = outgoingNow + sum(guns.filter((g) => landsAtOnce(g, r)).map((g) => damageAt(g, r) + lock));
       const finish = landsNow >= v.enemy.hp ? d.finishWorth : 0;
-      // Guard: what counters and shields stop of the shots landing now, and of a volley it expects there that lands at once.
-      const energyFear = v.enemy.hand
-        ? maxVolley(v.enemy.hand, r, v.enemy.energy ?? TUNING.energyMax, true)
+      // Guard: what counters and shields stop of the shots landing now, and of a volley it expects there that
+      // lands at once (energy, and kinetic at Close, where a spare dodge meets the hardest kinetic shot).
+      const seen = !!v.enemy.hand;
+      const fear = seen
+        ? maxVolley(v.enemy.hand!, r, v.enemy.energy ?? TUNING.energyMax, true)
         : d.closeFear * expectedVolley(enemyDeck(v).cards, r, v.enemy.energy ?? TYPICAL_ENERGY, enemyDeck(v).size, true);
-      const blocked = stopped + Math.min(shield, sum(landing.map((s) => s.damage)) - stopped + energyFear);
+      const juked = spare > 0 ? Math.min(fear, spare * kineticAtOnce(v, r) * (seen ? 1 : d.closeFear)) : 0;
+      const blocked = stopped + juked + Math.min(shield, sum(landing.map((s) => s.damage)) - stopped + fear - juked);
       // Range: ending away from where it heads costs; Station Keep there also holds the enemy.
       const range = -d.rangeWorth * Math.abs(r - target) + (anchored && r === target ? d.rangeWorth / 2 : 0);
       // Tackle: a Scrambler, half for a Web, and half for a Tractor when it wants them closer.

@@ -423,7 +423,7 @@ function shieldPhase(e: Encounter, p: Plays): Guard[] {
 
 /**
  * 4. Weapons, fired at the range the maneuvers left: each launches a shot with its damage
- * at that band, landing after its kind's flight time, and Tackle lands at once. Then every shot due this
+ * at that band, landing after its kind's flight time from that band, and Tackle lands at once. Then every shot due this
  * turn lands, oldest first. Returns the hull damage each ship takes.
  */
 function weaponPhase(e: Encounter, p: Plays, locks: number[], guards: Guard[]): number[] {
@@ -441,7 +441,7 @@ function weaponPhase(e: Encounter, p: Plays, locks: number[], guards: Guard[]): 
         tackle[t].scramble ||= !!c.scramble;
         emit(e, { type: 'tackled', side: s, target: t, card });
       } else {
-        const shot = { from: s, card, damage: damageAt(c, e.range) + locks[s], launched: e.turn, lands: e.turn + flightOf(c) };
+        const shot = { from: s, card, damage: damageAt(c, e.range) + locks[s], launched: e.turn, lands: e.turn + flightOf(c, e.range) };
         e.shots.push(shot);
         emit(e, { type: 'launched', side: s, target: t, card, damage: shot.damage, lands: shot.lands });
       }

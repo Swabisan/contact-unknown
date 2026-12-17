@@ -131,7 +131,7 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
       x.tags.add(lerp(from, to, 0.5), e, `can't fire at ${RANGE_NAMES[st.view.range]}`, P.off);
       return;
     }
-    const flight = flightOf(x.c);
+    const flight = flightOf(x.c, st.view.range);
     const shot: ShotView = { card: x.card, damage, landsIn: flight };
     const bow = e.kind === 'missile' ? 0.22 : 0;
     if (flight <= 0) {

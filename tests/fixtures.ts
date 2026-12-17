@@ -7,17 +7,23 @@ import type { Commit, Encounter, NpcPilot, Ship } from '../src/rules/types';
 /** The layout the rules tests are written against: each weapon kind fires in one band only, at full damage. */
 export const ONE_BAND: Record<WeaponKind, number[]> = { missile: [1, 0, 0], kinetic: [0, 1, 0], energy: [0, 0, 1] };
 
+/** The flight times the rules tests are written against, from Long, Medium and Close: missiles 2, kinetic by distance, energy at once. */
+export const FLIGHT: Record<WeaponKind, number[]> = { missile: [2, 2, 2], kinetic: [2, 1, 0], energy: [0, 0, 0] };
+
 /**
- * Give every test in the calling file these weapon bands, and put tuning.ts's back after
- * each, so band experiments in tuning.ts don't break tests about other rules.
+ * Give every test in the calling file these weapon bands and flight times, and put tuning.ts's
+ * back after each, so band and flight experiments in tuning.ts don't break tests about other rules.
  */
-export function pinBands(bands: Record<WeaponKind, number[]> = ONE_BAND) {
-  const saved = WEAPON_KINDS.map((k) => TUNING.weapons[k].bands);
+export function pinBands(bands: Record<WeaponKind, number[]> = ONE_BAND, flight: Record<WeaponKind, number[]> = FLIGHT) {
+  const saved = WEAPON_KINDS.map((k) => ({ bands: TUNING.weapons[k].bands, flight: TUNING.weapons[k].flight }));
   beforeEach(() => {
-    for (const k of WEAPON_KINDS) TUNING.weapons[k].bands = [...bands[k]];
+    for (const k of WEAPON_KINDS) {
+      TUNING.weapons[k].bands = [...bands[k]];
+      TUNING.weapons[k].flight = [...flight[k]];
+    }
   });
   afterEach(() => {
-    WEAPON_KINDS.forEach((k, i) => (TUNING.weapons[k].bands = saved[i]));
+    WEAPON_KINDS.forEach((k, i) => Object.assign(TUNING.weapons[k], saved[i]));
   });
 }
 

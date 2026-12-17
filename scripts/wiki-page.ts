@@ -43,6 +43,12 @@ const table = (head: string[], rows: (string | number)[][]) => [row(head), row(h
 
 /** When a shot lands, in words. */
 const lands = (flight: number) => (flight === 0 ? 'at once' : `${plural(flight, 'turn')} later`);
+/** When a kind's shots land: one phrase when it is the same from every band, else one per band it fires from. */
+function landsFrom(flight: readonly number[], fires: (r: RangeIndex) => boolean): string {
+  const from = RANGES.filter(fires);
+  if (new Set(from.map((r) => flight[r])).size <= 1) return lands(flight[from[0] ?? 0]);
+  return from.map((r) => `${lands(flight[r])} from ${RANGE_NAMES[r]}`).join(', ');
+}
 
 /** The counter cards for a weapon kind: the cards whose stat stops that kind's shots (encounter.ts, shieldPhase). */
 const COUNTER_STAT: Partial<Record<WeaponKind, keyof CardDef>> = { missile: 'intercept', kinetic: 'dodge' };
@@ -86,7 +92,7 @@ function weaponSection(): string {
       c.kind!,
       c.cost,
       ...RANGES.map((r) => (r === best ? `**${damageAt(c, r)}**` : damageAt(c, r) || '–')),
-      lands(flightOf(c)),
+      landsFrom(RANGES.map((r) => flightOf(c, r)), (r) => damageAt(c, r) > 0),
       (damageAt(c, best) / Math.max(1, c.cost)).toFixed(1),
       foundIn(id),
     ];
@@ -217,7 +223,7 @@ export function wiki(tuningSource: string): string {
       WEAPON_KINDS.map((k) => {
         const w = TUNING.weapons[k];
         const best = RANGES.reduce((b, r) => (w.bands[r] > w.bands[b] ? r : b), RANGES[0]);
-        return [`**${k}**`, RANGE_NAMES[best], ...RANGES.map((r) => (w.bands[r] ? pct(w.bands[r]) : 'can\'t fire')), lands(w.flight), countersOf(k)];
+        return [`**${k}**`, RANGE_NAMES[best], ...RANGES.map((r) => (w.bands[r] ? pct(w.bands[r]) : 'can\'t fire')), landsFrom(w.flight, (r) => w.bands[r] > 0), countersOf(k)];
       }),
     ),
 

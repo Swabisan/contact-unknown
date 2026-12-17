@@ -5,7 +5,7 @@ import { damageAt, landsAtOnce } from './cards';
 /**
  * The most weapon damage these cards could fire at `range` for at most `energy`,
  * counting a Target Lock if one fits. With `atOnce`, only weapons whose shots land the
- * turn they fire count. Tries every subset, so keep `cards` to a hand.
+ * turn they fire at `range` count. Tries every subset, so keep `cards` to a hand.
  */
 export function maxVolley(cards: readonly CardId[], range: RangeIndex, energy: number, atOnce = false): number {
   const defs = cards.map((id) => CARDS[id]);
@@ -19,7 +19,7 @@ export function maxVolley(cards: readonly CardId[], range: RangeIndex, energy: n
       if (!(mask & (1 << i))) continue;
       const c = defs[i];
       cost += c.cost;
-      const d = atOnce && !landsAtOnce(c) ? 0 : damageAt(c, range);
+      const d = atOnce && !landsAtOnce(c, range) ? 0 : damageAt(c, range);
       if (d > 0) {
         damage += d;
         guns++;

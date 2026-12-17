@@ -27,7 +27,7 @@ import {
   type RangeIndex,
   type WeaponKind,
 } from '../data/tuning';
-import { bestRange, counters, damageAt, firesAt, flightOf, rangesOf } from '../rules/cards';
+import { bestRange, counters, damageAt, firesAt, flightByBand, flightOf, rangesOf } from '../rules/cards';
 import { cardText, describePilot } from '../rules/describe';
 import { runEncounter } from '../rules/driver';
 import { commitCost, newEncounter, rollNpc, validateCommit } from '../rules/encounter';
@@ -1444,11 +1444,14 @@ export class EncounterScene extends Phaser.Scene {
       this.label(x0, cy, `${count} × ${c.name}`, 13, kindColor(card) ?? P.text, undefined, undefined, o).setOrigin(0, 0.5);
       this.cardGlyph(g, c, x0 + INSPECTOR.glyph, cy, P.you);
       if (c.type === 'weapon') {
+        // A kind whose flight differs by band (kinetic) shows each band's beside its damage; any other, one badge.
+        const byBand = flightByBand(c);
         for (const r of [0, 1, 2] as RangeIndex[]) {
           const best = r === bestRange(c);
           this.label(cell(r), cy, String(damageAt(c, r)), 13, best ? P.kind[c.kind!] : P.text, undefined, undefined, o).setOrigin(0.5, 0.5);
+          if (byBand) timeBadge(this, o, cell(r) + 13, cy, flightOf(c, r), P.kind[c.kind!], 6);
         }
-        timeBadge(this, o, cell(2) + INSPECTOR.cellGap, cy, flightOf(c), P.kind[c.kind!]);
+        if (!byBand) timeBadge(this, o, cell(2) + INSPECTOR.cellGap, cy, flightOf(c, bestRange(c)), P.kind[c.kind!]);
       } else if (c.type === 'tackle') {
         for (const r of [0, 1, 2] as RangeIndex[]) {
           if (firesAt(c, r)) tackleIcon(g, cell(r), cy, 12, hex(P.text));
@@ -2628,7 +2631,7 @@ export class EncounterScene extends Phaser.Scene {
     else this.label(x + w - 20, y + 5, '0', 12, P.dim);
     this.label(x + 8, y + 22, c.name, 15, ink(P.bright), w - 16);
 
-    // The type line: a weapon's kind and when its shot lands; any other card's type, with the
+    // The type line: a weapon's kind and when its shot lands if fired at this band; any other card's type, with the
     // kind of shot it stops (the same icons a shot in flight wears).
     const g = this.graphics();
     const lineY = y + 52;
@@ -2636,7 +2639,7 @@ export class EncounterScene extends Phaser.Scene {
     if (c.kind) {
       kindIcon(g, c.kind, x + 14, lineY, 13, hex(ink(kind!)));
       this.label(x + 25, lineY - 8, c.kind.toUpperCase(), 12, ink(kind!));
-      timeBadge(this, this.target, right, lineY, flightOf(c), ink(kind!));
+      timeBadge(this, this.target, right, lineY, flightOf(c, o.range), ink(kind!));
     } else {
       const tackle = c.type === 'tackle';
       if (tackle) tackleIcon(g, x + 14, lineY, 13, hex(ink(P.text)));
@@ -2703,7 +2706,7 @@ export class EncounterScene extends Phaser.Scene {
     const glyph = this.cardGlyph(this.graphics(), c, x + 10, cy, P.enemy);
     if (c.type === 'weapon') {
       this.bandPair(c, range, x + 19, cy);
-      timeBadge(this, this.layer, x + w - 11, cy, flightOf(c), kind!);
+      timeBadge(this, this.layer, x + w - 11, cy, flightOf(c, range), kind!);
     } else {
       this.label(glyph ? x + 19 : x + 5, cy, c.type.toUpperCase(), 12, reaches(c, range) ? P.dim : P.off).setOrigin(0, 0.5);
     }
@@ -2719,7 +2722,7 @@ export class EncounterScene extends Phaser.Scene {
     this.label(x + 14, cy, text, 12, reaches(c, range) ? (kindColor(id) ?? P.text) : P.dim).setOrigin(0, 0.5);
     if (c.type === 'weapon') {
       this.bandPair(c, range, x + w - 46, cy);
-      timeBadge(this, this.layer, x + w - 6, cy, flightOf(c), P.kind[c.kind!]);
+      timeBadge(this, this.layer, x + w - 6, cy, flightOf(c, range), P.kind[c.kind!]);
     }
   }
 
