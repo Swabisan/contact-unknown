@@ -321,7 +321,7 @@ Reconnecting after a disconnect, skill-based matchmaking, accounts, chat, specta
   | Interdictor | 15 | 47% | 42% v Frigate, Ironclad | 52% v Corvette, Monitor |
   | Ironclad | 13 | 54% | 49% v Monitor | 58% v Interdictor |
 
-  Fights last 5.5 turns, 51% of them 4–6; 30% end in a disengage (target about 25%) and 11% with both destroyed. Personas: Kesh Marrow (reckless) 46%, Ilse Quorne (cagey) 52%, Tamsin Rook (patient) 52%, and some suit a hull better than others (Rook on the Ironclad 61%, Marrow on it 41%). A hull-18 tank was tried first: it won 77% and made fights last 6–7 turns. These are AI fights at class hull; the run's hull scale is not modeled.
+  Fights last 5.5 turns, 51% of them 4–6; 30% end in a disengage (target about 25%) and 11% with both destroyed. Personas: Kesh Marrow (reckless) 46%, Ilse Quorne (cagey) 52%, Tamsin Rook (patient) 52%, and some suit a hull better than others (Rook on the Ironclad 61%, Marrow on it 41%). A hull-18 tank was tried first: it won 77% and made fights last 6–7 turns. These are AI fights at class hull; the run's hull scale is not modeled. The hulls in this table were changed again on 2026-12-17 with kinetic dodge and the Tackle pin (the Kinetic dodge item, below); WIKI.md has today's.
 - **Kinetic dodge and flight by distance: built 2026-12-17 (slice 08), kept by the owner at merge, balance open.** Two changes the owner made in the slice's session: kinetic shots fly 2, 1 and 0 turns from Long, Medium and Close (`TUNING.weapons.kinetic.flight`), and a ship whose own move goes somewhere dodges the hardest kinetic shot landing on it (`TUNING.moveDodge` 1). `npm run roster -- --fights 4000`, hull scores:
 
   | | before | flight by distance, dodge 0 | **flight by distance, dodge 1 (merged)** |
@@ -336,7 +336,20 @@ Reconnecting after a disconnect, skill-based matchmaking, accounts, chat, specta
   | Both destroyed | 11% | 20% | **17%** |
   | Kinetic shots that hit | 83% | 89% | **50%** |
 
-  Flight by distance alone is the closest to even; with the dodge on, the kinetic hulls (Frigate, Interdictor) fall to 34–38% and the Monitor rises to 71%. The dodge is strongest at Medium, the kinetic band, where a shot is seen a turn ahead and Thrust costs 1 energy. The AI dodges, but never expects a target to move when it fires kinetic, so the sim may understate the kinetic hulls; judge by playing too. The builder's ways to rein it in, as code changes: only maneuver cards dodge, not Thrust; a move grazes (half damage); or a move dodges only if the range actually changes (so Station Keep, a Tractor and the enemy's opposite Thrust pin the target, and Tackle gets a second job). Tuning numbers alone didn't fix it in the probes.
+  Flight by distance alone is the closest to even; with the dodge on, the kinetic hulls (Frigate, Interdictor) fall to 34–38% and the Monitor rises to 71%. The dodge is strongest at Medium, the kinetic band, where a shot is seen a turn ahead and Thrust costs 1 energy. When slice 08 merged, the AI dodged but never expected a target to move when it fired kinetic; slice 15 taught it both ways. The builder's ways to rein it in, as code changes: only maneuver cards dodge, not Thrust; a move grazes (half damage); or a move dodges only if the range actually changes (so Station Keep, a Tractor and the enemy's opposite Thrust pin the target, and Tackle gets a second job). Tuning numbers alone didn't fix it in the probes.
+  - **Answered 2026-12-17 (slice 15): Tackle pins.** A ship held by any Tackle doesn't dodge by moving (Weapons, above), and the AI knows it both ways: a held ship doesn't count on a move's dodge, and a kinetic captain values landing Tackle the turn before its shots land. The pin alone didn't even the roster (Frigate 36%, Interdictor 33%, Monitor 73%), so the owner approved a retune in the slice: Monitor hull 14 → 12, Frigate 14 → 16, Interdictor 15 → 18, and more Point Defense in both kinetic hulls' pools. `npm run roster -- --fights 4000`:
+
+    | | the pin alone | hulls only | **hulls and Point Defense (built)** | Railgun 8, Autocannon 5 only |
+    |---|---|---|---|---|
+    | Corvette | 51% | 47% | **48%** | 49% |
+    | Frigate | 36% | 45% | **46%** | 43% |
+    | Monitor | 73% | 59% | **55%** | 69% |
+    | Interdictor | 33% | 46% | **53%** | 38% |
+    | Ironclad | 56% | 54% | **48%** | 51% |
+    | Turns per fight | 5.8 | 6.0 | **6.4** | 5.6 |
+    | Fights of 4–6 turns | 53% | 51% | **46%** | 52% |
+
+    Letting Tackle fire at Long too didn't help (Frigate 38%, Interdictor 30%, Monitor 75%, without the retune).
 - **Discarding: built 2026-12-15 as the Redraw** (Base actions): a clogged hand is an obstacle to play around, and a redraw trades the whole hand for energy. Its cost (2) is a first guess.
 - **Outside playtest (2026-12-15), observed by the owner:** the screen was too small: the player needed browser magnification in the itch.io embed. They didn't realize they could spend all their energy in one turn, and played one card at a time. Both call for a readability and onboarding pass.
 - **Card details on screen: planned 2026-12-15, built 2026-12-16** (slice 04; Screen, Card details), from the first playtest by the owner: a player can't tell what an enemy card does (what is a Siege Lance?). Tooltips, or a detail panel, on hover and keyboard focus for every card shown: your hand, their hand, their deck list, the deck inspector, and the cards named in the log.

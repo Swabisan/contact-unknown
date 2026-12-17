@@ -30,7 +30,7 @@ Players read these numbers as a promise. When they're wrong, the visual language
 
 ## Pointers
 - `maneuverPhase` in src/rules/encounter.ts:376 is the rule to share. It breaks a jammed ship's Tackle first, then sums each side's `thrust * TUNING.thrust.move` and the cards' `move`, adds the Tractor `pulls`, and returns early if either side's draft holds an `anchor` (Station Keep).
-- `launchDamage(card, range, lock)` and `lockOf(cards)` in src/rules/cards.ts (slice 12) give a shot's damage; `flightOf(card, range)` its flight (slice 08); `dodgesByMove` (encounter.ts) reads the same move. Slice 15 is building near it; expect a rebase there.
+- `launchDamage(card, range, lock)` and `lockOf(cards)` in src/rules/cards.ts (slice 12) give a shot's damage; `flightOf(card, range)` its flight (slice 08); `dodgesByMove` (encounter.ts) reads the same move. Slice 15 (merged) made it read the Tackle on the ship.
 - Display:
   - the projection's `Stage` in src/client/projection.ts:42 already carries `lock` (slice 12); it needs the launch band beside it;
   - `drawCardPanel` in src/client/cardPanel.ts:34 boxes "yours" among the bands;
