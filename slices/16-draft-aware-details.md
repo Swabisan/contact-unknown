@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/16-draft-aware-details
 worktree: .worktrees/16-draft-aware-details
 port: 5189
 started: 2026-12-17
+merged: 2026-12-17
 ---
 # The projection and card details show the shot your draft would fire, and the screen teaches the Tackle pin
 
