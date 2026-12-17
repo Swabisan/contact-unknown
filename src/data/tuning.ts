@@ -68,7 +68,7 @@ const CARD_TABLE = {
   // Tackle fires with the weapons and lands at once; its effect holds the enemy next turn.
   web: { name: 'Web', type: 'tackle', cost: 1, web: 2, text: "Next turn the enemy's Thrust costs {web} more energy.{pin}" },
   tractor: { name: 'Tractor', type: 'tackle', cost: 1, tractor: 1, text: 'Next turn the enemy is pulled {tractor} range band{s:tractor} closer.{pin}' },
-  scrambler: { name: 'Scrambler', type: 'tackle', cost: 2, scramble: true, text: 'Next turn: no enemy Thrust, maneuvers or disengage.{pin}' },
+  scrambler: { name: 'Scrambler', type: 'tackle', cost: 2, scramble: true, text: 'Next turn: no enemy Thrust, maneuvers or disengage.' },
 } satisfies Record<string, CardDef>;
 
 export type CardId = keyof typeof CARD_TABLE;

@@ -127,10 +127,12 @@ describe('the damage a projection shows', () => {
 describe('the Tackle pin in card text', () => {
   const tackles = CARD_ORDER.filter((id) => CARDS[id].type === 'tackle');
   const pin = () => fill(TEXT.tackle.cardPin, { pin: capital(fill(TEXT.tackle.pin, { whose: TEXT.tackle.its })) });
+  // A scrambled ship can't move, so the pin never bites under a Scrambler: its card leaves it out (the owner, 2026-12-17).
+  const pins = tackles.filter((id) => !CARDS[id].scramble);
 
-  it('is on every Tackle card while moves dodge kinetic shots, and on no other card', () => {
+  it('is on every Tackle card but the Scrambler while moves dodge kinetic shots, and on no other card', () => {
     withNumbers([[TUNING, { moveDodge: 1 }]], () => {
-      for (const id of CARD_ORDER) expect(cardText(CARDS[id]).endsWith(pin()), id).toBe(tackles.includes(id));
+      for (const id of CARD_ORDER) expect(cardText(CARDS[id]).endsWith(pin()), id).toBe(pins.includes(id));
     });
   });
 

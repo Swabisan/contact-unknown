@@ -105,7 +105,7 @@ Fire with the weapons, at Medium and Close, and land at once; the effect holds t
 | --- | --- | --- | --- |
 | **Web** | 1 | Next turn the enemy's Thrust costs 2 more energy. Its moves won't dodge kinetic shots. | Corvette (pool 1), Frigate (core ×1), Interdictor (core ×1, pool 1) |
 | **Tractor** | 1 | Next turn the enemy is pulled 1 range band closer. Its moves won't dodge kinetic shots. | Corvette (core ×1), Interdictor (pool 1) |
-| **Scrambler** | 2 | Next turn: no enemy Thrust, maneuvers or disengage. Its moves won't dodge kinetic shots. | Corvette (pool 1), Frigate (pool 1), Interdictor (core ×1, pool 1) |
+| **Scrambler** | 2 | Next turn: no enemy Thrust, maneuvers or disengage. | Corvette (pool 1), Frigate (pool 1), Interdictor (core ×1, pool 1) |
 
 ## Hull classes
 
