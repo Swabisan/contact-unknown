@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/13-text-in-one-place
 worktree: .worktrees/13-text-in-one-place
 port: 5186
 started: 2026-12-17
+merged: 2026-12-17
 ---
 # Every sentence the player reads can be rewritten in one file
 
