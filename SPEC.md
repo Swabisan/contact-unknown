@@ -73,13 +73,14 @@ A weapon's type sets where it hits hardest and when it lands (2026-12-15). Every
 
 ### Run (a session)
 
-1. Roll a random build, plus your stash card if you have one.
+1. Roll a random build, plus your stash card if you have one. The stash card rides into every new run, after a death too, until an extraction replaces it.
 2. Fight an encounter.
-   - **Win:** take your loot, a card added to your deck. Your streak goes up by 1 and your haul grows.
-   - **Disengage, or both disengage:** no loot. Your streak and haul stay the same.
+   - **Kill:** your streak goes up by 1, your haul grows, and you may pick 1 card from the enemy's deck (one of each different card it holds) to add to yours, or leave it. A pick you don't take lapses at the jump.
+   - **The enemy disengages:** a win with nothing attached. Your streak goes up by 1, with no loot and no haul.
+   - **You disengage, or both disengage:** no loot. Your streak and haul stay the same, and you have paid the toll in hull.
    - Either way, the next enemy is tougher.
-   - **Destroyed:** your build, haul and streak are gone. Go back to step 1.
-3. **Jump screen:** fight on (back to step 2), or extract. Extracting banks your haul as score and stashes 1 card for your next run, then you go back to step 1.
+   - **Destroyed** (mutual destruction included): your build, haul and streak are gone. Go back to step 1.
+3. **Jump screen:** fight on (back to step 2), or extract. Extracting banks your haul as score and stashes 1 card of your deck for your next run (naming none keeps the stash you had), then you go back to step 1.
 
 **Attrition** (2026-12-15): hull damage is permanent for the run, and nothing repairs it. Your hull is the run's clock, so the question is how far, not whether. A player should know whether their build works by encounters 3–5.
 
@@ -95,7 +96,7 @@ A weapon's type sets where it hits hardest and when it lands (2026-12-15). Every
 
 A run is a string of encounters played with one randomly rolled build.
 
-- **Win** by reducing the enemy hull to 0 (you pick 1 card from their deck) or by making them disengage (what you get for that is still open). Your streak goes up by 1 and your **haul** grows. Your streak is your rank.
+- **Win** by reducing the enemy hull to 0 (you pick 1 card from their deck) or by making them disengage (a win with nothing attached: your streak goes up, with no loot and no haul). Your streak goes up by 1 and your **haul** grows. Your streak is your rank.
 - **Escalation:** every encounter, won or run, makes the next enemy tougher and its haul bigger, with new enemy patterns rather than more hull (see Progression). Progression is horizontal for now; card upgrades or rarity are being considered.
 - **Extract** from the jump screen between fights. Your haul is banked as score, you carry **one card** (the stash) into your next run, and the run ends. The stash holds one card, and the next extraction replaces it. The stash is a single on/off switch in the data file.
 - Your best score is saved in the browser.
@@ -114,7 +115,7 @@ From the owner's progression worksheet (2026-12-15).
 - **What getting further feels like:** *composition* (building a deck that works together, and timing launches so shots land together), *power* (big hits, and banked energy spent on one big turn) and *accumulation* (haul and streak rising while hull falls).
 - **What grows:**
   - *Options* (horizontal): loot widens your deck. No card tiers yet.
-  - *Difficulty:* every encounter brings new enemy patterns rather than more hull, which would make every hit count for less. First pass: encounters 1–2 face single-type decks (a missile boat that stays at Long, a brawler that rushes to Close); 3–4 mixed decks and Tackle; 5 and on, combo decks, captains that bank energy for one big turn, and wolves whose silhouette doesn't match their build.
+  - *Difficulty:* every encounter brings new enemy patterns rather than more hull, which would make every hit count for less. First pass: encounters 1–2 face single-type decks (a missile boat that stays at Long, a brawler that rushes to Close); 3–4 mixed decks and Tackle; 5 and on, combo decks, captains that bank energy for one big turn, and wolves whose silhouette doesn't match their build. Built 2026-12-16 (slice 10) as tiers of hull classes and personas in tuning.ts (`RUN.tiers`): encounters 1–2 the Monitor and the Corvette; from 3 the Frigate and the Interdictor join; from 5 all five classes, and Tamsin Rook, the patient captain, joins the personas. The two early classes aren't strictly single-type (the Corvette's core carries a Tractor, and the Monitor's pool a Railgun): strictly single-type early contacts would need deck variants, which is new data. Wolves are not built.
     - *Hull classes for these patterns* (2026-12-16; WIKI.md has their decks): the **Monitor**, a missile boat at Long; the **Corvette**, a brawler at Close; the **Frigate**, kinetic guns at Medium with a little of everything; the **Interdictor**, a Tackle ship that keeps you from running; the **Ironclad**, a shield ship with one big gun of each kind. Any persona flies any of them.
   - *The deck:* it only grows, and its size is a strategy. A lean deck is a hard counter; a big one is a sluggish jack of all trades.
 - **Tensions:** swap to counter (the right move depends on range and what's in flight); push your luck (each fight pays more and risks everything gathered); attrition (no repair, so how far, not whether); extract or go deeper (the build is lost on death).
@@ -325,5 +326,7 @@ Reconnecting after a disconnect, skill-based matchmaking, accounts, chat, specta
 - **Expendable cards** (gear you're afraid to use): to investigate. Options: missiles as ammo that leave the deck once fired, overloading a card for a bigger effect that destroys it, or hull hits knocking cards out.
 - **Vertical progression:** card upgrades or rarity, so that rewards pay off. Not yet formed. It would replace "no stronger card tiers." In the Monte Carlo, upgrades bought with haul (100 for +10% strength, each 1.4× dearer) raise the median rank from 4 to 5 (90th percentile 6 to 9) but cut banked haul from 669 to 261. That's a dilemma only if banked haul is what players chase; if rank is the high score, upgrades are free power.
 - **Run-level hull: decided 2026-12-15, numbers to tune.** The player's hull is about 3× the hull class's (36–48); NPC contacts are on the same scale but arrive partly damaged, as if mid-run, so a contact's hull doesn't tell human from NPC; early encounters are easier, and later ones get tougher through patterns. Open, for playtesting: whether a maximum hull is needed at all, or hull is just a value. Background: the hull classes (12–16) are tuned for even duels. Played through the real rules with hull carried between fights (AI flying both ships, equal-strength enemies, no extraction, no escalation), runs are short: with class hull the median run survives 1 encounter, at ×2 hull 2, at ×3 hull (36–48) 3, and 21% reach encounter 5; at ×3 against enemies at ×0.75 hull, 4, with 37% reaching 5. The Monte Carlo's candidate (player 40, first enemy 10 hull and weaker) agrees. Bigger player hull than NPC hull makes the enemy hull bar a tell for human or NPC, which the hidden pilot needs to hide.
+  - **First guesses, built 2026-12-16 (slice 10, `RUN` in tuning.ts):** your hull is 3× your class's; a contact's max hull is 3× its class's, and it arrives with a random 25–40% of it, about one class hull; a kill pays 100 haul at encounter 1, ×1.3 for each encounter after. `npm run runs` (1000 seeded runs, the AI flying your ship, never extracting): a run survives a median of 3 encounters (10th percentile 1, 90th 5), and 40% reach encounter 5. The first fight costs about 14 hull, a third of your ship, over 6.7 turns; the Monte Carlo's candidate expected about 3 hull over 3 turns. A contact at a third of its hull still fires its full deck for every turn it lives, and at encounter 1 a third of contacts run when nearly dead. On screen, seed 1's first fight (Corvette against Corvette) cost 24 of 36 hull in three turns.
+  - **Levers for day 5,** on the same seeds: contacts arriving with 15–25% (`RUN.contact.arriveMin=0.15 RUN.contact.arriveMax=0.25`) shorten fights to the 4–6 turns the roster is tuned for (the first fight 4.6 turns, 8.5 hull) and lift the median run to 5 (10th 2, 90th 8; 73% reach encounter 5). Your hull at 4× (`RUN.hullScale=4`) lifts the median to 4 (10th 2, 90th 6) without shortening fights.
 - **Who plays together:** skill-based matching is undecided. The owner likes a wolf in sheep's clothing: a dangerous pilot who looks like any other contact until identified. One option: no skill matching, and the pilot's rank appears with their name at Close.
 - **Why nobody disengaged** in the first playtest: nothing carried between fights yet, fights weren't dangerous, and danger was hard to judge. The run loop, weapon timing and the threat number each answer one of these.
