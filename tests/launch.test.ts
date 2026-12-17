@@ -57,7 +57,7 @@ describe('where a draft launches from', () => {
         }
       }
     }
-    expect(wrong.slice(0, 3)).toEqual([]);
+    expect(wrong.length, `${wrong.length} drafts launch elsewhere than launchFrom says; the first: ${wrong[0]}`).toBe(0);
     expect(checked).toBeGreaterThan(5000);
   });
 

@@ -12,7 +12,7 @@ export function cardText(c: CardDef): string {
   const stat = (key: string) => Math.abs(Number((c as unknown as Record<string, unknown>)[key] ?? 0));
   return c.text.replace(/\{(s:)?(\w+)\}/g, (_, plural: string | undefined, key: string) => {
     if (key === 'best') return RANGE_NAMES[bestRange(c)];
-    if (key === 'pin') return pinText('Its') && ` ${pinText('Its')}.`;
+    if (key === 'pin') return pinText('Its') && ` ${pinText('Its')}.`; // after the sentence before it, so with the rule off nothing is left
     return plural ? (stat(key) === 1 ? '' : 's') : String(stat(key));
   });
 }
