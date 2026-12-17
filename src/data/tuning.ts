@@ -364,6 +364,7 @@ export const UI_TIMING = {
     strobeMs: 2400, // its strobe double-flashes this often
     strobeFlashMs: 50, // one flash of the strobe; the second follows two flashes' time after the first ends
     engineMs: 700, // its engine glow swells and dims
+    projectionMs: 1600, // a hovered or focused card's effect, projected on the viewport, brightens and dims
   },
   // Combat effects (src/client/fx.ts), each played from the event it shows. They overlap: only
   // effectGapMs separates one event's effect from the next.

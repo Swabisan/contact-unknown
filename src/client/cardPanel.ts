@@ -1,0 +1,145 @@
+/**
+ * A card's details as a panel (slice 04): its name and cost, its type, its full text from
+ * cardText, and in words what its icons say. A weapon shows its damage at each band, when its shot
+ * lands and what stops it; any other card shows each of its effects beside the action language's
+ * glyph (effectIcon), the glyph its projection wears on the viewport. Every number comes from the
+ * card's stats. The encounter screen docks it in the log column; any screen can draw one.
+ */
+import * as Phaser from 'phaser';
+import { CARDS, type CardId, type RangeIndex } from '../data/tuning';
+import { bestRange, cardEffects, counterCard, counters, damageAt, firesAt, flightOf } from '../rules/cards';
+import { cardText, effectLabel, landsText, reachText, stopText } from '../rules/describe';
+import { FONT, bandIcon, counterIcon, effectIcon, kindIcon, tackleIcon, timeBadge } from './icons';
+import { hex, mix, P } from './palette';
+
+export interface CardPanel {
+  card: CardId;
+  x: number;
+  y: number;
+  w: number;
+  /** A line above the name, such as YOUR CARD, in `tone`. */
+  header: string;
+  /** Whose card it is: the header, the frame and the cost pips take this color. */
+  tone: string;
+  /** The band the ships are in, boxed in a weapon's or Tackle card's band row; null boxes none. */
+  range: RangeIndex | null;
+}
+
+const PAD = 12;
+const BANDS: RangeIndex[] = [0, 1, 2];
+
+/** Draw the panel into `into`, its top left at (x, y). Returns its height. */
+export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Container, o: CardPanel): number {
+  const c = CARDS[o.card];
+  const kind = c.kind ? P.kind[c.kind] : null;
+  const left = o.x + PAD;
+  const inner = o.w - PAD * 2;
+  const g = scene.add.graphics();
+  const text = (x: number, y: number, s: string, size: number, color: string, wrap?: number) => {
+    const t = scene.add.text(x, y, s, { fontFamily: FONT, fontSize: `${size}px`, color, ...(wrap ? { wordWrap: { width: wrap } } : {}) });
+    into.add(t);
+    return t;
+  };
+  /** A row led by a glyph drawn at (left + 8, its middle), with words after it. Returns its height. */
+  const row = (y: number, glyph: (cx: number, cy: number) => void, words: string, color = P.text) => {
+    const t = text(left + 24, y, words, 13, color, inner - 24);
+    glyph(left + 8, y + 8);
+    return Math.max(18, t.height);
+  };
+
+  let y = o.y + PAD;
+  text(left, y, o.header, 12, o.tone);
+  y += 18;
+
+  // The name, with the cost in pips at the right.
+  const pipW = c.cost * 13;
+  const name = text(left, y, c.name, 17, P.bright, inner - pipW - 8);
+  for (let i = 0; i < c.cost; i++) {
+    g.fillStyle(hex(o.tone));
+    g.fillCircle(o.x + o.w - PAD - 5 - i * 13, y + 10, 5);
+  }
+  if (c.cost === 0) text(o.x + o.w - PAD - 8, y + 2, '0', 13, P.dim);
+  y += name.height + 6;
+
+  // The type line: a weapon's kind and type, or the card's type with its glyph.
+  const stops = counters(c);
+  const typeWords = c.kind ? `${c.kind.toUpperCase()} · WEAPON` : c.type.toUpperCase();
+  y += row(
+    y,
+    (cx, cy) => {
+      if (c.kind) kindIcon(g, c.kind, cx, cy, 13, hex(kind!));
+      else if (c.type === 'tackle') tackleIcon(g, cx, cy, 13, hex(P.text));
+      else if (stops) counterIcon(g, stops, cx, cy, 14, hex(o.tone));
+    },
+    typeWords,
+    kind ?? P.dim,
+  );
+  y += 6;
+
+  const body = text(left, y, cardText(c), 13, P.text, inner);
+  y += body.height + 10;
+
+  if (c.type === 'weapon') {
+    y += bandRow(scene, into, g, o, left, y, inner, (r) => String(damageAt(c, r)), (r) => (r === bestRange(c) ? kind! : P.text), (r) => r === bestRange(c)) + 8;
+    y += row(y, (cx, cy) => timeBadge(scene, into, cx, cy, flightOf(c), kind!), landsText(c)) + 6;
+    // The icon a shot in flight wears for the card that stops it; none when only shields do.
+    y += row(y, (cx, cy) => counterCard(c.kind!) && counterIcon(g, c.kind!, cx, cy, 14, hex(P.text)), stopText(c));
+  } else {
+    if (c.type === 'tackle') {
+      y += bandRow(scene, into, g, o, left, y, inner, (r) => (firesAt(c, r) ? 'fires' : '—'), (r) => (firesAt(c, r) ? P.text : P.off), () => false) + 4;
+      y += row(y, (cx, cy) => tackleIcon(g, cx, cy, 13, hex(P.text)), reachText(c)) + 6;
+    }
+    for (const e of cardEffects(c)) {
+      y += row(y, (cx, cy) => effectIcon(g, e, cx, cy, 15, hex(o.tone)), capital(effectLabel(e))) + 4;
+    }
+  }
+  y += PAD - 4;
+
+  const h = y - o.y;
+  const frame = scene.add.rectangle(o.x, o.y, o.w, h, hex(P.overlay), 0.97).setOrigin(0, 0);
+  frame.setStrokeStyle(1.5, mix(P.overlay, o.tone, 0.8));
+  if (kind) {
+    const stripe = scene.add.rectangle(o.x + 1, o.y + 1, o.w - 2, 3, hex(kind)).setOrigin(0, 0);
+    into.add(stripe);
+    into.sendToBack(stripe);
+  }
+  into.add(g);
+  into.add(frame);
+  into.sendToBack(frame);
+  return h;
+}
+
+/**
+ * Three cells, Long to Close, each a band's key cap over a value; the band the ships are in boxed.
+ * `big`: the value drawn large (a weapon's best band). Returns its height.
+ */
+function bandRow(
+  scene: Phaser.Scene,
+  into: Phaser.GameObjects.Container,
+  g: Phaser.GameObjects.Graphics,
+  o: CardPanel,
+  x: number,
+  top: number,
+  w: number,
+  value: (r: RangeIndex) => string,
+  color: (r: RangeIndex) => string,
+  big: (r: RangeIndex) => boolean,
+): number {
+  const h = 46;
+  const cw = w / 3;
+  for (const r of BANDS) {
+    const cx = x + cw * (r + 0.5);
+    const here = r === o.range;
+    if (here) {
+      g.lineStyle(1.5, hex(P.bright));
+      g.strokeRoundedRect(x + cw * r + 3, top, cw - 6, h, 4);
+    }
+    bandIcon(g, r, cx, top + 11, 16, hex(here ? P.bright : P.dim));
+    const t = scene.add.text(cx, top + h - 13, value(r), { fontFamily: FONT, fontSize: big(r) ? '19px' : '14px', color: color(r) });
+    t.setOrigin(0.5, 0.5);
+    into.add(t);
+  }
+  return h;
+}
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
