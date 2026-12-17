@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/04-card-details
 worktree: .worktrees/04-card-details
 port: 5177
 started: 2026-12-16
+merged: 2026-12-17
 ---
 # Every card on screen can be read in full
 
