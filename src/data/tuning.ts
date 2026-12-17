@@ -390,6 +390,21 @@ export const UI_TIMING = {
     fadeMs: 250, // a screen fading in from the page color
     inputDelayMs: 350, // a new screen ignores keys and clicks this long, so a press meant for the last screen doesn't choose on this one
   },
+  // Cards moving (src/client/EncounterScene.ts): dealt into your hand, lifting, flying to the
+  // face-off in the middle of the viewport, and theirs turning face-up there at the reveal.
+  cards: {
+    dealMs: 320, // one card flying from your deck into your hand, or one of theirs from their ship into the face-off
+    dealGapMs: 80, // between one card dealt and the next
+    discardMs: 280, // a card flying to your discard pile: a Redraw's old hand, or your commit after the face-off
+    liftMs: 110, // a card lifting under the pointer or the keyboard focus, and settling back
+    pickMs: 120, // a card rising as you pick it, and dropping as you put it back
+    slideMs: 220, // the cards you hold closing up when others leave the hand
+    toCommitMs: 380, // your commit flying up into the face-off
+    flipMs: 300, // one of their cards turning face-up
+    flipGapMs: 140, // between one of their cards turning and the next
+    holdMs: 800, // the face-off staying up after their last card turns, before the turn resolves on screen
+    awayMs: 380, // the face-off clearing: your cards to your discard pile, theirs back into their ship
+  },
 };
 
 /**
@@ -410,6 +425,9 @@ export const SOUNDS = {
   disengage: { from: 600, to: 80, ms: 600, noise: 0.2, volume: 0.3 },
   commit: { from: 700, to: 700, ms: 50, noise: 0, volume: 0.1 },
   redraw: { from: 300, to: 600, ms: 220, noise: 0.3, volume: 0.2 },
+  deal: { from: 1800, to: 1100, ms: 45, noise: 0.6, volume: 0.06 }, // a card landing in your hand
+  flip: { from: 500, to: 1300, ms: 90, noise: 0.5, volume: 0.12 }, // one of their cards turning face-up
+  threat: { from: 120, to: 50, ms: 320, noise: 0.35, volume: 0.35 }, // one of their weapons turning face-up
 };
 export type SoundId = keyof typeof SOUNDS;
 
