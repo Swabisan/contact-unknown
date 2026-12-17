@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/11-run-screens
 worktree: .worktrees/11-run-screens
 port: 5184
 started: 2026-12-16
+merged: 2026-12-17
 ---
 # A run has its screens: title with how to play, loot, jump and destroyed
 
