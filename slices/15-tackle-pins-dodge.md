@@ -1,5 +1,5 @@
 ---
-status: building
+status: review
 branch: slice/15-tackle-pins-dodge
 worktree: .worktrees/15-tackle-pins-dodge
 port: 5188
@@ -39,7 +39,72 @@ It should also pull the roster back toward even. With the move's dodge on, the k
 - Slice 12 (projection danger) is building in projection.ts and EncounterScene.ts; keep this slice's screen change to the ship panel's Tackle line and the log.
 
 ## Hand-back
-<Builder: what changed, how to see it (port, seed, what to look at), the evidence, the critic's findings.>
+
+**What changed**
+- The rule: while a Web, Tractor or Scrambler holds a ship, its own moves dodge no kinetic shots. Evasive Roll still dodges under a Web or a Tractor, and a Scrambler still stops it. A Jammer that breaks the Tackle that turn frees the move to dodge again. `dodgesByMove` (encounter.ts) decides it for the rules and the AI, from the ship's `tackle`.
+- The event: `hit` has a new `pinned`, true for a kinetic shot the target's move would have dodged but for Tackle. The log reads "Autocannon hits for 3: the target moved, but Tackle kept it from dodging". It is false for a ship that held still, and for a move that goes nowhere.
+- The panel: the Tackle line reads "Tackle on you this turn: Tractor, pulled 1 closer · your moves won't dodge kinetic shots (a Jammer breaks it)". It is now two lines, so its text went from size 13 to 12 to fit between the cards and the buttons.
+- The AI, held by Tackle: it no longer counts on a move's dodge when it scores a commit or judges what it can stop. With a Jammer in hand it plays Jammer plus a move, and dodges.
+- The AI, shooting: until now it counted every kinetic shot in full, as if nobody dodged. It now expects an enemy that Tackle doesn't hold to dodge a kinetic shot in flight, with a new captain number, `expectDodge` (Reckless 0.4, Cagey 0.7, Patient 0.6). Landing any Tackle the turn before the shot lands takes that doubt away, so Web, Tractor and Scrambler all count, in the same commit as a Railgun at Medium or with one already in flight. `tackleWorth` is unchanged and still covers only the movement a Tackle stops.
+- `npm run roster` also prints the share of kinetic shots that hit a ship that moved while held. WIKI.md, scripts/README.md and CLAUDE.md are updated.
+
+**How to see it.** `npm run dev` in this worktree, port 5188.
+- Fly a Frigate or an Interdictor: both always carry a Web, two Railguns and an Autocannon. At Medium, commit a Web and a kinetic gun together. Next turn the shot hits even if they move.
+- Held yourself, with a kinetic shot landing: Thrust, and it hits. Jammer plus Thrust dodges it.
+- `npm run shots -- --seed 17 --keys Q --turns 3,4`: turn 3 shows the Tackle line, with an Autocannon shot landing and Thrust out picked. Turn 4's log shows the shot hit, and why.
+
+**Evidence.** After the rebase onto main with slice 12: typecheck, all 156 tests and the build pass. I looked at the screenshots above, and at `npm run shots -- --seed 3 --turns 6`.
+- Rules tests cover each Done-when case, the Web plus Railgun combo, and the timing at Close, where only a Tackle from the turn before pins. Event and AI tests cover the rest. I broke 14 pieces of the change one at a time in a copy, and a test failed each time.
+
+Roster, `npm run roster -- --fights 4000`, seeds 1–4000, hull scores good to ±1 point:
+
+| | before | **after** |
+|---|---|---|
+| Corvette | 57% | **51%** |
+| Frigate | 38% | **36%** |
+| Monitor | 71% | **73%** |
+| Interdictor | 34% | **33%** |
+| Ironclad | 50% | **56%** |
+| Turns per fight | 6.1 | **5.8** |
+| Fights of 4–6 turns | 49% | **53%** |
+| Ending in a disengage | 21% | **24%** |
+| Both destroyed | 17% | **17%** |
+| Kinetic shots landing | 17,546 | **13,756** |
+| … hit | 50% | **65%** |
+| … dodged by a move | 43% | **26%** |
+| … dodged by Evasive Roll | 7% | **8%** |
+
+**Reading: the pin works, but the kinetic hulls still trail.**
+- A kinetic shot that lands on a held ship hits 89% of the time, against 60% on a free one. For shots fired at Medium it is 84% against 34% (a scratch count over 1500 fights). 32% of the Interdictor's kinetic shots and 16% of the Frigate's land on a held ship.
+- The share that hit a ship that moved while held rounds to 0%, because the AI knows not to try. A player will try more often.
+- The new expectation makes kinetic pilots better. With opponents unchanged, it lifts the Frigate's score from 34% to 40%, the Interdictor's from 30% to 36% and the Ironclad's from 46% to 54%. In the roster everyone has it, so it mostly cancels out. The Ironclad gains most: it has a Railgun but no Tackle.
+- What holds the kinetic hulls down is the Monitor: the Frigate scores 15% against it and the Interdictor 17%. My reading is that it stays at Long, where Tackle doesn't reach and kinetic shots do half damage, and that moving never dodges its missiles.
+
+**Critic.** `critic.py` (qwen3.5:9b) on `git diff main...HEAD` raised five findings. All are rejected, after checking each against the code:
+- [high] "`dodgesByMove` may still be called with 3 arguments somewhere." No: it has two call sites, one in encounter.ts and one in captain.ts, and both pass the Tackle. The parameter is required, so the typecheck would fail otherwise.
+- [medium] "`maneuverPhase` checks `e.ships[s].tackle` twice." The line it quotes, `const t = e.ships[s].tackle`, is one this slice removed.
+- [medium] "`pinned` uses the wrong Tackle." The critic withdrew it in the same paragraph ("Actually no issue here").
+- [medium] "A Jammer's break comes after the pin is worked out." It comes before: `maneuverPhase` clears a broken Tackle, then `shieldPhase` works out the dodge and the pin. The test "a ship that breaks its Tackle with a Jammer dodges by moving again" covers a Web, a Tractor and a Scrambler.
+- [low] "The roster's `pinned` count should match the README." It does, and the critic says it isn't a bug.
 
 ## For main
-<Builder: SPEC changes you want, follow-up slices, anything you noticed outside this slice.>
+
+- **A retune that brings the hulls close to even, for your call** (not applied, out of scope): Monitor hull 14 → 12, Frigate 14 → 16, Interdictor 15 → 18, and Point Defense weight 1 → 3 in the Frigate's pool and 0 → 3 in the Interdictor's. Fights run longer. To repeat it: `npm run roster -- --fights 4000 HULLS.monitor.hull=12 HULLS.frigate.hull=16 HULLS.interdictor.hull=18 HULLS.frigate.pool.pointDefense=3 HULLS.interdictor.pool.pointDefense=3`
+
+  | 4000 fights each | this branch | hulls only | **hulls and Point Defense** | Railgun 8, Autocannon 5 only |
+  |---|---|---|---|---|
+  | Corvette | 51% | 47% | **48%** | 49% |
+  | Frigate | 36% | 45% | **46%** | 43% |
+  | Monitor | 73% | 59% | **55%** | 69% |
+  | Interdictor | 33% | 46% | **53%** | 38% |
+  | Ironclad | 56% | 54% | **48%** | 51% |
+  | Turns per fight | 5.8 | 6.0 | **6.4** | 5.6 |
+  | Fights of 4–6 turns | 53% | 51% | **46%** | 52% |
+  | Ending in a disengage | 24% | 22% | **20%** | 23% |
+
+  Letting Tackle fire at Long too doesn't help: Frigate 38%, Interdictor 30%, Monitor 75%.
+- **SPEC:** Weapons already has the rule. Open items, Kinetic dodge, needs the roster above, and its note that the AI "never expects a target to move when it fires kinetic" is no longer true.
+- **Teaching it on screen** (left out, since this slice keeps to the Tackle line and the log): the Web, Tractor and Scrambler card text, the how-to-play panel's Tackle sentence and the "On them: Web, Thrust +2" line say nothing about pinning. "On them" matters most to a kinetic player: it could say their moves won't dodge.
+- **Wording for slice 13:** the new sentences are in `describeEvent` (describe.ts) and `pinnedText` (EncounterScene.ts).
+- **The Jammer's card text spills out of its card** ("less." sits below the edge). It did before this slice; the two-line Tackle line now runs close under it, and they touch at `npm run shots -- --seed 3 --turns 6`. A shorter card text would fix it.
+- **Not checked on screen:** Web, Tractor and Scrambler all on you in one turn. By its length, that line wraps to three lines and would overlap the cards.
