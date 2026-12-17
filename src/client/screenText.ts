@@ -1,7 +1,8 @@
 /**
- * The words on the run's screens: the how-to-play panel, a card's details, and what destroyed
- * you. Written from tuning.ts, as cardText writes a card's text (src/rules/describe.ts), so the
- * words follow any change to the numbers. Plain text with no Phaser, so tests can read it.
+ * The words on the run's screens: the how-to-play panel, what destroyed you, and what a fight did
+ * to the run. The sentences are src/data/text.ts's; their numbers come from tuning.ts, as cardText
+ * fills a card's text (src/rules/describe.ts), so the words follow any change to the numbers.
+ * Plain text with no Phaser, so tests can read it.
  */
 import {
   CARDS,
@@ -15,8 +16,10 @@ import {
   type RangeIndex,
   type WeaponKind,
 } from '../data/tuning';
+import { TEXT } from '../data/text';
 import { counterCard } from '../rules/cards';
 import { describePilot, pinText } from '../rules/describe';
+import { aCard, capital, fill, joinAnd, joinCommas, joinOr } from '../rules/words';
 import type { RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
 
@@ -36,7 +39,7 @@ export interface HelpSection {
 /** One weapon kind's row of the how-to-play table. */
 export interface KindRow {
   kind: WeaponKind;
-  /** Its share of a card's damage at Long, Medium and Close: 'full', '½', '¼', or '—' where it can't fire. */
+  /** Its share of a card's damage at Long, Medium and Close (TEXT.help.shares): full, a half, a quarter, or none where it can't fire. */
   shares: string[];
   /** The bands where it deals full damage. */
   full: RangeIndex[];
@@ -44,36 +47,29 @@ export interface KindRow {
   flight: number[];
   /** Its flight differs by the band it fires from (kinetic: by distance). */
   byBand: boolean;
-  /** When it lands, short: 'next turn', or 'by distance' when byBand. */
+  /** When it lands, short (landsIn), or TEXT.help.byDistance when byBand. */
   lands: string;
   /** The card that stops it as it lands, or what else can. */
   stoppedBy: string;
 }
 
 const RANGES: RangeIndex[] = [0, 1, 2];
+const H = TEXT.help;
 
-/** "a, b and c". */
-export function joinAnd(items: string[]): string {
-  if (items.length <= 1) return items.join('');
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-}
-
-/** "3 encounters", "1 kill". */
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-/** A band factor as a share of a card's damage: 'full', '½', '¼', '¾', '—' (can't fire there), else a percentage. */
+/** A band factor as a share of a card's damage: full, ½, ¼, ¾, none (can't fire there), else a percentage. */
 export function share(f: number): string {
-  if (f >= 1) return f === 1 ? 'full' : `×${f}`;
-  if (f <= 0) return '—';
-  const known: Record<number, string> = { 0.5: '½', 0.25: '¼', 0.75: '¾' };
-  return known[f] ?? `${Math.round(f * 100)}%`;
+  const S = H.shares;
+  if (f >= 1) return f === 1 ? S.full : fill(S.over, { factor: f });
+  if (f <= 0) return S.none;
+  const known: Record<number, string> = { 0.5: S.half, 0.25: S.quarter, 0.75: S.threeQuarters };
+  return known[f] ?? fill(S.percent, { percent: Math.round(f * 100) });
 }
 
 /** When a shot lands, from its flight time, short, for the how-to-play table ("next turn"). */
 export function landsIn(flight: number): string {
-  if (flight <= 0) return 'at once';
-  if (flight === 1) return 'next turn';
-  return `in ${flight} turns`;
+  if (flight <= 0) return TEXT.lands.now;
+  if (flight === 1) return TEXT.lands.next;
+  return fill(TEXT.lands.later, { turns: flight });
 }
 
 /** The bands a weapon kind fires from. */
@@ -91,8 +87,8 @@ export function kindRows(): KindRow[] {
       full: RANGES.filter((r) => w.bands[r] === top),
       flight: [...w.flight],
       byBand,
-      lands: byBand ? 'by distance' : landsIn(w.flight[firesFrom(kind)[0] ?? 0]),
-      stoppedBy: stop ? CARDS[stop].name : 'only shields',
+      lands: byBand ? H.byDistance : landsIn(w.flight[firesFrom(kind)[0] ?? 0]),
+      stoppedBy: stop ? CARDS[stop].name : H.shieldsOnly,
     };
   });
 }
@@ -102,8 +98,8 @@ export function distanceText(): string {
   return kindRows()
     .filter((row) => row.byBand)
     .map((row) => {
-      const from = firesFrom(row.kind).map((r) => `${landsIn(row.flight[r])} from ${RANGE_NAMES[r]}`);
-      return `${row.kind[0].toUpperCase()}${row.kind.slice(1)} shots land ${joinAnd(from)}.`;
+      const from = firesFrom(row.kind).map((r) => fill(TEXT.lands.from, { when: landsIn(row.flight[r]), band: RANGE_NAMES[r] }));
+      return fill(H.distance, { kind: capital(TEXT.kinds[row.kind]), from: joinAnd(from) });
     })
     .join(' ');
 }
@@ -112,33 +108,32 @@ export function distanceText(): string {
 function sensorText(): string {
   const r = TUNING.reveal;
   const shows: [number, string][] = [
-    [r.hullClass, 'the hull class'],
-    [r.deckList, 'their deck list'],
-    [r.hand, 'their hand'],
-    [r.pilot, 'the pilot'],
-    [r.energy, 'their stored energy'],
+    [r.hullClass, H.shows.hullClass],
+    [r.deckList, H.shows.deckList],
+    [r.hand, H.shows.hand],
+    [r.pilot, H.shows.pilot],
+    [r.energy, H.shows.energy],
   ];
   const parts: string[] = [];
   let seen = 0;
   for (const range of RANGES) {
     const level = r.byRange[range];
     const here = shows.filter(([lvl]) => lvl > seen && lvl <= level).map(([, what]) => what);
-    if (here.length) parts.push(`at ${RANGE_NAMES[range]} ${joinAnd(here)}`);
+    if (here.length) parts.push(fill(H.sensorsAt, { band: RANGE_NAMES[range], what: joinAnd(here) }));
     seen = Math.max(seen, level);
   }
   const beyond = shows.filter(([lvl]) => lvl > seen).map(([, what]) => what);
-  const scan = beyond.length ? ` An Active Scan sees a level deeper, as far as ${joinAnd(beyond)}.` : '';
-  return `Closer, your sensors show more: ${parts.join(', ')}.${scan}`;
+  const scan = beyond.length ? fill(H.scan, { what: joinAnd(beyond) }) : '';
+  return fill(H.sensors, { parts: joinCommas(parts), scan });
 }
 
 /** The disengage toll by band, and where it isn't allowed. */
 function tollText(): string {
   const d = TUNING.disengage;
   const allowed = RANGES.filter((r) => r <= d.closest);
-  const tolls = allowed.map((r) => `${d.toll[r]} at ${RANGE_NAMES[r]}`);
+  const tolls = allowed.map((r) => fill(H.tollAt, { toll: d.toll[r], band: RANGE_NAMES[r] }));
   const barred = RANGES.filter((r) => r > d.closest).map((r) => RANGE_NAMES[r]);
-  const no = barred.length ? ` You can't disengage at ${joinAnd(barred)}.` : '';
-  return `It costs hull: ${joinAnd(tolls)}.${no}`;
+  return fill(H.toll, { tolls: joinAnd(tolls), barred: barred.length ? fill(H.barred, { bands: joinAnd(barred) }) : '' });
 }
 
 /**
@@ -149,56 +144,36 @@ export function helpSections(): HelpSection[] {
   const t = TUNING;
   const tackle = CARD_ORDER.filter((id) => CARDS[id].type === 'tackle').map((id) => CARDS[id].name);
   const tackleAt = joinAnd(t.tackle.ranges.map((r) => RANGE_NAMES[r]));
-  const pin = pinText('its');
-  const ranges = joinAnd(RANGES.map((r) => RANGE_NAMES[r])).replace(' and ', ' or ');
+  const pin = pinText(TEXT.tackle.its);
   return [
     {
-      title: 'THE TURN',
+      title: H.turnTitle,
       lines: [
-        { text: `1. Your hand refills to ${t.handSize} cards and you gain ${t.energyPerTurn} energy; unspent energy carries over, up to ${t.energyMax}.` },
-        {
-          text: `2. Commit face-down: cards (1–${t.handSize} or click), plus Thrust out or in (Q, E), Brace to block ${t.brace.shield} (B), or Redraw a new hand for ${t.redraw.cost} energy (R). Space commits.`,
-        },
-        { text: 'You may spend all your energy in one turn: play every card it covers.', strong: true },
-        { text: '3. Both commits flip at once and resolve: disengage, maneuvers, sensors, shields, weapons.' },
+        { text: fill(H.refill, { hand: t.handSize, energy: t.energyPerTurn, max: t.energyMax }) },
+        { text: fill(H.commit, { hand: t.handSize, brace: t.brace.shield, redraw: t.redraw.cost }) },
+        { text: H.spendAll, strong: true },
+        { text: H.resolve },
       ],
     },
     {
-      title: 'RANGE AND WEAPONS',
+      title: H.rangeTitle,
       kinds: true,
       lines: [
-        { text: `Range is ${ranges}; both ships' Thrusts add up. Weapons hit hardest in their own band:` },
-        { text: [distanceText(), "Shields block any kind, the turn they're up."].filter(Boolean).join(' ') },
+        { text: fill(H.range, { ranges: joinOr(RANGES.map((r) => RANGE_NAMES[r])) }) },
+        { text: [distanceText(), H.shields].filter(Boolean).join(' ') },
         { text: sensorText() },
-        { text: `Tackle (${tackle.join(', ')}) fires at ${tackleAt} and hinders the enemy's movement next turn${pin && `, and ${pin}`}. A Jammer breaks it.` },
+        { text: fill(H.tackle, { cards: joinCommas(tackle), bands: tackleAt, pin: pin && fill(H.tacklePin, { pin }) }) },
       ],
     },
     {
-      title: 'DISENGAGING',
-      lines: [{ text: `Disengage (D) resolves first: you escape every shot in flight, but give up the win. ${tollText()}` }],
+      title: H.disengageTitle,
+      lines: [{ text: fill(H.disengage, { toll: tollText() }) }],
     },
     {
-      title: 'THE RUN',
-      lines: [
-        { text: 'Your hull never repairs: damage stays for the whole run.', strong: true },
-        {
-          text: 'Destroy an enemy to take a card from its deck, raise your streak and grow your haul. Every encounter, won or run from, brings a tougher enemy.',
-        },
-        {
-          text: 'Between fights, fight on or extract: extracting banks your haul as your score and stashes one card for your next run. Destroyed, you lose the haul.',
-        },
-      ],
+      title: H.runTitle,
+      lines: [{ text: H.noRepair, strong: true }, { text: H.loot }, { text: H.extract }],
     },
   ];
-}
-
-/** The keys, for the panel's last line. */
-export const HELP_KEYS = 'I deck inspector · M sound · H this panel';
-
-/** A card's name with "a" or "an". */
-export function aCard(id: CardId): string {
-  const name = CARDS[id].name;
-  return `${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}`;
 }
 
 /** What destroyed you, for the destroyed screen. */
@@ -215,31 +190,25 @@ export interface Cause {
 
 /** What destroyed you, in two sentences: the hit, and who the pilot was if your sensors found out. */
 export function causeText(c: Cause): string[] {
-  const ship = c.hullClass ? `the ${HULLS[c.hullClass].name}` : 'an unknown contact';
-  const hit = c.card ? `${capital(aCard(c.card))} from ${ship}` : capital(ship);
-  const first = c.mutual ? `${hit} took your last hull as yours took its: you destroyed each other.` : `${hit} took your last hull.`;
-  const second = c.pilot ? `Its pilot was ${describePilot(c.pilot)}.` : 'You never identified its pilot.';
+  const D = TEXT.destroyed;
+  const ship = c.hullClass ? fill(D.ship, { hull: HULLS[c.hullClass].name }) : D.unknownShip;
+  const hit = capital(c.card ? fill(D.hitBy, { card: aCard(c.card), ship }) : ship);
+  const first = fill(c.mutual ? D.mutual : D.lastHull, { hit });
+  const second = c.pilot ? fill(D.pilot, { pilot: describePilot(c.pilot) }) : D.noPilot;
   return [first, second];
 }
 
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
 /** What a fight you survived did to the run, for the jump screen. */
 export function outcomeText(o: RunOutcome): string {
-  const what = {
-    kill: `Enemy destroyed: your haul grows by ${amount(o.paid)}.`,
-    enemyRan: 'The enemy disengaged: your streak grows, but only a kill pays haul.',
-    youRan: 'You disengaged.',
-    bothRan: 'Both ships disengaged, and nobody won.',
-    destroyed: 'You were destroyed.',
-  }[o.kind];
-  const cost = o.hullLost > 0 ? ` The fight cost you ${o.hullLost} hull.` : ' You took no damage.';
+  const J = TEXT.jump;
+  const what = fill(J.outcomes[o.kind], { paid: amount(o.paid) });
+  const cost = o.hullLost > 0 ? fill(J.cost, { hull: o.hullLost }) : J.unhurt;
   return what + cost;
 }
 
 /** An extraction, for the title: the run's length and its haul, and whether that is a new best. */
 export function extractedText(encounters: number, haul: number, newBest: boolean): string {
-  return `Extracted after ${plural(encounters, 'encounter')}: ${amount(haul)} banked.${newBest ? ' A new best score!' : ''}`;
+  return fill(TEXT.title.extracted, { encounters, haul: amount(haul), newBest: newBest ? TEXT.title.newBest : '' });
 }
 
 /** A score or a haul: 1,230. */

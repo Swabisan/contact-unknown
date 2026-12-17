@@ -6,9 +6,11 @@
  * card's stats. The encounter screen docks it in the log column; any screen can draw one.
  */
 import * as Phaser from 'phaser';
+import { TEXT } from '../data/text';
 import { CARDS, type CardId, type RangeIndex } from '../data/tuning';
 import { bestRange, cardEffects, counterCard, counters, firesAt, flightByBand, flightOf, launchDamage } from '../rules/cards';
 import { cardText, effectLabel, landsText, reachText, stillText, stopText } from '../rules/describe';
+import { capital, fill } from '../rules/words';
 import { FONT, bandBox, bandIcon, counterIcon, effectIcon, kindIcon, tackleIcon, timeBadge } from './icons';
 import { hex, mix, P } from './palette';
 
@@ -69,7 +71,7 @@ export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Cont
 
   // The type line: a weapon's kind and type, or the card's type with its glyph.
   const stops = counters(c);
-  const typeWords = c.kind ? `${c.kind.toUpperCase()} · WEAPON` : c.type.toUpperCase();
+  const typeWords = c.kind ? fill(TEXT.details.weapon, { kind: TEXT.kinds[c.kind].toUpperCase() }) : TEXT.types[c.type].toUpperCase();
   y += row(
     y,
     (cx, cy) => {
@@ -93,7 +95,7 @@ export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Cont
     if (o.ifStill && o.range !== null) {
       h += row(at + h, (cx, cy) => bandBox(g, cx - 7, cy - 7, 14, 14, hex(P.bright), { dashed: true, width: 1.2 }), stillText(o.range)) + 4;
     }
-    if (lock > 0) h += row(at + h, (cx, cy) => effectIcon(g, { verb: 'lock', amount: lock }, cx, cy, 14, hex(o.tone)), `+${lock} from ${CARDS.lock.name}`) + 4;
+    if (lock > 0) h += row(at + h, (cx, cy) => effectIcon(g, { verb: 'lock', amount: lock }, cx, cy, 14, hex(o.tone)), fill(TEXT.details.lock, { lock, card: CARDS.lock.name })) + 4;
     return h;
   };
 
@@ -114,7 +116,7 @@ export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Cont
     y += row(y, (cx, cy) => counterCard(c.kind!) && counterIcon(g, c.kind!, cx, cy, 14, hex(P.text)), stopText(c));
   } else {
     if (c.type === 'tackle') {
-      y += bandRow(scene, into, g, o, left, y, inner, (r) => (firesAt(c, r) ? 'fires' : '—'), (r) => (firesAt(c, r) ? P.text : P.off), () => false) + 4;
+      y += bandRow(scene, into, g, o, left, y, inner, (r) => (firesAt(c, r) ? TEXT.details.fires : TEXT.details.noFire), (r) => (firesAt(c, r) ? P.text : P.off), () => false) + 4;
       y += draftRows(y);
       y += row(y, (cx, cy) => tackleIcon(g, cx, cy, 13, hex(P.text)), reachText(c)) + 6;
     }
@@ -178,5 +180,3 @@ function bandRow(
   }
   return h;
 }
-
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

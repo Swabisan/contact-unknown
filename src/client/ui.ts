@@ -9,8 +9,10 @@
  * next screen (`Next`), and the screen only goes there.
  */
 import * as Phaser from 'phaser';
+import { TEXT } from '../data/text';
 import { UI_TIMING, type HullClassId } from '../data/tuning';
 import { mulberry32, pick } from '../rules/rng';
+import { fill } from '../rules/words';
 import { FONT } from './icons';
 import { cyclePalette, hex, mix, P } from './palette';
 import { sfx } from './sfx';
@@ -406,7 +408,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
 
   /** The line along the bottom: the screen's own keys, then the keys every screen shares. */
   protected footer(keys: string) {
-    const shared = [this.helpKey ? 'H how to play' : '', `M sound ${sfx.muted ? 'off' : 'on'}`];
+    const shared = [this.helpKey ? TEXT.keys.help : '', fill(TEXT.keys.sound, { sound: sfx.muted ? TEXT.keys.off : TEXT.keys.on })];
     this.label(40, SCREEN.h - 30, [keys, ...shared].filter(Boolean).join('   '), 12, P.dim);
   }
 }

@@ -1,7 +1,12 @@
-/** Short text for log lines and result screens. Shared by the rules and the client. */
+/**
+ * Short text for log lines and result screens, shared by the rules and the client. The words are
+ * src/data/text.ts's; this file picks the sentence and fills its slots.
+ */
+import { TEXT } from '../data/text';
 import { CARDS, PERSONAS, RANGE_NAMES, TUNING, type CardDef, type CardId, type RangeIndex, type WeaponKind } from '../data/tuning';
 import { bestRange, counterCard, flightByBand, flightOf, rangesOf, type CardEffect } from './cards';
 import { other, type GameEvent, type LogLine, type NamedCard, type Pilot, type Played, type Side } from './types';
+import { capital, fill, joinAnd, joinCommas, type SlotValue } from './words';
 
 /**
  * A card's rules text with its current stats filled in, so the text follows any change to the numbers.
@@ -9,93 +14,92 @@ import { other, type GameEvent, type LogLine, type NamedCard, type Pilot, type P
  * that Tackle stops its target's moves from dodging, while that rule is on (pinText).
  */
 export function cardText(c: CardDef): string {
-  const stat = (key: string) => Math.abs(Number((c as unknown as Record<string, unknown>)[key] ?? 0));
-  return c.text.replace(/\{(s:)?(\w+)\}/g, (_, plural: string | undefined, key: string) => {
-    if (key === 'best') return RANGE_NAMES[bestRange(c)];
-    if (key === 'pin') return pinText('Its') && ` ${pinText('Its')}.`; // after the sentence before it, so with the rule off nothing is left
-    return plural ? (stat(key) === 1 ? '' : 's') : String(stat(key));
-  });
+  const values: Record<string, SlotValue> = {};
+  for (const [key, v] of Object.entries(c)) if (typeof v === 'number') values[key] = Math.abs(v);
+  values.best = RANGE_NAMES[bestRange(c)];
+  const pin = pinText(TEXT.tackle.its);
+  values.pin = pin && fill(TEXT.tackle.cardPin, { pin: capital(pin) }); // after the sentence before it, so with the rule off nothing is left
+  return fill(c.text, values);
 }
 
 /** What any Tackle does to the ship it holds, besides its own effect: `whose` moves don't dodge kinetic shots. '' with that rule off (TUNING.moveDodge). */
-export const pinText = (whose: string) => (TUNING.moveDodge > 0 ? `${whose} moves won't dodge kinetic shots` : '');
+export const pinText = (whose: string) => (TUNING.moveDodge > 0 ? fill(TEXT.tackle.pin, { whose }) : '');
 
 /** The band your draft moves the ships to, and what that rests on: the enemy's move can't be known. */
-export const stillText = (r: RangeIndex) => `${RANGE_NAMES[r]} if they hold still`;
+export const stillText = (r: RangeIndex) => fill(TEXT.details.still, { band: RANGE_NAMES[r] });
 
 export function describePlayed(p: Played): string {
-  if (p.disengage) return 'Disengage';
-  const parts = p.cards.map((id) => CARDS[id].name);
-  if (p.thrust === 1) parts.push('Thrust in');
-  if (p.thrust === -1) parts.push('Thrust out');
-  if (p.brace) parts.push('Brace');
-  return parts.length ? parts.join(', ') : 'nothing';
+  const w = TEXT.played;
+  if (p.disengage) return w.disengage;
+  const parts: string[] = p.cards.map((id) => CARDS[id].name);
+  if (p.thrust === 1) parts.push(w.thrustIn);
+  if (p.thrust === -1) parts.push(w.thrustOut);
+  if (p.brace) parts.push(w.brace);
+  return parts.length ? joinCommas(parts) : w.nothing;
 }
 
 /** What a Tackle card does to the ship it lands on, for the log. */
 function tackleText(id: CardId): string {
   const c = CARDS[id];
-  if (c.scramble) return 'no Thrust, maneuvers or disengage next turn';
-  if (c.tractor) return `pulled ${c.tractor} band${c.tractor === 1 ? '' : 's'} closer next turn`;
-  return `Thrust costs +${c.web ?? 0} next turn`;
+  if (c.scramble) return TEXT.log.scrambled;
+  if (c.tractor) return fill(TEXT.log.tractored, { bands: c.tractor });
+  return fill(TEXT.log.webbed, { web: c.web ?? 0 });
 }
 
 /** Who a pilot is: an NPC persona's name, or a human. */
 export function describePilot(p: Pilot): string {
-  return p.kind === 'npc' ? `${PERSONAS[p.persona].name}, an NPC` : 'a human';
+  return p.kind === 'npc' ? fill(TEXT.pilot.npc, { name: PERSONAS[p.persona].name }) : TEXT.pilot.human;
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-/** The log line for an event, or null for the events the log leaves out. All log wording lives here. */
+/** The log line for an event, or null for the events the log leaves out. Its words are TEXT.log's. */
 export function describeEvent(ev: GameEvent): { actor: Side | null; text: string } | null {
+  const L = TEXT.log;
+  const name = (id: CardId) => CARDS[id].name;
   switch (ev.type) {
     case 'commitRejected':
-      return { actor: ev.side, text: `commit rejected (${ev.reason}): commits nothing` };
+      return { actor: ev.side, text: fill(L.commitRejected, { reason: TEXT.rejects[ev.reason] }) };
     case 'disengaged': {
-      const paid = ev.toll ? `, paying ${ev.toll} hull` : '';
-      const left = ev.escaped ? ` and leaving ${plural(ev.escaped, 'shot')} behind` : '';
-      return { actor: ev.side, text: `disengages${paid}${left}` };
+      const paid = ev.toll ? fill(L.paid, { toll: ev.toll }) : '';
+      const left = ev.escaped ? fill(L.leftBehind, { shots: ev.escaped }) : '';
+      return { actor: ev.side, text: fill(L.disengaged, { paid, left }) };
     }
     case 'redraw':
-      return { actor: ev.side, text: `Redraw: discards the hand and draws ${ev.drawn} new cards` };
+      return { actor: ev.side, text: fill(L.redraw, { drawn: ev.drawn }) };
     case 'tackleBroken':
-      return { actor: ev.side, text: `${CARDS.jammer.name} breaks the Tackle` };
+      return { actor: ev.side, text: fill(L.tackleBroken, { card: name('jammer') }) };
     case 'pulled':
-      return { actor: ev.side, text: `pulled ${plural(ev.bands, 'band')} closer by ${CARDS.tractor.name}` };
+      return { actor: ev.side, text: fill(L.pulled, { bands: ev.bands, card: name('tractor') }) };
     case 'launched':
       // A shot that lands at once (energy, kinetic at Close): its hit or dodge line says it all.
-      return ev.lands > ev.turn
-        ? { actor: ev.side, text: `${CARDS[ev.card].name} launched: ${ev.damage} damage, lands T${ev.lands}` }
-        : null;
+      return ev.lands > ev.turn ? { actor: ev.side, text: fill(L.launched, { card: name(ev.card), damage: ev.damage, lands: ev.lands }) } : null;
     case 'tackled':
-      return { actor: ev.side, text: `${CARDS[ev.card].name} lands: ${tackleText(ev.card)}` };
+      return { actor: ev.side, text: fill(L.tackled, { card: name(ev.card), effect: tackleText(ev.card) }) };
     case 'revealed':
-      return { actor: ev.side, text: `reveals ${describePlayed(ev.played)}` };
+      return { actor: ev.side, text: fill(L.revealed, { played: describePlayed(ev.played) }) };
     case 'rangeHeld':
-      return { actor: null, text: `${CARDS.stationKeep.name}: nobody changes range` };
+      return { actor: null, text: fill(L.rangeHeld, { card: name('stationKeep') }) };
     case 'rangeChanged':
-      return { actor: null, text: `range ${RANGE_NAMES[ev.from]} → ${RANGE_NAMES[ev.to]}` };
+      return { actor: null, text: fill(L.rangeChanged, { from: RANGE_NAMES[ev.from], to: RANGE_NAMES[ev.to] }) };
     case 'sensorsJammed':
-      return { actor: ev.side, text: 'sensors jammed' };
+      return { actor: ev.side, text: L.sensorsJammed };
     case 'shieldsUp':
-      return { actor: ev.side, text: `shields up: ${ev.shield}` };
+      return { actor: ev.side, text: fill(L.shieldsUp, { shield: ev.shield }) };
     case 'outOfRange':
-      return { actor: ev.side, text: `${CARDS[ev.card].name}: out of range at ${RANGE_NAMES[ev.range]}` };
+      return { actor: ev.side, text: fill(L.outOfRange, { card: name(ev.card), range: RANGE_NAMES[ev.range] }) };
     case 'shotDown':
-      return { actor: ev.side, text: `${CARDS[ev.card].name}: shot down by ${CARDS[stopper('missile')].name}` };
+      return { actor: ev.side, text: fill(L.shotDown, { card: name(ev.card), by: name(stopper('missile')) }) };
     case 'dodged':
-      return { actor: ev.side, text: `${CARDS[ev.card].name}: ${ev.by === 'move' ? 'dodged by moving' : 'dodged'}` };
+      return { actor: ev.side, text: fill(ev.by === 'move' ? L.dodgedByMove : L.dodged, { card: name(ev.card) }) };
     case 'hit': {
-      const blocked = ev.blocked ? ` (${ev.blocked} blocked)` : '';
-      const why = ev.pinned ? ': the target moved, but Tackle kept it from dodging' : '';
-      return { actor: ev.side, text: `${CARDS[ev.card].name} hits for ${ev.damage}${blocked}${why}` };
+      const blocked = ev.blocked ? fill(L.blocked, { blocked: ev.blocked }) : '';
+      const pinned = ev.pinned ? L.pinned : '';
+      return { actor: ev.side, text: fill(L.hit, { card: name(ev.card), damage: ev.damage, blocked, pinned }) };
     }
     case 'destroyed':
-      return { actor: ev.side, text: 'hull breached: destroyed' };
+      return { actor: ev.side, text: L.destroyed };
     case 'identified': {
-      const habits = ev.pilot.kind === 'npc' ? ` ${PERSONAS[ev.pilot.persona].blurb}` : '';
-      return { actor: ev.side, text: `identifies the pilot: ${describePilot(ev.pilot)}.${habits}` };
+      const habits = ev.pilot.kind === 'npc' ? fill(L.habits, { blurb: PERSONAS[ev.pilot.persona].blurb }) : '';
+      return { actor: ev.side, text: fill(L.identified, { pilot: describePilot(ev.pilot), habits }) };
     }
     case 'turnStarted':
     case 'committed':
@@ -150,37 +154,34 @@ export function logLines(events: readonly GameEvent[]): LogLine[] {
 
 // ── A card's details: the words for what its icons say (the card detail panel) ──
 
-const RANGE_LIST = (rs: readonly number[]) => {
-  const names = rs.map((r) => RANGE_NAMES[r]);
-  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-};
-
 /**
  * When a weapon's shot lands, in words: one sentence when its kind's flight is the same from every
  * band it fires from, else the flight from each (kinetic: by distance).
  */
 export function landsText(c: CardDef): string {
+  const D = TEXT.details;
   const from = rangesOf(c);
   if (!flightByBand(c)) {
     const n = flightOf(c, from[0] ?? 0);
-    if (n <= 0) return 'Lands the turn it fires.';
-    if (n === 1) return 'Lands next turn.';
-    return `Lands ${n} turns after it fires.`;
+    if (n <= 0) return D.landsNow;
+    if (n === 1) return D.landsNext;
+    return fill(D.landsLater, { turns: n });
   }
-  const when = (n: number) => (n <= 0 ? 'at once' : n === 1 ? 'next turn' : `${n} turns later`);
-  return `Lands ${from.map((r) => `${when(flightOf(c, r))} from ${RANGE_NAMES[r]}`).join(', ')}.`;
+  const when = (n: number) => (n <= 0 ? D.landsFromNow : n === 1 ? D.landsFromNext : fill(D.landsFromLater, { turns: n }));
+  const each = from.map((r) => fill(D.landsFrom, { when: when(flightOf(c, r)), band: RANGE_NAMES[r] }));
+  return fill(D.landsByBand, { from: joinCommas(each) });
 }
 
 /** What can stop a weapon's shot, in words: the card that stops its kind as it lands, or only shields. */
 export function stopText(c: CardDef): string {
   const by = c.kind ? counterCard(c.kind) : null;
-  return by ? `${CARDS[by].name} stops it as it lands.` : 'Only shields stop it.';
+  return by ? fill(TEXT.details.stop, { card: CARDS[by].name }) : TEXT.details.shieldsOnly;
 }
 
 /** Where a Tackle card fires, in words. */
 export function reachText(c: CardDef): string {
   const at = rangesOf(c);
-  return at.length ? `Fires at ${RANGE_LIST(at)}.` : 'Fires nowhere.';
+  return at.length ? fill(TEXT.details.reach, { bands: joinAnd(at.map((r) => RANGE_NAMES[r])) }) : TEXT.details.reachNowhere;
 }
 
 /**
@@ -188,26 +189,27 @@ export function reachText(c: CardDef): string {
  * card details and on the viewport's projection.
  */
 export function effectLabel(e: CardEffect): string {
-  const when = (next: boolean) => (next ? 'next turn' : 'this turn');
+  const E = TEXT.effects;
+  const when = (next: boolean) => (next ? E.nextTurn : E.thisTurn);
   switch (e.verb) {
     case 'hit':
-      return `${e.kind} shot`;
+      return fill(E.hit, { kind: TEXT.kinds[e.kind] });
     case 'move':
-      return `range ${plural(Math.abs(e.bands), 'band')} ${e.bands > 0 ? 'closer' : 'farther'} ${when(e.next)}`;
+      return fill(E.move, { bands: Math.abs(e.bands), way: e.bands > 0 ? E.closer : E.farther, when: when(e.next) });
     case 'hold':
-      if (e.on === 'both') return `nobody moves ${when(e.next)}`;
-      return e.web ? `Thrust costs +${e.web} ${when(e.next)}` : `no Thrust, maneuvers or disengage ${when(e.next)}`;
+      if (e.on === 'both') return fill(E.holdBoth, { when: when(e.next) });
+      return e.web ? fill(E.holdWeb, { web: e.web, when: when(e.next) }) : fill(E.holdScramble, { when: when(e.next) });
     case 'block':
-      return `blocks ${e.amount} this turn`;
+      return fill(E.block, { amount: e.amount });
     case 'stop':
-      return `stops the ${e.count === 1 ? 'hardest' : `${e.count} hardest`} ${e.kind === 'missile' ? 'missile' : 'kinetic shot'}${e.count === 1 ? '' : 's'} this turn`;
+      return fill(e.count === 1 ? E.stopOne : E.stopMany, { count: e.count, shot: TEXT.stopped[e.kind] });
     case 'see':
-      return `sees ${plural(e.levels, 'level')} deeper next turn`;
+      return fill(E.see, { levels: e.levels });
     case 'jam':
-      return `enemy sensors fail, then see ${plural(e.levels, 'level')} less`;
+      return fill(E.jam, { levels: e.levels });
     case 'lock':
-      return `+${e.amount} damage on each weapon this turn`;
+      return fill(E.lock, { amount: e.amount });
     case 'free':
-      return 'breaks the Tackle on its own ship';
+      return E.free;
   }
 }

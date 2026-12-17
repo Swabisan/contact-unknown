@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { TEXT } from '../data/text';
 import { DestroyedScene } from './DestroyedScene';
 import { EncounterScene } from './EncounterScene';
 import { titleScreen } from './flow';
@@ -34,6 +35,7 @@ class BootScene extends Phaser.Scene {
 }
 
 const boot = () => {
+  document.title = TEXT.game;
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',

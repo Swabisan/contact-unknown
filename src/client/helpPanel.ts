@@ -2,15 +2,16 @@
  * The how-to-play panel (SPEC: one panel instead of an interactive tutorial): the turn, spending
  * all your energy, range and the weapon kinds, disengaging and its toll, and the run. The title
  * shows it beside the start button; in a fight, H opens it over the screen (HelpScene). Its words
- * and numbers come from tuning.ts (screenText.ts); the weapon kinds' table uses the icons the
- * fight uses.
+ * are src/data/text.ts's and its numbers tuning.ts's (screenText.ts); the weapon kinds' table uses
+ * the icons the fight uses.
  */
 import type * as Phaser from 'phaser';
 import type { RangeIndex } from '../data/tuning';
 import { bandIcon, counterIcon, kindIcon, timeBadge } from './icons';
 import { hex, mix, P } from './palette';
+import { TEXT } from '../data/text';
 import { counterCard } from '../rules/cards';
-import { helpSections, HELP_KEYS, kindRows } from './screenText';
+import { helpSections, kindRows } from './screenText';
 import { addGraphics, addRect, addText } from './ui';
 
 type Container = Phaser.GameObjects.Container;
@@ -29,7 +30,7 @@ const COL = { band: 150, bandGap: 52, lands: 318, landsGap: 40, stop: 450 };
 export function helpPanel(scene: Phaser.Scene, into: Container, x: number, y: number, hint = '') {
   const { w, h } = HELP_PANEL;
   addRect(scene, into, x, y, w, h, hex(P.overlay), hex(P.buttonEdge), 1, 0.97);
-  addText(scene, into, x + PAD, y + 16, 'HOW TO PLAY', 18, P.bright);
+  addText(scene, into, x + PAD, y + 16, TEXT.help.title, 18, P.bright);
   if (hint) {
     const t = addText(scene, into, 0, y + 20, hint, 12, P.dim);
     t.setX(x + w - PAD - t.width);
@@ -66,7 +67,7 @@ function drawBody(scene: Phaser.Scene, into: Container, x: number, top: number, 
     });
     y += gap;
   }
-  const keys = addText(scene, into, x, y, HELP_KEYS, 12, P.dim, w);
+  const keys = addText(scene, into, x, y, TEXT.help.keys, 12, P.dim, w);
   return keys.y + keys.height;
 }
 
@@ -79,15 +80,15 @@ function kindsTable(scene: Phaser.Scene, into: Container, g: Phaser.GameObjects.
   let cy = top + ROW / 2;
   // The header: the bands' key caps, then the two columns' names.
   ([0, 1, 2] as RangeIndex[]).forEach((r) => bandIcon(g, r, x + COL.band + r * COL.bandGap, cy, 14, hex(P.dim)));
-  word(x + COL.lands - 10, cy, 'LANDS', P.dim);
-  word(x + COL.stop - 10, cy, 'STOPPED BY', P.dim);
+  word(x + COL.lands - 10, cy, TEXT.help.lands, P.dim);
+  word(x + COL.stop - 10, cy, TEXT.help.stoppedBy, P.dim);
   g.lineStyle(1, mix(P.overlay, P.dim, 0.4));
   g.lineBetween(x, top + ROW, x + COL.stop + 210, top + ROW);
   for (const row of kindRows()) {
     cy += ROW;
     const color = P.kind[row.kind];
     kindIcon(g, row.kind, x + 7, cy, 13, hex(color));
-    word(x + 20, cy, row.kind.toUpperCase(), color, 13);
+    word(x + 20, cy, TEXT.kinds[row.kind].toUpperCase(), color, 13);
     row.shares.forEach((s, r) => {
       const full = row.full.includes(r as RangeIndex);
       addText(scene, into, x + COL.band + r * COL.bandGap, cy, s, 13, full ? color : P.text).setOrigin(0.5, 0.5);

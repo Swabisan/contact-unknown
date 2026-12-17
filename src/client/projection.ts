@@ -20,11 +20,13 @@
  * The scene says where everything is through a Stage.
  */
 import * as Phaser from 'phaser';
+import { TEXT } from '../data/text';
 import { CARDS, RANGE_NAMES, TUNING, type CardDef, type CardId, type RangeIndex, type WeaponKind } from '../data/tuning';
 import { cardEffects, firesAt, flightOf, launchDamage, type CardEffect } from '../rules/cards';
 import { effectLabel, stillText } from '../rules/describe';
 import type { Launch } from '../rules/encounter';
 import type { PlayerView, ShotView, TackleEffect } from '../rules/types';
+import { fill } from '../rules/words';
 import { FONT, effectIcon } from './icons';
 import { hex, P } from './palette';
 
@@ -122,7 +124,7 @@ export function drawProjection(scene: Phaser.Scene, into: Container, card: CardI
   }
   // Tackle out of reach does nothing at this band: say so at its target.
   if (c.type === 'tackle' && !firesAt(c, band)) {
-    x.tags.add(targetTag(x), effects[0], `can't reach at ${RANGE_NAMES[band]}`, P.off);
+    x.tags.add(targetTag(x), effects[0], fill(TEXT.projection.cantReach, { band: RANGE_NAMES[band] }), P.off);
     return;
   }
   for (const e of effects) VERBS[e.verb](x, e as never);
@@ -143,7 +145,7 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
     const to = mine ? { x: them.x, y: them.y } : { x: x.youAt.x + 70, y: x.youAt.y };
     if (damage <= 0) {
       line(g, [from, lerp(from, to, 0.5)], color, true);
-      x.tags.add(lerp(from, to, 0.5), e, `can't fire at ${RANGE_NAMES[x.band]}`, P.off);
+      x.tags.add(lerp(from, to, 0.5), e, fill(TEXT.projection.cantFire, { band: RANGE_NAMES[x.band] }), P.off);
       return;
     }
     const flight = flightOf(x.c, x.band);
@@ -171,10 +173,10 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
   move(x, e) {
     const to = Math.max(0, Math.min(2, x.band + e.bands)) as RangeIndex;
     if (to === x.band) {
-      x.tags.add(x.themTag, e, `already at ${RANGE_NAMES[to]}`, P.dim);
+      x.tags.add(x.themTag, e, fill(TEXT.projection.already, { band: RANGE_NAMES[to] }), P.dim);
       return;
     }
-    shift(x, x.them, to, x.side, e.next, e, `${effectLabel(e)} · ${RANGE_NAMES[to]}`);
+    shift(x, x.them, to, x.side, e.next, e, fill(TEXT.projection.moveTo, { effect: effectLabel(e), band: RANGE_NAMES[to] }));
   },
 
   hold(x, e) {
@@ -209,7 +211,7 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
         g.strokePath();
       }
       const landing = st.view.incoming.filter((s) => s.landsIn === 0).reduce((n, s) => n + s.damage, 0);
-      x.tags.add(x.youTag, e, landing ? `${effectLabel(e)} · ${landing} lands on you` : effectLabel(e), x.side);
+      x.tags.add(x.youTag, e, landing ? fill(TEXT.projection.landsOnYou, { effect: effectLabel(e), damage: landing }) : effectLabel(e), x.side);
       return;
     }
     g.lineStyle(8, hex(x.side), 0.15);
@@ -231,9 +233,8 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
       g.strokeCircle(m.at.x, m.at.y, 17 * m.scale);
       effectIcon(g, e, m.at.x - 26 * m.scale, m.at.y, 16, hex(x.side));
     }
-    const what = e.kind === 'missile' ? 'missile' : 'kinetic shot';
-    const where = x.mine ? 'you' : 'them';
-    const words = stopped.length ? effectLabel(e) : `no ${what} lands on ${where} this turn`;
+    const where = x.mine ? TEXT.projection.you : TEXT.projection.them;
+    const words = stopped.length ? effectLabel(e) : fill(TEXT.projection.nothingLands, { shot: TEXT.stopped[e.kind], where });
     x.tags.add(ownerTag(x), e, words, stopped.length ? x.side : P.dim);
   },
 
@@ -249,9 +250,9 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
     const cleared = st.hidden.filter((h) => h.level <= next);
     for (const h of cleared) {
       dashedRect(g, h, P.intel);
-      x.tags.add({ x: h.x + h.w / 2, y: h.y + h.h / 2 }, null, 'NEXT TURN', P.intel);
+      x.tags.add({ x: h.x + h.w / 2, y: h.y + h.h / 2 }, null, TEXT.projection.nextTurn, P.intel);
     }
-    x.tags.add(sensorsTag(st), e, cleared.length ? effectLabel(e) : `${effectLabel(e)}: nothing more to see here`, cleared.length ? P.intel : P.dim, 'right');
+    x.tags.add(sensorsTag(st), e, cleared.length ? effectLabel(e) : fill(TEXT.projection.nothingToSee, { effect: effectLabel(e) }), cleared.length ? P.intel : P.dim, 'right');
   },
 
   jam(x, e) {

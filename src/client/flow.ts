@@ -7,9 +7,11 @@
  * The run passes from scene to scene as plain data. The best score and stash, which outlast it,
  * are saved by bankedStore.ts when you extract. No Phaser here, so tests walk the flow.
  */
+import { TEXT } from '../data/text';
 import { CARDS, RUN, type CardId, type HullClassId } from '../data/tuning';
 import { banked, extract, newRun, takeLoot, type Run, type RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
+import { fill } from '../rules/words';
 import { loadBanked, saveBanked } from './bankedStore';
 import type { DestroyedData } from './DestroyedScene';
 import type { EncounterData } from './EncounterScene';
@@ -60,8 +62,8 @@ function lootScreen(run: Run, said: string, end: FightEnd): Next {
     enemy: end.enemy,
     cards: run.loot ?? [],
     deck: run.build.cards,
-    onPick: (card) => jumpScreen(takeLoot(run, card), `${said} The ${CARDS[card].name} joins your deck.`),
-    onPass: () => jumpScreen(takeLoot(run, null), `${said} You left its cards behind.`),
+    onPick: (card) => jumpScreen(takeLoot(run, card), said + fill(TEXT.jump.lootTaken, { card: CARDS[card].name })),
+    onPass: () => jumpScreen(takeLoot(run, null), said + TEXT.jump.lootLeft),
   };
   return { key: 'loot', data };
 }

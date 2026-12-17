@@ -80,6 +80,9 @@ export interface Played {
   disengage: boolean;
 }
 
+/** Why the rules refuse a commit (validateCommit). Its words are TEXT.rejects's (src/data/text.ts). */
+export type CommitError = 'notAList' | 'pickedTwice' | 'notInHand' | 'badThrust' | 'tooClose' | 'scrambledRun' | 'noHull' | 'scrambledMove' | 'energy';
+
 /** Why a ship may not disengage right now. */
 export type DisengageBlock =
   | 'range' // too close: TUNING.disengage.closest
@@ -125,7 +128,7 @@ export interface LogLine {
  */
 export type EventBody =
   | { type: 'turnStarted' }
-  | { type: 'commitRejected'; side: Side; reason: string }
+  | { type: 'commitRejected'; side: Side; reason: CommitError }
   /** The ship has locked in its commit. What it holds stays hidden until 'revealed'. */
   | { type: 'committed'; side: Side }
   | { type: 'revealed'; side: Side; played: Played }

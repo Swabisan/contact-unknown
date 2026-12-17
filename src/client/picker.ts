@@ -5,7 +5,9 @@
  * card's panel beside it. A click, a number key or the arrows pick a card; picking it again,
  * Enter or Space takes it.
  */
+import { TEXT } from '../data/text';
 import { CARDS, type CardId } from '../data/tuning';
+import { fill } from '../rules/words';
 import { cardGlyph, countById, kindColor } from './cardList';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
 import { hex, mix, P } from './palette';
@@ -63,8 +65,8 @@ export abstract class PickScreen<D extends object> extends Screen<D> {
       const cy = y + (rowH - 4) / 2;
       if (i < 9) this.label(area.x + 10, cy, String(i + 1), 12, P.dim).setOrigin(0, 0.5);
       glyphs.push([id, cy]);
-      this.label(area.x + 46, cy, `${count} × ${CARDS[id].name}`, 14, kindColor(id) ?? P.bright).setOrigin(0, 0.5);
-      const words = picked ? `${tag} · ${note(id)}` : note(id);
+      this.label(area.x + 46, cy, fill(TEXT.count, { count, card: CARDS[id].name }), 14, kindColor(id) ?? P.bright).setOrigin(0, 0.5);
+      const words = picked ? fill(TEXT.picker.tagged, { tag, note: note(id) }) : note(id);
       if (words) {
         const t = this.label(0, cy, words, 12, picked ? P.you : P.dim).setOrigin(0, 0.5);
         t.setX(area.x + LIST.w - 10 - t.width);
@@ -78,14 +80,14 @@ export abstract class PickScreen<D extends object> extends Screen<D> {
     const px = area.x + LIST.w + LIST.gap;
     const id = this.chosen();
     if (id) this.panel(id, this.picked!, px, area.y, LIST.panelW, 0, tag, note(id));
-    else this.label(px, area.y + 6, 'Pick a card to see it in full.', 14, P.dim, LIST.panelW);
+    else this.label(px, area.y + 6, TEXT.picker.pickOne, 14, P.dim, LIST.panelW);
   }
 
   /** One card's panel: the picked one in your color, outlined, with `tag` in its header. */
   private panel(id: CardId, i: number, x: number, y: number, w: number, minH: number, tag: string, note: string) {
     const picked = this.picked === i;
-    const key = i < 9 ? `${i + 1}  ` : '';
-    const header = `${key}${picked ? `${tag} · ` : ''}${note}`.toUpperCase();
+    const key = i < 9 ? fill(TEXT.picker.key, { key: i + 1 }) : '';
+    const header = `${key}${picked ? fill(TEXT.picker.tagged, { tag, note }) : note}`.toUpperCase();
     const h = drawCardPanel(this, this.layer, { card: id, x, y, w, header, tone: picked ? P.you : P.dim, range: null, minH });
     if (picked) {
       const g = this.graphics();

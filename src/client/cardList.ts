@@ -4,8 +4,10 @@
  * destroyed screen shows your next run's. A card drawn in full is slice 04's panel (cardPanel.ts).
  */
 import type * as Phaser from 'phaser';
+import { TEXT } from '../data/text';
 import { CARDS, CARD_ORDER, type CardId } from '../data/tuning';
 import { counters } from '../rules/cards';
+import { fill } from '../rules/words';
 import { counterIcon, kindIcon, tackleIcon } from './icons';
 import { hex, P } from './palette';
 import { addGraphics, addText } from './ui';
@@ -61,7 +63,7 @@ export function deckList(
     const cy = y + (i % o.rows) * rowH + rowH / 2;
     cardGlyph(g, id, cx + 5, cy);
     const marked = id === o.mark;
-    const text = `${count} × ${CARDS[id].name}${marked && o.markNote ? `  ${o.markNote}` : ''}`;
+    const text = `${fill(TEXT.count, { count, card: CARDS[id].name })}${marked && o.markNote ? `  ${o.markNote}` : ''}`;
     addText(scene, into, cx + 15, cy, text, 13, marked ? P.bright : (kindColor(id) ?? P.text)).setOrigin(0, 0.5);
   });
 }

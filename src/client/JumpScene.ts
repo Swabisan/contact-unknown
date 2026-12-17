@@ -4,7 +4,9 @@
  * your best score, and the next encounter's number. FIGHT ON (F) jumps to the next fight;
  * EXTRACT (X) asks which card of your deck to stash for your next run, then banks the haul.
  */
+import { TEXT } from '../data/text';
 import { CARDS, HULLS, type CardId, type HullClassId } from '../data/tuning';
+import { fill } from '../rules/words';
 import { P } from './palette';
 import { PickScreen } from './picker';
 import { amount } from './screenText';
@@ -58,12 +60,13 @@ export class JumpScene extends PickScreen<JumpData> {
 
   private drawChoice() {
     const d = this.props;
-    this.label(40, 26, 'JUMP', 30, P.bright);
+    const J = TEXT.jump;
+    this.label(40, 26, J.title, 30, P.bright);
     this.label(40, 68, d.outcome, 15, P.text, 1200);
 
     // Your ship, as the hull it has left.
     this.ship(d.hullClass, P.you, 240, 300, 1.2);
-    const name = this.label(240, 400, `YOUR ${HULLS[d.hullClass].name.toUpperCase()}`, 13, P.dim);
+    const name = this.label(240, 400, fill(J.ship, { hull: HULLS[d.hullClass].name.toUpperCase() }), 13, P.dim);
     name.setX(240 - name.width / 2);
 
     const x = 480;
@@ -73,34 +76,35 @@ export class JumpScene extends PickScreen<JumpData> {
       this.label(vx, y, value, 24, color);
       this.label(vx, y + 32, note, 12, noteColor, 600);
     };
-    this.label(x, 132, 'HULL', 13, P.dim);
+    this.label(x, 132, J.hull, 13, P.dim);
     this.bar(vx, 132, 300, 18, d.hull, d.maxHull, P.you);
-    this.label(vx + 312, 128, `${d.hull} / ${d.maxHull}`, 18, P.bright);
-    this.label(vx, 158, 'Nothing repairs it: what you lose stays lost for the run.', 12, P.dim, 600);
-    row(196, 'STREAK', String(d.streak), P.bright, 'Wins this run.');
-    row(258, 'HAUL', amount(d.haul), P.you, 'Lost if you are destroyed. Extract to bank it as your score.');
+    this.label(vx + 312, 128, fill(J.hullValue, { hull: d.hull, max: d.maxHull }), 18, P.bright);
+    this.label(vx, 158, J.hullNote, 12, P.dim, 600);
+    row(196, J.streak, String(d.streak), P.bright, J.streakNote);
+    row(258, J.haul, amount(d.haul), P.you, J.haulNote);
     const newBest = d.best === null || d.haul > d.best;
-    const bestNote = newBest && d.haul > 0 ? 'Extract now for a new best score.' : 'Your highest banked haul.';
-    row(320, 'BEST', d.best === null ? '—' : amount(d.best), P.text, bestNote, newBest && d.haul > 0 ? P.you : P.dim);
-    row(382, 'NEXT', `ENCOUNTER ${d.next}`, P.bright, 'Every encounter brings a tougher contact, and pays a bigger haul.');
+    const bestNote = newBest && d.haul > 0 ? J.bestNew : J.bestNote;
+    row(320, J.best, d.best === null ? TEXT.none : amount(d.best), P.text, bestNote, newBest && d.haul > 0 ? P.you : P.dim);
+    row(382, J.next, fill(J.nextValue, { encounter: d.next }), P.bright, J.nextNote);
 
-    const stash = d.stashOn ? ', stash a card' : '';
-    this.button('btn:fight', x, 470, 360, 64, 'FIGHT ON  F', 'idle', () => this.fightOn(), 20, `jump to encounter ${d.next}`);
-    this.button('btn:extract', x + 380, 470, 360, 64, 'EXTRACT  X', 'idle', () => this.extract(), 20, `bank ${amount(d.haul)}${stash}, end the run`);
-    this.footer('F fight on · X extract · or arrows and Enter');
+    const stash = d.stashOn ? J.extractStash : '';
+    this.button('btn:fight', x, 470, 360, 64, J.fightOn, 'idle', () => this.fightOn(), 20, fill(J.fightOnNote, { encounter: d.next }));
+    this.button('btn:extract', x + 380, 470, 360, 64, J.extract, 'idle', () => this.extract(), 20, fill(J.extractNote, { haul: amount(d.haul), stash }));
+    this.footer(J.footer);
   }
 
   private drawStash() {
     const d = this.props;
-    this.label(40, 26, 'EXTRACT: STASH ONE CARD', 30, P.you);
-    const replaces = d.stash ? ` It replaces the ${CARDS[d.stash].name} in your stash.` : '';
-    this.label(40, 68, `It starts your next run in your deck.${replaces} Then your haul of ${amount(d.haul)} is banked.`, 15, P.text, 1200);
-    this.panelList(d.deck, { x: 40, y: 112, w: 1200, h: 504 }, 'stash', (id) => (id === d.stash ? 'in your stash now' : ''), (id) => this.go(d.onExtract(id)));
-    this.button('btn:back', 40, 630, 200, 50, 'BACK  Esc', 'idle', () => this.back());
+    const X = TEXT.extract;
+    this.label(40, 26, X.title, 30, P.you);
+    const replaces = d.stash ? fill(X.replaces, { card: CARDS[d.stash].name }) : '';
+    this.label(40, 68, fill(X.intro, { replaces, haul: amount(d.haul) }), 15, P.text, 1200);
+    this.panelList(d.deck, { x: 40, y: 112, w: 1200, h: 504 }, X.tag, (id) => (id === d.stash ? X.inStash : ''), (id) => this.go(d.onExtract(id)));
+    this.button('btn:back', 40, 630, 200, 50, X.back, 'idle', () => this.back());
     const id = this.chosen();
-    const bank = id ? `STASH ${CARDS[id].name.toUpperCase()} · BANK  Space` : 'PICK A CARD';
+    const bank = id ? fill(X.bank, { card: CARDS[id].name.toUpperCase() }) : X.pick;
     this.button('btn:bank', 820, 630, 420, 50, bank, id ? 'main' : 'off', () => this.takeChosen());
-    this.footer('1–9 or arrows pick · Space or a second click stashes · Esc back');
+    this.footer(X.footer);
   }
 
   protected onKey(key: string) {

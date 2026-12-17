@@ -21,6 +21,7 @@ import {
   SIDES,
   other,
   type Commit,
+  type CommitError,
   type DisengageBlock,
   type DodgeBy,
   type Encounter,
@@ -232,10 +233,10 @@ export function disengageBlock(e: Encounter, s: Side): DisengageBlock | null {
   return null;
 }
 
-const BLOCK_REASONS: Record<DisengageBlock, string> = {
-  range: 'too close to disengage',
-  scrambled: 'scrambled: cannot disengage',
-  hull: 'not enough hull to pay the disengage toll',
+const BLOCK_REASONS: Record<DisengageBlock, CommitError> = {
+  range: 'tooClose',
+  scrambled: 'scrambledRun',
+  hull: 'noHull',
 };
 
 /** What a commit is checked against: the ship as its own view shows it. */
@@ -246,15 +247,15 @@ export interface CommitShip {
 }
 
 /** Why this commit is not allowed, or null. `block` is what stops the ship disengaging (disengageBlock). */
-export function validateCommit(ship: CommitShip, c: Commit, block: DisengageBlock | null): string | null {
-  if (!Array.isArray(c.cards)) return 'cards must be a list';
-  if (new Set(c.cards).size !== c.cards.length) return 'a card was picked twice';
-  if (c.cards.some((i) => !Number.isInteger(i) || i < 0 || i >= ship.hand.length)) return 'no such card in hand';
-  if (![-1, 0, 1].includes(c.thrust)) return 'bad thrust';
+export function validateCommit(ship: CommitShip, c: Commit, block: DisengageBlock | null): CommitError | null {
+  if (!Array.isArray(c.cards)) return 'notAList';
+  if (new Set(c.cards).size !== c.cards.length) return 'pickedTwice';
+  if (c.cards.some((i) => !Number.isInteger(i) || i < 0 || i >= ship.hand.length)) return 'notInHand';
+  if (![-1, 0, 1].includes(c.thrust)) return 'badThrust';
   if (c.disengage) return block ? BLOCK_REASONS[block] : null;
   const moving = c.thrust !== 0 || c.cards.some((i) => CARDS[ship.hand[i]].type === 'maneuver');
-  if (ship.tackle.scramble && moving && !breaksTackle(ship.hand, c)) return 'scrambled: no Thrust or maneuvers';
-  if (commitCost(ship.hand, c, ship.tackle) > ship.energy) return 'not enough energy';
+  if (ship.tackle.scramble && moving && !breaksTackle(ship.hand, c)) return 'scrambledMove';
+  if (commitCost(ship.hand, c, ship.tackle) > ship.energy) return 'energy';
   return null;
 }
 

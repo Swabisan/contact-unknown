@@ -5,9 +5,11 @@
  * where the run allows, you may leave them all and keep your deck lean.
  * The pilot is named only if your sensors identified it (SPEC, Multiplayer: hidden pilot).
  */
+import { TEXT } from '../data/text';
 import { CARDS, HULLS, type CardId, type HullClassId } from '../data/tuning';
 import { describePilot } from '../rules/describe';
 import type { Pilot } from '../rules/types';
+import { fill } from '../rules/words';
 import { deckList } from './cardList';
 import { P } from './palette';
 import { PickScreen } from './picker';
@@ -33,28 +35,29 @@ export class LootScene extends PickScreen<LootData> {
 
   protected draw() {
     const d = this.props;
-    const ship = d.enemy.hullClass ? `the ${HULLS[d.enemy.hullClass].name}` : 'the unknown contact';
-    this.label(40, 26, 'LOOT', 30, P.you);
-    const pilot = d.enemy.pilot ? `its pilot was ${describePilot(d.enemy.pilot)}` : 'its pilot was never identified';
-    this.label(40, 68, `From the wreck of ${ship}: ${pilot}. Take one card from its deck; it joins yours.`, 15, P.text, 1200);
+    const L = TEXT.loot;
+    const ship = d.enemy.hullClass ? fill(L.ship, { hull: HULLS[d.enemy.hullClass].name }) : L.unknownShip;
+    this.label(40, 26, L.title, 30, P.you);
+    const pilot = d.enemy.pilot ? fill(L.pilot, { pilot: describePilot(d.enemy.pilot) }) : L.noPilot;
+    this.label(40, 68, fill(L.intro, { ship, pilot }), 15, P.text, 1200);
 
     const mine = (id: CardId) => d.deck.filter((c) => c === id).length;
     const bottom = this.panelRow(
       d.cards,
       { x: 40, y: 116, w: 1200 },
-      'take',
-      (id) => (mine(id) ? `you have ${mine(id)}` : 'new to your deck'),
+      L.tag,
+      (id) => (mine(id) ? fill(L.have, { count: mine(id) }) : L.isNew),
       (id) => this.go(d.onPick(id)),
     );
 
-    this.label(40, bottom + 28, `YOUR DECK · ${d.deck.length}`, 12, P.dim);
+    this.label(40, bottom + 28, fill(L.deck, { count: d.deck.length }), 12, P.dim);
     deckList(this, this.layer, d.deck, 40, bottom + 46, { w: 1200, colW: 220, rows: 2 });
 
-    if (d.onPass) this.button('btn:pass', 40, 630, 240, 50, 'LEAVE IT  Esc', 'idle', () => this.pass(), 16, 'keep your deck as it is');
+    if (d.onPass) this.button('btn:pass', 40, 630, 240, 50, L.leave, 'idle', () => this.pass(), 16, L.leaveNote);
     const id = this.chosen();
-    const take = id ? `TAKE ${CARDS[id].name.toUpperCase()}  Space` : 'PICK A CARD';
+    const take = id ? fill(L.take, { card: CARDS[id].name.toUpperCase() }) : L.pick;
     this.button('btn:take', 880, 630, 360, 50, take, id ? 'main' : 'off', () => this.takeChosen());
-    this.footer(`1–9 or arrows pick · Space or a second click takes${d.onPass ? ' · Esc leaves it' : ''}`);
+    this.footer(fill(L.footer, { leave: d.onPass ? L.footerLeave : '' }));
   }
 
   protected onKey(key: string) {

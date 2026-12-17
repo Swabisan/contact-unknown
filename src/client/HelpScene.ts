@@ -3,6 +3,7 @@
  * H, Esc or a click anywhere closes it. While it is open it takes every key and click, and the
  * scene under it waits.
  */
+import { TEXT } from '../data/text';
 import { HELP_PANEL, helpPanel } from './helpPanel';
 import { hex, P } from './palette';
 import { Screen, SCREEN } from './ui';
@@ -21,7 +22,7 @@ export class HelpScene extends Screen {
     dim.on('pointerdown', () => {
       if (this.ready()) queueMicrotask(() => this.close());
     });
-    helpPanel(this, this.layer, (SCREEN.w - HELP_PANEL.w) / 2, (SCREEN.h - HELP_PANEL.h) / 2, 'H or Esc closes');
+    helpPanel(this, this.layer, (SCREEN.w - HELP_PANEL.w) / 2, (SCREEN.h - HELP_PANEL.h) / 2, TEXT.help.close);
   }
 
   protected onKey(key: string) {

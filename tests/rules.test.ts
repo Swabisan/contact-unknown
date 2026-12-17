@@ -641,7 +641,7 @@ describe('tackle', () => {
     exchange(e, { cards: [0] }, {});
     nextTurn(e);
     applyCommits(e, [commit(), commit({ thrust: -1 })]);
-    expect(e.events.at(-2)).toMatchObject({ type: 'commitRejected', side: 1, reason: 'not enough energy' });
+    expect(e.events.at(-2)).toMatchObject({ type: 'commitRejected', side: 1, reason: 'energy' });
   });
 
   it('Tractor pulls the enemy closer, unless Station Keep holds the range', () => {
@@ -777,7 +777,7 @@ describe('disengage', () => {
       const e = encounter(2, { hand: ['laser'] }, {});
       exchange(e, { disengage: true }, {});
       expect(e.result).toBeNull();
-      expect(e.events.find((ev) => ev.type === 'commitRejected')).toMatchObject({ side: 0, reason: 'too close to disengage' });
+      expect(e.events.find((ev) => ev.type === 'commitRejected')).toMatchObject({ side: 0, reason: 'tooClose' });
     } finally {
       D.closest = closest;
     }

@@ -1,0 +1,558 @@
+/**
+ * Every sentence the player reads, in one place (CLAUDE.md rule 2): rewrite the words here and no
+ * code changes, as tuning.ts holds every number. Card, hull class, persona and range names, card
+ * text, hull blurbs (`about`) and persona blurbs stay in tuning.ts, beside their numbers.
+ *
+ * Slots: `{name}` is filled in by the code that shows the sentence, with a number from tuning.ts
+ * or the game, or with other words from this file. `{s:name}` adds an s unless `name` is 1. A
+ * sentence may drop a slot, but it can only use the slots it has now: one its caller doesn't fill
+ * fails the typecheck and `npm test` (tests/text.test.ts).
+ *
+ * Some entries are pieces of a longer sentence. A piece's leading space or punctuation is part of
+ * it: ' The fight cost you {hull} hull.' follows the sentence before it, and '' would leave it out.
+ * Two spaces before a key on a button ('COMMIT  Space') set the key apart. Names the screen shows
+ * in capitals (a card, a hull class, a weapon kind) are written in any case and set in capitals
+ * there. Keys named in a sentence are only words: the keys themselves are bound in the code.
+ * Imports nothing, so the rules (src/rules/, which the server will reuse) and the screens share it.
+ */
+export const TEXT = {
+  /** Joining a list of words: "Long, Medium and Close"; "Long, Medium or Close". */
+  list: { comma: ', ', and: ' and ', or: ' or ' },
+  /** A card's name after "a" or "an", by its first letter ("an Autocannon"). */
+  article: { an: 'an {name}', a: 'a {name}' },
+
+  /** The game's name: the browser tab, and the title screen in capitals. */
+  game: 'Contact: Unknown',
+
+  // ── The title ──────────────────────────────────────────────────────
+  title: {
+    name: 'CONTACT: UNKNOWN',
+    pitch:
+      'Two warships make contact in uncharted space. The more you commit, the more you learn about your enemy. Winners loot, and losers start a new run.',
+    stash: 'STASH',
+    /** Over the stash card's details. */
+    stashHeader: 'STARTS YOUR NEXT RUN',
+    stashEmpty: 'Empty. Extracting from a run stashes one card here, to start your next run with.',
+    best: 'BEST SCORE',
+    /** Beside the best score: before your first extraction, then after. */
+    bestNone: 'Extract from a run to bank your haul as a score.',
+    bestNote: 'Your highest banked haul.',
+    start: 'START RUN  Space',
+    footer: 'Space or Enter starts',
+    /** Under the name after an extraction. */
+    extracted: 'Extracted after {encounters} encounter{s:encounters}: {haul} banked.{newBest}',
+    newBest: ' A new best score!',
+  },
+
+  /** A number that isn't there yet: no best score before your first extraction. */
+  none: '—',
+
+  // ── The how-to-play panel (on the title, and H over any screen) ───
+  help: {
+    title: 'HOW TO PLAY',
+    /** Top right, over a fight or a screen between fights. */
+    close: 'H or Esc closes',
+    turnTitle: 'THE TURN',
+    refill: '1. Your hand refills to {hand} cards and you gain {energy} energy; unspent energy carries over, up to {max}.',
+    commit:
+      '2. Commit face-down: cards (1–{hand} or click), plus Thrust out or in (Q, E), Brace to block {brace} (B), or Redraw a new hand for {redraw} energy (R). Space commits.',
+    /** Drawn bright: the point the first outside playtest missed. */
+    spendAll: 'You may spend all your energy in one turn: play every card it covers.',
+    resolve: '3. Both commits flip at once and resolve: disengage, maneuvers, sensors, shields, weapons.',
+    rangeTitle: 'RANGE AND WEAPONS',
+    /** {ranges}: the range names, "Long, Medium or Close". The weapon kinds' table follows it. */
+    range: "Range is {ranges}; both ships' Thrusts add up. Weapons hit hardest in their own band:",
+    /** For a kind whose flight differs by band (kinetic). {from}: the lands.from pieces, joined. */
+    distance: '{kind} shots land {from}.',
+    shields: "Shields block any kind, the turn they're up.",
+    /** {parts}: a sensorsAt for each band, joined with commas. */
+    sensors: 'Closer, your sensors show more: {parts}.{scan}',
+    sensorsAt: 'at {band} {what}',
+    /** What a sensors level shows. */
+    shows: {
+      hullClass: 'the hull class',
+      deckList: 'their deck list',
+      hand: 'their hand',
+      pilot: 'the pilot',
+      energy: 'their stored energy',
+    },
+    /** The levels no band reaches without a scan. */
+    scan: ' An Active Scan sees a level deeper, as far as {what}.',
+    /** {cards}: the Tackle cards' names; {bands}: where Tackle fires. */
+    tackle: "Tackle ({cards}) fires at {bands} and hinders the enemy's movement next turn{pin}. A Jammer breaks it.",
+    /** While moves dodge kinetic shots (TUNING.moveDodge). {pin}: tackle.pin. */
+    tacklePin: ', and {pin}',
+    disengageTitle: 'DISENGAGING',
+    disengage: 'Disengage (D) resolves first: you escape every shot in flight, but give up the win. {toll}',
+    /** {tolls}: a tollAt for each band where you may disengage. */
+    toll: 'It costs hull: {tolls}.{barred}',
+    tollAt: '{toll} at {band}',
+    barred: " You can't disengage at {bands}.",
+    runTitle: 'THE RUN',
+    /** Drawn bright. */
+    noRepair: 'Your hull never repairs: damage stays for the whole run.',
+    loot: 'Destroy an enemy to take a card from its deck, raise your streak and grow your haul. Every encounter, won or run from, brings a tougher enemy.',
+    extract:
+      'Between fights, fight on or extract: extracting banks your haul as your score and stashes one card for your next run. Destroyed, you lose the haul.',
+    keys: 'I deck inspector · M sound · H this panel',
+    /** The weapon kinds' table: its column heads, and its words. */
+    lands: 'LANDS',
+    stoppedBy: 'STOPPED BY',
+    byDistance: 'by distance',
+    shieldsOnly: 'only shields',
+    /** A kind's share of a card's damage at a band. */
+    shares: { full: 'full', none: '—', half: '½', quarter: '¼', threeQuarters: '¾', over: '×{factor}', percent: '{percent}%' },
+  },
+
+  /** When a shot lands, from its flight time: the how-to-play panel's table and the card details. */
+  lands: {
+    now: 'at once',
+    next: 'next turn',
+    later: 'in {turns} turns',
+    /** Its flight from one band, for a kind whose flight differs by band. */
+    from: '{when} from {band}',
+  },
+
+  // ── The fight ──────────────────────────────────────────────────────
+  fight: {
+    /** The contact line, top left. {pilot}: the persona's name, or unknownPilot. */
+    contact: 'CONTACT: {pilot} · {hull}',
+    unknownPilot: 'UNKNOWN',
+    unknownHull: 'UNKNOWN HULL',
+    hull: 'HULL',
+    hp: '{hp}/{max}',
+    threat: 'THREAT',
+    unknownThreat: '?',
+    /** {seen}: the reveals up to your level, joined with commas. */
+    sensors: 'Sensors {level}/{max} at {band}: {seen}.',
+    /** What each sensors level shows, level 1 first. */
+    reveals: ['hull class', 'deck list', 'hand and pilot', 'stored energy'],
+    /** The Tackle on the enemy. */
+    onThem: 'On them: {tackle}',
+    deckList: 'DECK LIST',
+    hand: 'HAND',
+    energy: 'ENERGY',
+    /** On the static over what your sensors don't show yet. */
+    needs: 'needs {band}',
+    /** A band label's disengage toll. */
+    toll: '−{toll}',
+
+    /** Your ship's panel. */
+    you: 'YOU · {hull}',
+    deck: 'DECK {deck} · DISCARD {discard}  I',
+    noCards: 'No cards in hand.',
+    run: 'ENCOUNTER {encounter} · STREAK {streak} · HAUL {haul} · BEST {best}',
+    /** On a card in your hand that is in your commit. */
+    inCommit: 'COMMIT',
+    /** The Tackle on you, under your hand. {when}: thisTurn or nextTurn. The short one when several need a third line. */
+    tackleOnYou: 'Tackle on you {when}: {tackle} (a Jammer breaks it)',
+    tackleOnYouShort: 'On you {when}: {tackle}',
+    thisTurn: 'this turn',
+    nextTurn: 'next turn',
+    /** What Tackle holding a ship does, joined with ' · '. Under a Scrambler the Web's cost goes unsaid. */
+    held: {
+      web: 'Web',
+      webCost: 'Web, Thrust +{web}',
+      tractor: 'Tractor, pulled {bands} closer',
+      scrambler: 'Scrambler, no Thrust, maneuvers or disengage',
+    },
+
+    /** Messages under your hand when an action isn't allowed. {reason}: rejects. */
+    cant: "Can't: {reason}.",
+    refused: {
+      range: 'You cannot disengage this close.',
+      hull: 'Not enough hull to pay the disengage toll.',
+      scrambled: 'Scrambled: you cannot disengage this turn.',
+    },
+    redrawUsed: 'You can redraw once a turn.',
+    redrawCost: 'A redraw costs {cost} energy.',
+
+    /** The buttons. {web}: webCost while a Web makes Thrust dearer. {pips}: a pip for each energy it costs. */
+    out: '◀ OUT{web}  Q',
+    in: 'IN{web} ▶  E',
+    webCost: ' +{web}',
+    brace: 'BRACE +{shield}  B',
+    redraw: 'REDRAW {pips}  R',
+    pip: '●',
+    redrawSpent: 'REDRAW used',
+    disengage: 'DISENGAGE −{toll}  D',
+    noDisengage: 'NO DISENGAGE',
+    scrambled: 'SCRAMBLED',
+    cantPay: "CAN'T PAY −{toll}",
+    commit: 'COMMIT  Space',
+    commitDisengage: 'DISENGAGE  Space',
+    energyLeft: '{energy} energy left',
+    continue: 'CONTINUE  Space',
+
+    /** The status line, over your hand. */
+    status: {
+      turn: 'TURN {turn} · Play every card your energy covers, then Space.{landing}{waste}',
+      landing: '  {damage} damage lands this turn.',
+      waste: '  {energy} energy will be wasted.',
+      disengaging: 'TURN {turn} · DISENGAGE: you leave before anything else resolves, paying {toll} hull. Space commits; D takes it back.',
+      waiting: 'Waiting for the enemy to commit…',
+      resolving: 'Resolving: disengage, maneuvers, sensors, shields, weapons…',
+      over: 'Encounter over.',
+      overContinue: 'Encounter over. Space continues.',
+      watch: 'WATCH MODE · AI vs AI · turn {turn}. Reload without ?watch to play.',
+    },
+
+    /** The face-off: the row labels, and the tags under a card that didn't launch a shot. */
+    faceoff: {
+      you: 'YOU',
+      enemy: 'ENEMY',
+      noEffect: 'NO EFFECT HERE',
+      onThem: 'ON THEM next turn',
+      onYou: 'ON YOU next turn',
+    },
+    /** The plates for a commit's base actions in the face-off. */
+    plates: {
+      disengage: 'DISENGAGE',
+      redraw: 'REDRAW',
+      in: 'IN ▶',
+      out: '◀ OUT',
+      brace: 'BRACE +{shield}',
+      nothing: 'NOTHING',
+    },
+
+    /** Words that flash on the viewport as the turn resolves. */
+    moments: {
+      rejected: 'COMMIT REJECTED',
+      youDisengage: 'YOU DISENGAGE',
+      pullsYou: 'TRACTOR PULLS YOU IN',
+      pulled: 'PULLED IN',
+      tackleBroken: 'TACKLE BROKEN',
+      /** {card}: the Tackle card; {effect}: tackled. */
+      tackledYou: '{card} ON YOU · next turn: {effect}',
+      identified: 'PILOT IDENTIFIED: {pilot}',
+      hitYou: '{card} −{damage}',
+      blockedYou: '{card} BLOCKED',
+      hitThem: '−{damage}',
+      blocked: 'BLOCKED',
+      intercepted: 'INTERCEPTED',
+      dodged: 'DODGED',
+    },
+    /** What a Tackle card that lands on you does, on its banner. */
+    tackled: {
+      scrambler: 'no Thrust, maneuvers or disengage',
+      tractor: 'pulled {bands} closer',
+      web: 'Thrust +{web}',
+    },
+
+    /** The box at the end of a fight. */
+    result: {
+      mutual: 'MUTUAL DESTRUCTION',
+      killed: 'ENEMY DESTROYED',
+      lost: 'YOUR HULL IS GONE',
+      win: 'You win.',
+      winPaid: 'You win, and your haul grows by {paid}.',
+      bothZero: 'Both hulls hit 0 in the same exchange.',
+      destroyed: 'You were destroyed.',
+      youRan: 'YOU DISENGAGED',
+      theyRan: 'ENEMY DISENGAGED',
+      bothRan: 'BOTH DISENGAGED',
+      /** {noHaul}: in a run, where only a kill pays. */
+      theyPaid: 'They paid {toll} hull to get away. You win{noHaul}.',
+      noHaul: ', but only a kill pays haul',
+      youPaid: 'You got away for {toll} hull. The enemy wins.',
+      bothPaid: 'Both ships leave, and nobody wins. You paid {toll} hull.',
+      pilot: 'The pilot was {pilot}.',
+      noPilot: 'You never identified the pilot.',
+      runOver: 'The run is over{haulLost}.',
+      haulLost: ', and its haul of {haul} is lost',
+      loot: 'Take a card from its wreck, then jump.',
+      watchNext: 'Next encounter in a moment.',
+    },
+
+    /** The log column. Each line is the turn, who acted, and the line (log, below). */
+    log: 'LOG',
+    logKeys: 'H help   M sound {sound}',
+    logLine: 'T{turn} {who}{text}',
+    logYou: 'YOU ',
+    logEnemy: 'ENEMY ',
+
+    /** The deck inspector (I). */
+    inspector: {
+      title: 'DECK INSPECTOR',
+      note: 'Piles are grouped by card: the draw order stays hidden. I or Esc closes.',
+      deck: 'YOUR DECK · {count}',
+      hand: 'IN HAND · {count}',
+      draw: 'DRAW PILE · {count}',
+      discard: 'DISCARD · {count}',
+      empty: 'empty',
+      /** The key to its icons. n: the number a badge or label stands for. */
+      key: {
+        band: 'range band',
+        n: 'n',
+        damage: 'damage at that band',
+        here: "the band you're in",
+        turns: 'turns until it lands',
+        now: 'lands at once',
+        tackle: 'Tackle reaches',
+        missile: 'Point Defense stops missiles',
+        kinetic: 'Evasive Roll stops kinetic',
+        toll: '−n',
+        disengage: 'hull to disengage',
+        strength: "a kind's strength there",
+      },
+    },
+    /** A line of their deck list. */
+    deckLine: '{card} ×{count}',
+  },
+
+  // ── A card's details: the panel, and its projection on the viewport ─
+  details: {
+    /** Over the card's name: whose card it is. */
+    card: 'CARD',
+    yourCard: 'YOUR CARD',
+    theirCard: 'THEIR CARD',
+    /** A weapon's type line. */
+    weapon: '{kind} · WEAPON',
+    /** Your draft moves the ships to {band} if the enemy holds still: the band your shots would fire from. */
+    still: '{band} if they hold still',
+    /** The Target Locks in your draft, in a weapon's damage. */
+    lock: '+{lock} from {card}',
+    /** A Tackle card's band row. */
+    fires: 'fires',
+    noFire: '—',
+    /** When a weapon's shot lands, when its kind's flight is the same from every band it fires from. */
+    landsNow: 'Lands the turn it fires.',
+    landsNext: 'Lands next turn.',
+    landsLater: 'Lands {turns} turns after it fires.',
+    /** And when it differs (kinetic): {from} is a landsFrom for each band, joined with commas. */
+    landsByBand: 'Lands {from}.',
+    landsFrom: '{when} from {band}',
+    landsFromNow: 'at once',
+    landsFromNext: 'next turn',
+    landsFromLater: '{turns} turns later',
+    stop: '{card} stops it as it lands.',
+    shieldsOnly: 'Only shields stop it.',
+    reach: 'Fires at {bands}.',
+    reachNowhere: 'Fires nowhere.',
+  },
+
+  /** Each verb of the action language, as the words beside its glyph in the details and on the viewport. */
+  effects: {
+    hit: '{kind} shot',
+    /** {way}: closer or farther; {when}: thisTurn or nextTurn. */
+    move: 'range {bands} band{s:bands} {way} {when}',
+    closer: 'closer',
+    farther: 'farther',
+    thisTurn: 'this turn',
+    nextTurn: 'next turn',
+    holdBoth: 'nobody moves {when}',
+    holdWeb: 'Thrust costs +{web} {when}',
+    holdScramble: 'no Thrust, maneuvers or disengage {when}',
+    block: 'blocks {amount} this turn',
+    /** {shot}: stopped. */
+    stopOne: 'stops the hardest {shot} this turn',
+    stopMany: 'stops the {count} hardest {shot}s this turn',
+    see: 'sees {levels} level{s:levels} deeper next turn',
+    jam: 'enemy sensors fail, then see {levels} level{s:levels} less',
+    lock: '+{amount} damage on each weapon this turn',
+    free: 'breaks the Tackle on its own ship',
+  },
+  /** What a card that stops shots stops, by kind. */
+  stopped: { missile: 'missile', kinetic: 'kinetic shot', energy: 'energy shot' },
+
+  /** The projection on the viewport. {effect}: its verb's words (effects). */
+  projection: {
+    cantReach: "can't reach at {band}",
+    cantFire: "can't fire at {band}",
+    already: 'already at {band}',
+    moveTo: '{effect} · {band}',
+    landsOnYou: '{effect} · {damage} lands on you',
+    /** A stop card with nothing to stop. {shot}: stopped; {where}: you or them. */
+    nothingLands: 'no {shot} lands on {where} this turn',
+    you: 'you',
+    them: 'them',
+    /** On what a scan clears. */
+    nextTurn: 'NEXT TURN',
+    nothingToSee: '{effect}: nothing more to see here',
+  },
+
+  /** What any Tackle does to the ship it holds, besides its own effect, while moves dodge kinetic shots. */
+  tackle: {
+    pin: "{whose} moves won't dodge kinetic shots",
+    its: 'its',
+    their: 'their',
+    your: 'your',
+    /** After a Tackle card's text ({pin} in tuning.ts), started with a capital. */
+    cardPin: ' {pin}.',
+  },
+
+  /** The weapon kinds and card types, as words. */
+  kinds: { missile: 'missile', kinetic: 'kinetic', energy: 'energy' },
+  types: { maneuver: 'maneuver', sensor: 'sensor', shield: 'shield', weapon: 'weapon', tackle: 'tackle' },
+
+  /** Who a pilot is. */
+  pilot: {
+    npc: '{name}, an NPC',
+    human: 'a human',
+    /** On the contact line and when identified. */
+    humanTag: 'HUMAN',
+  },
+
+  // ── The screens between fights ─────────────────────────────────────
+  /** A deck's lines on the loot, jump and destroyed screens, and in the inspector. */
+  count: '{count} × {card}',
+  /** The keys every screen shares, along the bottom. {sound}: on or off. */
+  keys: { help: 'H how to play', sound: 'M sound {sound}', on: 'on', off: 'off' },
+  /** Picking a card: a list's line, a panel's header ({key}: its number key), and the panel's place before a pick. */
+  picker: {
+    key: '{key}  ',
+    tagged: '{tag} · {note}',
+    pickOne: 'Pick a card to see it in full.',
+  },
+
+  loot: {
+    title: 'LOOT',
+    /** {ship}: ship or unknownShip; {pilot}: pilot or noPilot. */
+    intro: 'From the wreck of {ship}: {pilot}. Take one card from its deck; it joins yours.',
+    ship: 'the {hull}',
+    unknownShip: 'the unknown contact',
+    pilot: 'its pilot was {pilot}',
+    noPilot: 'its pilot was never identified',
+    have: 'you have {count}',
+    isNew: 'new to your deck',
+    /** In the picked card's header. */
+    tag: 'take',
+    deck: 'YOUR DECK · {count}',
+    leave: 'LEAVE IT  Esc',
+    leaveNote: 'keep your deck as it is',
+    take: 'TAKE {card}  Space',
+    pick: 'PICK A CARD',
+    footer: '1–9 or arrows pick · Space or a second click takes{leave}',
+    footerLeave: ' · Esc leaves it',
+  },
+
+  jump: {
+    title: 'JUMP',
+    ship: 'YOUR {hull}',
+    hull: 'HULL',
+    hullValue: '{hull} / {max}',
+    hullNote: 'Nothing repairs it: what you lose stays lost for the run.',
+    streak: 'STREAK',
+    streakNote: 'Wins this run.',
+    haul: 'HAUL',
+    haulNote: 'Lost if you are destroyed. Extract to bank it as your score.',
+    best: 'BEST',
+    bestNew: 'Extract now for a new best score.',
+    bestNote: 'Your highest banked haul.',
+    next: 'NEXT',
+    nextValue: 'ENCOUNTER {encounter}',
+    nextNote: 'Every encounter brings a tougher contact, and pays a bigger haul.',
+    fightOn: 'FIGHT ON  F',
+    fightOnNote: 'jump to encounter {encounter}',
+    extract: 'EXTRACT  X',
+    extractNote: 'bank {haul}{stash}, end the run',
+    extractStash: ', stash a card',
+    footer: 'F fight on · X extract · or arrows and Enter',
+    /** What the fight you survived did to the run, under the heading, then what it cost. */
+    outcomes: {
+      kill: 'Enemy destroyed: your haul grows by {paid}.',
+      enemyRan: 'The enemy disengaged: your streak grows, but only a kill pays haul.',
+      youRan: 'You disengaged.',
+      bothRan: 'Both ships disengaged, and nobody won.',
+      destroyed: 'You were destroyed.',
+    },
+    cost: ' The fight cost you {hull} hull.',
+    unhurt: ' You took no damage.',
+    /** After the outcome, once you have looted. */
+    lootTaken: ' The {card} joins your deck.',
+    lootLeft: ' You left its cards behind.',
+  },
+
+  /** The jump's extract step: stashing a card. */
+  extract: {
+    title: 'EXTRACT: STASH ONE CARD',
+    intro: 'It starts your next run in your deck.{replaces} Then your haul of {haul} is banked.',
+    replaces: ' It replaces the {card} in your stash.',
+    inStash: 'in your stash now',
+    /** In the picked card's header. */
+    tag: 'stash',
+    back: 'BACK  Esc',
+    bank: 'STASH {card} · BANK  Space',
+    pick: 'PICK A CARD',
+    footer: '1–9 or arrows pick · Space or a second click stashes · Esc back',
+  },
+
+  destroyed: {
+    title: 'DESTROYED',
+    /** {hit}: hitBy (with "A" or "An") or the ship alone, started with a capital. */
+    lastHull: '{hit} took your last hull.',
+    mutual: '{hit} took your last hull as yours took its: you destroyed each other.',
+    hitBy: '{card} from {ship}',
+    ship: 'the {hull}',
+    unknownShip: 'an unknown contact',
+    pilot: 'Its pilot was {pilot}.',
+    noPilot: 'You never identified its pilot.',
+    haulLost: 'HAUL LOST',
+    streak: 'STREAK',
+    encounter: 'ENCOUNTER',
+    best: 'BEST SCORE',
+    newBuild: 'YOUR NEW BUILD',
+    build: 'HULL {hull} · {cards} CARDS',
+    fromStash: 'from your stash',
+    next: 'NEXT RUN  Space',
+    footer: 'Space or Enter: next run',
+  },
+
+  // ── The log ────────────────────────────────────────────────────────
+  /** One line for each moment of a fight. {card}: a card's name. */
+  log: {
+    commitRejected: 'commit rejected ({reason}): commits nothing',
+    /** {paid}: paid, if it cost hull; {left}: leftBehind, if shots were in flight. */
+    disengaged: 'disengages{paid}{left}',
+    paid: ', paying {toll} hull',
+    leftBehind: ' and leaving {shots} shot{s:shots} behind',
+    redraw: 'Redraw: discards the hand and draws {drawn} new cards',
+    tackleBroken: '{card} breaks the Tackle',
+    pulled: 'pulled {bands} band{s:bands} closer by {card}',
+    /** A shot that lands later. One that lands at once has only its hit or dodge line. */
+    launched: '{card} launched: {damage} damage, lands T{lands}',
+    /** {effect}: what the Tackle card does, below. */
+    tackled: '{card} lands: {effect}',
+    scrambled: 'no Thrust, maneuvers or disengage next turn',
+    tractored: 'pulled {bands} band{s:bands} closer next turn',
+    webbed: 'Thrust costs +{web} next turn',
+    /** {played}: the commit, below, joined with commas. */
+    revealed: 'reveals {played}',
+    rangeHeld: '{card}: nobody changes range',
+    rangeChanged: 'range {from} → {to}',
+    sensorsJammed: 'sensors jammed',
+    shieldsUp: 'shields up: {shield}',
+    outOfRange: '{card}: out of range at {range}',
+    shotDown: '{card}: shot down by {by}',
+    dodged: '{card}: dodged',
+    dodgedByMove: '{card}: dodged by moving',
+    /** {blocked}: blocked, if a shield took some; {pinned}: pinned, if Tackle kept the target from dodging. */
+    hit: '{card} hits for {damage}{blocked}{pinned}',
+    blocked: ' ({blocked} blocked)',
+    pinned: ': the target moved, but Tackle kept it from dodging',
+    destroyed: 'hull breached: destroyed',
+    /** {habits}: habits, for an NPC. */
+    identified: 'identifies the pilot: {pilot}.{habits}',
+    habits: ' {blurb}',
+  },
+  /** A commit as the log reveals it: its cards' names, then these. */
+  played: {
+    disengage: 'Disengage',
+    thrustIn: 'Thrust in',
+    thrustOut: 'Thrust out',
+    brace: 'Brace',
+    nothing: 'nothing',
+  },
+  /** Why the rules refuse a commit: in the log, and after "Can't:" under your hand. */
+  rejects: {
+    notAList: 'cards must be a list',
+    pickedTwice: 'a card was picked twice',
+    notInHand: 'no such card in hand',
+    badThrust: 'bad thrust',
+    tooClose: 'too close to disengage',
+    scrambledRun: 'scrambled: cannot disengage',
+    noHull: 'not enough hull to pay the disengage toll',
+    scrambledMove: 'scrambled: no Thrust or maneuvers',
+    energy: 'not enough energy',
+  },
+} as const;

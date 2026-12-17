@@ -12,6 +12,7 @@
  */
 import * as Phaser from 'phaser';
 import { npcCaptain } from '../ai/captain';
+import { TEXT } from '../data/text';
 import {
   CARDS,
   CARD_ORDER,
@@ -48,6 +49,7 @@ import {
   type TackleEffect,
 } from '../rules/types';
 import { countCards } from '../rules/view';
+import { fill, joinCommas } from '../rules/words';
 import { loadBanked } from './bankedStore';
 import { drawCardPanel } from './cardPanel';
 import { afterFight } from './flow';
@@ -60,14 +62,17 @@ import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { ShipArt, shipSpan } from './ships';
 import { sfx } from './sfx';
 
-const REVEALS = ['hull class', 'deck list', 'hand and pilot', 'stored energy'];
-const BLOCKED: Record<DisengageBlock, string> = {
-  range: 'You cannot disengage this close.',
-  hull: 'Not enough hull to pay the disengage toll.',
-  scrambled: 'Scrambled: you cannot disengage this turn.',
-};
+/** The fight screen's words (src/data/text.ts). */
+const F = TEXT.fight;
+/** Why you can't disengage, under your hand. */
+const BLOCKED: Record<DisengageBlock, string> = F.refused;
 /** The pilot on the contact line: an NPC persona's name, or HUMAN. */
-const pilotTag = (p: Pilot) => (p.kind === 'npc' ? PERSONAS[p.persona].name.toUpperCase() : 'HUMAN');
+const pilotTag = (p: Pilot) => (p.kind === 'npc' ? PERSONAS[p.persona].name.toUpperCase() : TEXT.pilot.humanTag);
+/** The caption on the static over what your sensors don't show yet: the farthest band that shows it, or none where only a scan does. */
+function needs(level: number): string | undefined {
+  const band = ([0, 1, 2] as RangeIndex[]).find((r) => TUNING.reveal.byRange[r] >= level);
+  return band === undefined ? undefined : fill(F.needs, { band: RANGE_NAMES[band] });
+}
 
 // Layout (1280 × 720).
 const VIEW = { x: 12, y: 8, w: 936, h: 400 };
@@ -424,7 +429,7 @@ export class EncounterScene extends Phaser.Scene {
           await wait(UI_TIMING.resolvePauseMs);
         } else if (step === 'committed') {
           for (const ev of events(0)) {
-            if (ev.type === 'commitRejected' && ev.side === 0) this.float(CX, 330, 'COMMIT REJECTED');
+            if (ev.type === 'commitRejected' && ev.side === 0) this.float(CX, 330, F.moments.rejected);
             // A Redraw shows as a plate in the face-off. Your own new hand was dealt from the view.
             if (ev.type === 'redraw') this.redrew.add(ev.side);
           }
@@ -497,7 +502,7 @@ export class EncounterScene extends Phaser.Scene {
     const v = this.view!;
     const error = validateCommit(v.me, next, v.disengage.blocked);
     if (error) {
-      this.flash = `Can't: ${error}.`;
+      this.flash = fill(F.cant, { reason: TEXT.rejects[error] });
       return;
     }
     this.picked = new Set(next.cards);
@@ -556,7 +561,7 @@ export class EncounterScene extends Phaser.Scene {
     if (!p || !v) return;
     const rr = v.me.redraw;
     if (rr.used || v.me.energy < rr.cost) {
-      this.flash = rr.used ? 'You can redraw once a turn.' : `A redraw costs ${rr.cost} energy.`;
+      this.flash = rr.used ? F.redrawUsed : fill(F.redrawCost, { cost: rr.cost });
       this.render();
       return;
     }
@@ -866,20 +871,21 @@ export class EncounterScene extends Phaser.Scene {
     // HUD: who it is, its hull, the threat, in the enemy's color: it is hostile from the first turn,
     // so identifying the pilot changes only the words. Pink is for what the sensors show.
     const hull = e.hullClass ? HULLS[e.hullClass] : null;
-    this.label(24, 16, `CONTACT: ${e.pilot ? pilotTag(e.pilot) : 'UNKNOWN'} · ${hull ? hull.name.toUpperCase() : 'UNKNOWN HULL'}`, 16, them);
-    this.label(560, 18, 'HULL', 13, P.dim);
+    const contact = { pilot: e.pilot ? pilotTag(e.pilot) : F.unknownPilot, hull: hull ? hull.name.toUpperCase() : F.unknownHull };
+    this.label(24, 16, fill(F.contact, contact), 16, them);
+    this.label(560, 18, F.hull, 13, P.dim);
     this.bar(602, 18, 150, 14, e.hp, e.maxHp, them);
-    this.label(758, 17, `${e.hp}/${e.maxHp}`, 13);
-    this.label(826, 18, 'THREAT', 13, P.dim);
-    this.label(886, 14, e.threat === null ? '?' : String(e.threat), 20, e.threat === null ? P.dim : them);
-    const seen = REVEALS.slice(0, v.revealLevel).join(', ');
-    this.label(24, 40, `Sensors ${v.revealLevel}/${TUNING.reveal.max} at ${RANGE_NAMES[v.range]}: ${seen}.`, 12, P.intel);
-    const held = tackleText(e.tackle, 'their');
-    if (held) this.label(560, 40, `On them: ${held}`, 12, P.you, 380);
+    this.label(758, 17, fill(F.hp, { hp: e.hp, max: e.maxHp }), 13);
+    this.label(826, 18, F.threat, 13, P.dim);
+    this.label(886, 14, e.threat === null ? F.unknownThreat : String(e.threat), 20, e.threat === null ? P.dim : them);
+    const seen = joinCommas(F.reveals.slice(0, v.revealLevel));
+    this.label(24, 40, fill(F.sensors, { level: v.revealLevel, max: TUNING.reveal.max, band: RANGE_NAMES[v.range], seen }), 12, P.intel);
+    const held = tackleText(e.tackle, TEXT.tackle.their);
+    if (held) this.label(560, 40, fill(F.onThem, { tackle: held }), 12, P.you, 380);
 
     // Their deck list, left: framed in intel pink once the sensors show it.
     this.rect(20, 62, 196, 280, hex(P.space), e.deckList ? mix(P.space, P.intel, 0.45) : hex(P.grid), 1, 0.85);
-    this.label(28, 68, 'DECK LIST', 12, e.deckList ? P.intel : P.dim);
+    this.label(28, 68, F.deckList, 12, e.deckList ? P.intel : P.dim);
     const foe = other(v.side);
     if (e.deckList) {
       countLines(e.deckList).forEach(({ id, line }, i) => {
@@ -888,21 +894,21 @@ export class EncounterScene extends Phaser.Scene {
         if (!this.inspecting) this.cardSpot(`list:${i}`, { x: 24, y: cy - 9, w: 188, h: 18 }, id, foe);
       });
     } else {
-      this.staticBlock(28, 88, 180, 244, 'needs Medium');
+      this.staticBlock(28, 88, 180, 244, needs(TUNING.reveal.deckList));
       this.hidden.push({ x: 28, y: 88, w: 180, h: 244, level: TUNING.reveal.deckList });
     }
 
     // Their hand and energy, along the bottom.
-    this.label(24, 368, 'HAND', 12, e.hand ? P.intel : P.dim);
+    this.label(24, 368, F.hand, 12, e.hand ? P.intel : P.dim);
     for (let i = 0; i < e.handCount; i++) {
       const x = 70 + i * 122;
       if (e.hand) {
         this.miniCard(e.hand[i], x, 354, 116, 46, v.range);
         if (!this.inspecting) this.cardSpot(`them:${i}`, { x, y: 354, w: 116, h: 46 }, e.hand[i], foe);
-      } else this.staticBlock(x, 354, 116, 46, i === 0 ? 'needs Close' : undefined);
+      } else this.staticBlock(x, 354, 116, 46, i === 0 ? needs(TUNING.reveal.hand) : undefined);
     }
     if (!e.hand && e.handCount) this.hidden.push({ x: 70, y: 354, w: e.handCount * 122 - 6, h: 46, level: TUNING.reveal.hand });
-    this.label(690, 352, 'ENERGY', 12, e.energy === null ? P.dim : P.intel);
+    this.label(690, 352, F.energy, 12, e.energy === null ? P.dim : P.intel);
     if (e.energy === null) this.hidden.push({ x: 690, y: 370, w: 100, h: 22, level: TUNING.reveal.energy });
     if (e.energy === null) this.staticBlock(690, 370, 100, 22, undefined);
     else this.pips(690, 372, Array.from({ length: TUNING.energyMax }, (_, i) => (i < e.energy! ? 'full' : 'empty')), 6, them);
@@ -930,7 +936,7 @@ export class EncounterScene extends Phaser.Scene {
     let x = right;
     const run = r <= TUNING.disengage.closest;
     if (run) {
-      const toll = this.label(0, cy - 8, `−${TUNING.disengage.toll[r]}`, 12, on ? P.text : P.dim, undefined, undefined, row);
+      const toll = this.label(0, cy - 8, fill(F.toll, { toll: TUNING.disengage.toll[r] }), 12, on ? P.text : P.dim, undefined, undefined, row);
       toll.setX(right - toll.width);
     }
     x -= 18;
@@ -1021,7 +1027,7 @@ export class EncounterScene extends Phaser.Scene {
   private drawDetails(spot: Spot, v: PlayerView) {
     const card = spot.card!;
     const yours = spot.owner === null ? null : spot.owner === v.side;
-    const header = yours === null ? 'CARD' : yours ? 'YOUR CARD' : 'THEIR CARD';
+    const header = yours === null ? TEXT.details.card : yours ? TEXT.details.yourCard : TEXT.details.theirCard;
     const tone = yours === null ? P.dim : yours ? P.you : P.enemy;
     // Like its projection, the panel shows the card as your draft would launch it. The inspector's cards
     // aren't in your draft's reach, and its table boxes the band the ships are in, so theirs do too.
@@ -1198,85 +1204,85 @@ export class EncounterScene extends Phaser.Scene {
     const hull = HULLS[me.hullClass];
     const top = PANEL.y;
     this.rect(PANEL.x, PANEL.y, PANEL.w, PANEL.h, hex(P.panel), hex(P.edge));
-    this.label(24, top + 8, `YOU · ${hull.name.toUpperCase()}`, 17, P.you);
+    this.label(24, top + 8, fill(F.you, { hull: hull.name.toUpperCase() }), 17, P.you);
     // Room after the name for the longest hull class name (INTERDICTOR).
-    this.label(232, top + 11, 'HULL', 13, P.dim);
+    this.label(232, top + 11, F.hull, 13, P.dim);
     this.bar(274, top + 11, 160, 14, me.hp, me.maxHp, P.you);
-    this.label(442, top + 10, `${me.hp}/${me.maxHp}`, 13);
+    this.label(442, top + 10, fill(F.hp, { hp: me.hp, max: me.maxHp }), 13);
 
     const spend = p ? commitCost(me.hand, this.draft(), me.tackle) : 0;
-    this.label(520, top + 11, 'ENERGY', 13, P.dim);
+    this.label(520, top + 11, F.energy, 13, P.dim);
     const states = Array.from({ length: TUNING.energyMax }, (_, i) =>
       i < me.energy - spend ? 'full' : i < me.energy ? 'spend' : 'empty',
     ) as PipState[];
     this.pips(584, top + 11, states, 7, P.you);
-    this.button('btn:deck', 744, top + 5, 192, `DECK ${me.deckCount} · DISCARD ${me.discardCount}  I`, this.inspecting ? 'on' : 'idle', () =>
+    this.button('btn:deck', 744, top + 5, 192, fill(F.deck, { deck: me.deckCount, discard: me.discardCount }), this.inspecting ? 'on' : 'idle', () =>
       this.toggleInspector(), 26, 12);
 
     this.label(24, top + 34, this.statusText(v), 13, P.bright, 910);
 
     const inHand = this.syncHand(v, spend);
-    if (p && inHand === 0) this.label(HAND.x, top + HAND.top + 60, 'No cards in hand.', 15, P.dim);
+    if (p && inHand === 0) this.label(HAND.x, top + HAND.top + 60, F.noCards, 15, P.dim);
 
     // The run, right: encounter, streak, haul and best score. A warning, left, wraps short of it.
     let room = PANEL.w - 24;
     if (this.run && !this.watch) {
       const r = this.run;
-      const t = this.label(0, top + 214, `ENCOUNTER ${r.encounter} · STREAK ${r.streak} · HAUL ${r.haul} · BEST ${r.best}`, 13, P.text);
+      const t = this.label(0, top + 214, fill(F.run, { encounter: r.encounter, streak: r.streak, haul: r.haul, best: r.best }), 13, P.text);
       t.setX(PANEL.x + PANEL.w - 12 - t.width);
       room = t.x - 24 - 16;
     }
-    const held = tackleText(me.tackle, 'your');
-    const when = v.phase === 'commit' ? 'this turn' : 'next turn';
+    const held = tackleText(me.tackle, TEXT.tackle.your);
+    const when = v.phase === 'commit' ? F.thisTurn : F.nextTurn;
     let warning: Phaser.GameObjects.Text | null = null;
     if (this.flash) warning = this.label(24, top + 214, this.flash, 13, P.bright, room);
     else if (held) {
       // Two lines of 12 fit between the cards and the buttons: when several Tackles need a third, the shorter line.
-      warning = this.label(24, top + 214, `Tackle on you ${when}: ${held} (a Jammer breaks it)`, 12, P.enemy, room);
-      if (warning.height > 32) warning.setText(`On you ${when}: ${held}`);
+      warning = this.label(24, top + 214, fill(F.tackleOnYou, { when, tackle: held }), 12, P.enemy, room);
+      if (warning.height > 32) warning.setText(fill(F.tackleOnYouShort, { when, tackle: held }));
     }
     if (warning && warning.height > 20) warning.setY(top + 238 - warning.height); // two lines: clear of the cards, above the buttons
 
     const by = top + 240;
     if (p && !v.result) {
-      const web = me.tackle.web ? ` +${me.tackle.web}` : '';
-      this.button('btn:out', 24, by, 118, `◀ OUT${web}  Q`, this.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
-      this.button('btn:in', 148, by, 118, `IN${web} ▶  E`, this.thrust === 1 ? 'on' : 'idle', () => this.setThrust(1));
-      this.button('btn:brace', 272, by, 118, `BRACE +${TUNING.brace.shield}  B`, this.brace ? 'on' : 'idle', () =>
+      const web = me.tackle.web ? fill(F.webCost, { web: me.tackle.web }) : '';
+      this.button('btn:out', 24, by, 118, fill(F.out, { web }), this.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
+      this.button('btn:in', 148, by, 118, fill(F.in, { web }), this.thrust === 1 ? 'on' : 'idle', () => this.setThrust(1));
+      this.button('btn:brace', 272, by, 118, fill(F.brace, { shield: TUNING.brace.shield }), this.brace ? 'on' : 'idle', () =>
         this.toggleBrace(),
       );
       const rr = me.redraw;
       const redrawOpen = !rr.used && me.energy >= rr.cost && !this.disengaging;
-      this.button('btn:redraw', 396, by, 162, rr.used ? 'REDRAW used' : `REDRAW ${'●'.repeat(rr.cost)}  R`, redrawOpen ? 'idle' : 'off', () =>
+      this.button('btn:redraw', 396, by, 162, rr.used ? F.redrawSpent : fill(F.redraw, { pips: F.pip.repeat(rr.cost) }), redrawOpen ? 'idle' : 'off', () =>
         this.useRedraw(),
       );
       const runLabel = {
-        range: 'NO DISENGAGE',
-        scrambled: 'SCRAMBLED',
-        hull: `CAN'T PAY −${v.disengage.toll}`,
-        none: `DISENGAGE −${v.disengage.toll}  D`,
+        range: F.noDisengage,
+        scrambled: F.scrambled,
+        hull: fill(F.cantPay, { toll: v.disengage.toll }),
+        none: fill(F.disengage, { toll: v.disengage.toll }),
       }[v.disengage.blocked ?? 'none'];
       const runState = this.disengaging ? 'on' : v.disengage.blocked ? 'off' : 'idle';
       this.button('btn:disengage', 564, by, 168, runLabel, runState, () => this.toggleDisengage());
       // Commit, with the energy the drafted commit leaves you: what you could still spend.
-      const left = this.disengaging ? undefined : `${me.energy - spend} energy left`;
-      this.button('btn:primary', 738, by, 198, this.disengaging ? 'DISENGAGE  Space' : 'COMMIT  Space', 'main', () => this.primary(), 44, 15, left);
+      const left = this.disengaging ? undefined : fill(F.energyLeft, { energy: me.energy - spend });
+      this.button('btn:primary', 738, by, 198, this.disengaging ? F.commitDisengage : F.commit, 'main', () => this.primary(), 44, 15, left);
     }
   }
 
   private statusText(v: PlayerView): string {
     const p = this.pending;
-    if (this.watch) return `WATCH MODE · AI vs AI · turn ${v.turn}. Reload without ?watch to play.`;
-    if (v.result) return this.run ? 'Encounter over. Space continues.' : 'Encounter over.';
+    const S = F.status;
+    if (this.watch) return fill(S.watch, { turn: v.turn });
+    if (v.result) return this.run ? S.overContinue : S.over;
     if (!p) {
-      if (v.phase === 'commit') return 'Waiting for the enemy to commit…';
-      return 'Resolving: disengage, maneuvers, sensors, shields, weapons…';
+      if (v.phase === 'commit') return S.waiting;
+      return S.resolving;
     }
     const landing = v.incoming.filter((s) => s.landsIn === 0);
-    const warn = landing.length ? `  ${landing.reduce((a, s) => a + s.damage, 0)} damage lands this turn.` : '';
-    if (this.disengaging)
-      return `TURN ${v.turn} · DISENGAGE: you leave before anything else resolves, paying ${v.disengage.toll} hull. Space commits; D takes it back.`;
-    return `TURN ${v.turn} · Play every card your energy covers, then Space.${warn}${this.wasteText(v)}`;
+    const warn = landing.length ? fill(S.landing, { damage: landing.reduce((a, s) => a + s.damage, 0) }) : '';
+    if (this.disengaging) return fill(S.disengaging, { turn: v.turn, toll: v.disengage.toll });
+    return fill(S.turn, { turn: v.turn, landing: warn, waste: this.wasteText(v) });
   }
 
   /**
@@ -1290,23 +1296,24 @@ export class EncounterScene extends Phaser.Scene {
     const lost = left + TUNING.energyPerTurn - TUNING.energyMax;
     if (lost <= 0) return '';
     const playable = me.hand.some((_, i) => !this.picked.has(i) && !validateCommit(me, { ...draft, cards: [...this.picked, i] }, v.disengage.blocked));
-    return playable ? `  ${lost} energy will be wasted.` : '';
+    return playable ? fill(F.status.waste, { energy: lost }) : '';
   }
 
   private drawLog(v: PlayerView) {
     this.rect(LOG.x, LOG.y, LOG.w, LOG.h, hex(P.panel), hex(P.edge));
-    this.label(968, 17, 'LOG', 15, P.bright);
-    const keys = `${import.meta.env.DEV ? `P ${paletteName()}   ` : ''}H help   M sound ${this.sfx.muted ? 'off' : 'on'}`;
-    const sound = this.label(0, 18, keys, 12, P.dim);
-    sound.setX(LOG.x + LOG.w - 12 - sound.width);
+    this.label(968, 17, F.log, 15, P.bright);
+    const sound = this.sfx.muted ? TEXT.keys.off : TEXT.keys.on;
+    const keys = `${import.meta.env.DEV ? `P ${paletteName()}   ` : ''}${fill(F.logKeys, { sound })}`;
+    const keyLine = this.label(0, 18, keys, 12, P.dim);
+    keyLine.setX(LOG.x + LOG.w - 12 - keyLine.width);
     let y = LOG.y + LOG.h - 10;
     // Each line's place in its turn, so a name keeps its focus id while the log grows.
     const nth = v.log.map((l, i) => v.log.slice(0, i).filter((o) => o.turn === l.turn).length);
     for (let i = v.log.length - 1; i >= 0; i--) {
       const line = v.log[i];
-      const who = line.actor === null ? '' : line.actor === v.side ? 'YOU ' : 'ENEMY ';
+      const who = line.actor === null ? '' : line.actor === v.side ? F.logYou : F.logEnemy;
       const color = line.actor === v.side ? P.you : line.actor === null ? P.dim : P.enemy;
-      const t = this.label(968, 0, `T${line.turn} ${who}${line.text}`, 12, color, 290);
+      const t = this.label(968, 0, fill(F.logLine, { turn: line.turn, who, text: line.text }), 12, color, 290);
       y -= t.height + 3;
       if (y < 44) {
         t.destroy();
@@ -1368,27 +1375,27 @@ export class EncounterScene extends Phaser.Scene {
     const o = this.outcome;
     let title: string;
     const lines: string[] = [];
+    const R = F.result;
     if (r.how === 'hull') {
-      title = r.winner === null ? 'MUTUAL DESTRUCTION' : r.winner === me ? 'ENEMY DESTROYED' : 'YOUR HULL IS GONE';
-      const won = o?.paid ? `You win, and your haul grows by ${o.paid}.` : 'You win.';
-      lines.push(r.winner === me ? won : r.winner === null ? 'Both hulls hit 0 in the same exchange.' : 'You were destroyed.');
+      title = r.winner === null ? R.mutual : r.winner === me ? R.killed : R.lost;
+      const won = o?.paid ? fill(R.winPaid, { paid: o.paid }) : R.win;
+      lines.push(r.winner === me ? won : r.winner === null ? R.bothZero : R.destroyed);
     } else if (r.how === 'disengage') {
       const leaver = r.winner === me ? them : me;
-      title = leaver === me ? 'YOU DISENGAGED' : 'ENEMY DISENGAGED';
-      const won = `They paid ${r.toll[them]} hull to get away. You win${run ? ', but only a kill pays haul' : ''}.`;
-      lines.push(leaver === me ? `You got away for ${r.toll[me]} hull. The enemy wins.` : won);
+      title = leaver === me ? R.youRan : R.theyRan;
+      const won = fill(R.theyPaid, { toll: r.toll[them], noHaul: run ? R.noHaul : '' });
+      lines.push(leaver === me ? fill(R.youPaid, { toll: r.toll[me] }) : won);
     } else {
-      title = 'BOTH DISENGAGED';
-      lines.push(`Both ships leave, and nobody wins. You paid ${r.toll[me]} hull.`);
+      title = R.bothRan;
+      lines.push(fill(R.bothPaid, { toll: r.toll[me] }));
     }
-    lines.push(v.enemy.pilot ? `The pilot was ${describePilot(v.enemy.pilot)}.` : 'You never identified the pilot.');
+    lines.push(v.enemy.pilot ? fill(R.pilot, { pilot: describePilot(v.enemy.pilot) }) : R.noPilot);
     if (run?.status === 'destroyed') {
-      const lost = o?.lost ? `, and its haul of ${o.lost} is lost` : '';
-      lines.push(`The run is over${lost}.`);
+      lines.push(fill(R.runOver, { haulLost: o?.lost ? fill(R.haulLost, { haul: o.lost }) : '' }));
     } else if (run?.loot) {
-      lines.push('Take a card from its wreck, then jump.');
+      lines.push(R.loot);
     } else if (this.watch) {
-      lines.push('Next encounter in a moment.');
+      lines.push(R.watchNext);
     }
 
     // The box and its title in the winner's color: yours, theirs, or neither; danger red if your hull is gone.
@@ -1404,7 +1411,7 @@ export class EncounterScene extends Phaser.Scene {
     }
     if (run) {
       y += 6;
-      this.button('btn:primary', 194, y, 220, 'CONTINUE  Space', 'main', () => this.primary(), 44, 15, undefined, o2);
+      this.button('btn:primary', 194, y, 220, F.continue, 'main', () => this.primary(), 44, 15, undefined, o2);
       y += 44 + 8;
     }
     const box = this.rect(170, top, 620, y + 12 - top, hex(P.overlay), hex(tone), 2, 0.96, o2);
@@ -1428,16 +1435,17 @@ export class EncounterScene extends Phaser.Scene {
     box.on('pointerdown', () => queueMicrotask(() => this.toggleInspector()));
     const x0 = VIEW.x + 40;
     const right = VIEW.x + VIEW.w - 40;
-    const name = this.label(x0, VIEW.y + 34, 'DECK INSPECTOR', 18, P.bright, undefined, undefined, o);
-    this.label(name.x + name.width + 16, VIEW.y + 39, 'Piles are grouped by card: the draw order stays hidden. I or Esc closes.', 12, P.dim, undefined, undefined, o);
+    const I = F.inspector;
+    const name = this.label(x0, VIEW.y + 34, I.title, 18, P.bright, undefined, undefined, o);
+    this.label(name.x + name.width + 16, VIEW.y + 39, I.note, 12, P.dim, undefined, undefined, o);
     const head = this.drawKey(x0, VIEW.y + 62, right, o) + 12;
     const listTop = head + 24;
 
     const deck = countCards(me.build);
     const piles: [string, CardCount[]][] = [
-      [`IN HAND · ${me.hand.length}`, countCards(me.hand)],
-      [`DRAW PILE · ${me.deckCount}`, me.drawPile],
-      [`DISCARD · ${me.discardCount}`, me.discardPile],
+      [fill(I.hand, { count: me.hand.length }), countCards(me.hand)],
+      [fill(I.draw, { count: me.deckCount }), me.drawPile],
+      [fill(I.discard, { count: me.discardCount }), me.discardPile],
     ];
     const most = Math.max(1, deck.length, ...piles.map(([, cards]) => cards.length));
     const rowH = Math.min(INSPECTOR.rowH, Math.floor((VIEW.y + VIEW.h - 14 - listTop) / most));
@@ -1447,7 +1455,7 @@ export class EncounterScene extends Phaser.Scene {
 
     // Your deck, as a table.
     const cell = (r: number) => x0 + INSPECTOR.cells + r * INSPECTOR.cellGap;
-    this.label(x0, head, `YOUR DECK · ${me.build.length}`, 13, P.bright, undefined, undefined, o);
+    this.label(x0, head, fill(I.deck, { count: me.build.length }), 13, P.bright, undefined, undefined, o);
     for (const r of [0, 1, 2] as RangeIndex[]) bandIcon(g, r, cell(r), head + 8, 12, hex(r === v.range ? P.bright : P.dim));
     g.lineStyle(1, hex(P.bright));
     g.strokeRoundedRect(cell(v.range) - INSPECTOR.cellGap / 2 + 2, head - 3, INSPECTOR.cellGap - 4, listTop + deck.length * rowH - head + 3, 4);
@@ -1455,7 +1463,7 @@ export class EncounterScene extends Phaser.Scene {
       const c = CARDS[card];
       const cy = rowY(j);
       this.cardSpot(`deck:${j}`, { x: x0 - 4, y: cy - rowH / 2, w: INSPECTOR.deckW - 12, h: rowH }, card, v.side, { project: false });
-      this.label(x0, cy, `${count} × ${c.name}`, 13, kindColor(card) ?? P.text, undefined, undefined, o).setOrigin(0, 0.5);
+      this.label(x0, cy, fill(TEXT.count, { count, card: c.name }), 13, kindColor(card) ?? P.text, undefined, undefined, o).setOrigin(0, 0.5);
       this.cardGlyph(g, c, x0 + INSPECTOR.glyph, cy, P.you);
       if (c.type === 'weapon') {
         // A kind whose flight differs by band (kinetic) shows each band's beside its damage; any other, one badge.
@@ -1475,7 +1483,7 @@ export class EncounterScene extends Phaser.Scene {
           }
         }
       } else {
-        this.label(cell(0) - 8, cy, c.type.toUpperCase(), 12, P.dim, undefined, undefined, o).setOrigin(0, 0.5);
+        this.label(cell(0) - 8, cy, TEXT.types[c.type].toUpperCase(), 12, P.dim, undefined, undefined, o).setOrigin(0, 0.5);
       }
     });
 
@@ -1485,12 +1493,12 @@ export class EncounterScene extends Phaser.Scene {
     piles.forEach(([title, cards], i) => {
       const x = colX + i * colW;
       this.label(x, head, title, 13, P.bright, undefined, undefined, o);
-      if (!cards.length) this.label(x, rowY(0), 'empty', 12, P.dim, undefined, undefined, o).setOrigin(0, 0.5);
+      if (!cards.length) this.label(x, rowY(0), I.empty, 12, P.dim, undefined, undefined, o).setOrigin(0, 0.5);
       cards.forEach(({ card, count }, j) => {
         const cy = rowY(j);
         this.cardSpot(`pile:${i}:${j}`, { x: x - 4, y: cy - rowH / 2, w: colW - 12, h: rowH }, card, v.side, { project: false });
         this.cardGlyph(g, CARDS[card], x + 5, cy, P.you);
-        this.label(x + 14, cy, `${count} × ${CARDS[card].name}`, 13, kindColor(card) ?? P.text, undefined, undefined, o).setOrigin(0, 0.5);
+        this.label(x + 14, cy, fill(TEXT.count, { count, card: CARDS[card].name }), 13, kindColor(card) ?? P.text, undefined, undefined, o).setOrigin(0, 0.5);
       });
     });
   }
@@ -1507,15 +1515,16 @@ export class EncounterScene extends Phaser.Scene {
       counterIcon(g, kind, x + 6, cy, 12, hex(P.you));
       kindIcon(g, kind, x + 17, cy, 9, hex(P.kind[kind]), 1, true);
     };
+    const K = F.inspector.key;
     const items: { w: number; draw: (x: number, cy: number) => void; text: string }[] = [
-      { w: 42, draw: (x, cy) => [0, 1, 2].forEach((r) => bandIcon(g, r as RangeIndex, x + 6 + r * 15, cy, 12, ink)), text: 'range band' },
+      { w: 42, draw: (x, cy) => [0, 1, 2].forEach((r) => bandIcon(g, r as RangeIndex, x + 6 + r * 15, cy, 12, ink)), text: K.band },
       {
         w: 22,
         draw: (x, cy) => {
           bandIcon(g, 1, x + 6, cy, 12, ink);
-          word(x + 15, cy, 'n');
+          word(x + 15, cy, K.n);
         },
-        text: 'damage at that band',
+        text: K.damage,
       },
       {
         w: 14,
@@ -1523,20 +1532,20 @@ export class EncounterScene extends Phaser.Scene {
           g.lineStyle(1, hex(P.bright));
           g.strokeRoundedRect(x, cy - 7, 14, 14, 3);
         },
-        text: "the band you're in",
+        text: K.here,
       },
-      { w: 16, draw: (x, cy) => timeBadge(this, into, x + 8, cy, 1, P.text, 8, 'n'), text: 'turns until it lands' },
-      { w: 16, draw: (x, cy) => timeBadge(this, into, x + 8, cy, 0, P.text), text: 'lands at once' },
-      { w: 12, draw: (x, cy) => tackleIcon(g, x + 6, cy, 12, ink), text: 'Tackle reaches' },
-      { w: 22, draw: counter('missile'), text: 'Point Defense stops missiles' },
-      { w: 22, draw: counter('kinetic'), text: 'Evasive Roll stops kinetic' },
+      { w: 16, draw: (x, cy) => timeBadge(this, into, x + 8, cy, 1, P.text, 8, K.n), text: K.turns },
+      { w: 16, draw: (x, cy) => timeBadge(this, into, x + 8, cy, 0, P.text), text: K.now },
+      { w: 12, draw: (x, cy) => tackleIcon(g, x + 6, cy, 12, ink), text: K.tackle },
+      { w: 22, draw: counter('missile'), text: K.missile },
+      { w: 22, draw: counter('kinetic'), text: K.kinetic },
       {
         w: 27,
         draw: (x, cy) => {
           runIcon(g, x + 6, cy, 12, ink);
-          word(x + 14, cy, '−n');
+          word(x + 14, cy, K.toll);
         },
-        text: 'hull to disengage',
+        text: K.disengage,
       },
       {
         w: 35,
@@ -1544,7 +1553,7 @@ export class EncounterScene extends Phaser.Scene {
           kindIcon(g, 'missile', x + 5, cy, 11, ink);
           meter(g, x + 13, cy - 3, 22, 6, 0.5, ink);
         },
-        text: "a kind's strength there",
+        text: K.strength,
       },
     ];
     let x = x0;
@@ -1704,7 +1713,7 @@ export class EncounterScene extends Phaser.Scene {
       this.tweens.killTweensOf(o.root);
       this.tweens.add({ targets: o.root, x: at.x, y: at.y, scale: 1, alpha: 1, duration: t.toCommitMs, delay: (j * t.dealGapMs) / 2, ease: 'Cubic.easeInOut' });
     });
-    row.label = this.rowLabel('YOU', P.you, slots.left, FACEOFF.yours);
+    row.label = this.rowLabel(F.faceoff.you, P.you, slots.left, FACEOFF.yours);
     this.mineRow = row;
     this.rowLanded = this.time.now + t.toCommitMs + (row.cards.length * t.dealGapMs) / 2;
     this.showScrim(true);
@@ -1767,7 +1776,7 @@ export class EncounterScene extends Phaser.Scene {
     const texts = plateTexts(theirs, this.redrew.has(them));
     const slots = this.rowSlots(theirs.cards.length, texts.length, FACEOFF.theirs);
     const from = { x: this.ship.x, y: this.ship.y };
-    const row: Row = { key: '', cards: [], plates: [], label: this.rowLabel('ENEMY', P.enemy, slots.left, FACEOFF.theirs) };
+    const row: Row = { key: '', cards: [], plates: [], label: this.rowLabel(F.faceoff.enemy, P.enemy, slots.left, FACEOFF.theirs) };
     texts.forEach((text, j) => {
       const o = this.makeCard(from, FACEOFF.plateW, FACEOFF.plateH);
       this.paintFace(o, text, () => this.plate(text, FACEOFF.plateW, FACEOFF.plateH, P.enemy));
@@ -1842,7 +1851,7 @@ export class EncounterScene extends Phaser.Scene {
       const g = this.add.graphics();
       tag.add(g);
       const color = out.type === 'outOfRange' ? P.dim : mine ? P.you : P.enemy;
-      const text = out.type === 'outOfRange' ? 'NO EFFECT HERE' : mine ? 'ON THEM next turn' : 'ON YOU next turn';
+      const text = out.type === 'outOfRange' ? F.faceoff.noEffect : mine ? F.faceoff.onThem : F.faceoff.onYou;
       if (out.type === 'tackled') tackleIcon(g, 6, 0, 13, hex(color));
       this.label(out.type === 'tackled' ? 18 : 0, 0, text, 12, color, undefined, undefined, tag).setOrigin(0, 0.5);
     }
@@ -2067,17 +2076,17 @@ export class EncounterScene extends Phaser.Scene {
         return 0;
       case 'disengaged':
         this.sfx.play('disengage');
-        if (ev.side === me) this.banner('YOU DISENGAGE', P.you);
+        if (ev.side === me) this.banner(F.moments.youDisengage, P.you);
         else this.shipLeaves();
         return beat;
       case 'rangeChanged':
         this.sfx.play('move');
         return beat;
       case 'pulled':
-        this.float(CX, ev.side === me ? 330 : shipY() - 40, ev.side === me ? 'TRACTOR PULLS YOU IN' : 'PULLED IN', 15, by(other(ev.side)));
+        this.float(CX, ev.side === me ? 330 : shipY() - 40, ev.side === me ? F.moments.pullsYou : F.moments.pulled, 15, by(other(ev.side)));
         return beat;
       case 'tackleBroken':
-        this.float(CX, ev.side === me ? 330 : shipY() - 40, 'TACKLE BROKEN', 15, by(ev.side));
+        this.float(CX, ev.side === me ? 330 : shipY() - 40, F.moments.tackleBroken, 15, by(ev.side));
         return beat;
       case 'shieldsUp':
         this.sfx.play('shield');
@@ -2091,7 +2100,7 @@ export class EncounterScene extends Phaser.Scene {
         return beat;
       case 'tackled':
         this.sfx.play('tackle');
-        if (ev.target === me) this.banner(`${CARDS[ev.card].name.toUpperCase()} ON YOU · next turn: ${tackleOf(ev.card)}`, them);
+        if (ev.target === me) this.banner(fill(F.moments.tackledYou, { card: CARDS[ev.card].name.toUpperCase(), effect: tackleOf(ev.card) }), them);
         else this.effects.net(this.onShip(), { ...tint(P.you), ms: UI_TIMING.fx.netMs, ...this.shieldSize() });
         return beat;
       case 'shotDown':
@@ -2109,7 +2118,7 @@ export class EncounterScene extends Phaser.Scene {
       case 'identified':
         if (ev.side === me) {
           this.sfx.play('identify');
-          this.float(CX, 96, `PILOT IDENTIFIED: ${pilotTag(ev.pilot)}`, 15, P.intel);
+          this.float(CX, 96, fill(F.moments.identified, { pilot: pilotTag(ev.pilot) }), 15, P.intel);
         }
         return 0;
       case 'destroyed':
@@ -2305,7 +2314,7 @@ export class EncounterScene extends Phaser.Scene {
     } else {
       this.effects.sparks(at, { ...tint(P.you), count: 10, reach: 50, ms: f.sparkMs, aim: -Math.PI / 2, spread: 2.6 });
     }
-    this.float(CX, 330, `${CARDS[ev.card].name} ${through > 0 ? `−${through}` : 'BLOCKED'}`, 22, through > 0 ? P.enemy : P.you);
+    this.float(CX, 330, fill(through > 0 ? F.moments.hitYou : F.moments.blockedYou, { card: CARDS[ev.card].name, damage: through }), 22, through > 0 ? P.enemy : P.you);
   }
 
   /** Your shot strikes them: on their shield, their hull, or both. */
@@ -2320,7 +2329,7 @@ export class EncounterScene extends Phaser.Scene {
     } else {
       this.effects.sparks(at, { ...tint(P.enemy), count: 8, reach: 40 * at.s, ms: f.sparkMs });
     }
-    this.float(this.ship.x, this.ship.y - 50, through > 0 ? `−${through}` : 'BLOCKED', 20, through > 0 ? P.you : P.enemy);
+    this.float(this.ship.x, this.ship.y - 50, through > 0 ? fill(F.moments.hitThem, { damage: through }) : F.moments.blocked, 20, through > 0 ? P.you : P.enemy);
   }
 
   /** Point defense shoots a missile down short of its target: tracers from the defender meet it, and it pops. */
@@ -2330,7 +2339,7 @@ export class EncounterScene extends Phaser.Scene {
     const short = 0.6;
     const pop = (at: Point, s: number) => {
       this.effects.pop(at, { ...t, smoke: smoke(), ms: f.sparkMs, scale: s });
-      this.float(at.x, at.y - 24, 'INTERCEPTED', 15, onYou ? P.you : P.enemy);
+      this.float(at.x, at.y - 24, F.moments.intercepted, 15, onYou ? P.you : P.enemy);
     };
     if (onYou) {
       const from = this.takeLanding(card) ?? this.onShip()();
@@ -2354,7 +2363,7 @@ export class EncounterScene extends Phaser.Scene {
   private dodge(onYou: boolean, card: CardId) {
     const f = UI_TIMING.fx;
     const side = Math.random() < 0.5 ? -1 : 1;
-    const say = (x: number, y: number) => this.float(x, y, 'DODGED', 15, onYou ? P.you : P.enemy);
+    const say = (x: number, y: number) => this.float(x, y, F.moments.dodged, 15, onYou ? P.you : P.enemy);
     if (onYou) {
       const from = this.takeLanding(card) ?? this.onShip()();
       const past = { x: CX + side * 430, y: VIEW.y + VIEW.h - 40 };
@@ -2646,7 +2655,7 @@ export class EncounterScene extends Phaser.Scene {
     const r = this.rect(x, y, w, h, fill, edge, o.picked || o.side ? 2 : 1);
     if (kind) this.rect(x + 1, y + 1, w - 2, 3, o.dim ? mix(P.card, kind, 0.35) : hex(kind));
     if (o.key) this.label(x + 8, y + 6, o.key, 12, P.dim);
-    if (o.picked) this.label(x + 22, y + 6, 'COMMIT', 12, P.you);
+    if (o.picked) this.label(x + 22, y + 6, F.inCommit, 12, P.you);
     if (c.cost > 0) this.pips(x + w - 8 - (c.cost * 15 - 5), y + 8, Array(c.cost).fill('full'), 5, ink(o.side ?? P.you));
     else this.label(x + w - 20, y + 5, '0', 12, P.dim);
     this.label(x + 8, y + 22, c.name, 15, ink(P.bright), w - 16);
@@ -2658,12 +2667,12 @@ export class EncounterScene extends Phaser.Scene {
     const right = x + w - 16;
     if (c.kind) {
       kindIcon(g, c.kind, x + 14, lineY, 13, hex(ink(kind!)));
-      this.label(x + 25, lineY - 8, c.kind.toUpperCase(), 12, ink(kind!));
+      this.label(x + 25, lineY - 8, TEXT.kinds[c.kind].toUpperCase(), 12, ink(kind!));
       timeBadge(this, this.target, right, lineY, flightOf(c, o.range), ink(kind!));
     } else {
       const tackle = c.type === 'tackle';
       if (tackle) tackleIcon(g, x + 14, lineY, 13, hex(ink(P.text)));
-      this.label(tackle ? x + 25 : x + 8, lineY - 8, c.type.toUpperCase(), 12, ink(P.dim));
+      this.label(tackle ? x + 25 : x + 8, lineY - 8, TEXT.types[c.type].toUpperCase(), 12, ink(P.dim));
       const stops = counters(c);
       if (stops) {
         counterIcon(g, stops, right - 8, lineY, 14, hex(ink(P.you)));
@@ -2722,7 +2731,7 @@ export class EncounterScene extends Phaser.Scene {
       this.bandPair(c, range, x + 19, cy);
       timeBadge(this, this.layer, x + w - 11, cy, flightOf(c, range), kind!);
     } else {
-      this.label(glyph ? x + 19 : x + 5, cy, c.type.toUpperCase(), 12, reaches(c, range) ? P.dim : P.off).setOrigin(0, 0.5);
+      this.label(glyph ? x + 19 : x + 5, cy, TEXT.types[c.type].toUpperCase(), 12, reaches(c, range) ? P.dim : P.off).setOrigin(0, 0.5);
     }
   }
 
@@ -2818,10 +2827,11 @@ function kindColor(id: CardId): string | null {
  * Tackle on it, so under a Scrambler the Web's cost and the pin go unsaid.
  */
 function tackleText(t: TackleEffect, whose: string): string {
+  const H = F.held;
   const parts: string[] = [];
-  if (t.web) parts.push(t.scramble ? 'Web' : `Web, Thrust +${t.web}`);
-  if (t.tractor) parts.push(`Tractor, pulled ${t.tractor} closer`);
-  if (t.scramble) parts.push('Scrambler, no Thrust, maneuvers or disengage');
+  if (t.web) parts.push(t.scramble ? H.web : fill(H.webCost, { web: t.web }));
+  if (t.tractor) parts.push(fill(H.tractor, { bands: t.tractor }));
+  if (t.scramble) parts.push(H.scrambler);
   else if (parts.length && pinText(whose)) parts.push(pinText(whose));
   return parts.join(' · ');
 }
@@ -2829,9 +2839,9 @@ function tackleText(t: TackleEffect, whose: string): string {
 /** What a Tackle card does to the ship it lands on. */
 function tackleOf(id: CardId): string {
   const c = CARDS[id];
-  if (c.scramble) return 'no Thrust, maneuvers or disengage';
-  if (c.tractor) return `pulled ${c.tractor} closer`;
-  return `Thrust +${c.web ?? 0}`;
+  if (c.scramble) return F.tackled.scrambler;
+  if (c.tractor) return fill(F.tackled.tractor, { bands: c.tractor });
+  return fill(F.tackled.web, { web: c.web ?? 0 });
 }
 
 /** "Railgun ×2" lines in card order. */
@@ -2840,18 +2850,19 @@ function countLines(cards: CardId[]): { id: CardId; line: string }[] {
   for (const id of cards) counts.set(id, (counts.get(id) ?? 0) + 1);
   return [...counts.entries()]
     .sort(([a], [b]) => CARD_ORDER.indexOf(a) - CARD_ORDER.indexOf(b))
-    .map(([id, n]) => ({ id, line: `${CARDS[id].name} ×${n}` }));
+    .map(([id, n]) => ({ id, line: fill(F.deckLine, { card: CARDS[id].name, count: n }) }));
 }
 
 /** The plates for a commit's base actions in the face-off, in the order they resolve; NOTHING for an empty commit. */
 function plateTexts(c: { cards: unknown[]; thrust: -1 | 0 | 1; brace: boolean; disengage: boolean }, redrew: boolean): string[] {
-  if (c.disengage) return ['DISENGAGE'];
+  const W = F.plates;
+  if (c.disengage) return [W.disengage];
   const out: string[] = [];
-  if (redrew) out.push('REDRAW');
-  if (c.thrust === 1) out.push('IN ▶');
-  if (c.thrust === -1) out.push('◀ OUT');
-  if (c.brace) out.push(`BRACE +${TUNING.brace.shield}`);
-  if (!out.length && !c.cards.length) out.push('NOTHING');
+  if (redrew) out.push(W.redraw);
+  if (c.thrust === 1) out.push(W.in);
+  if (c.thrust === -1) out.push(W.out);
+  if (c.brace) out.push(fill(W.brace, { shield: TUNING.brace.shield }));
+  if (!out.length && !c.cards.length) out.push(W.nothing);
   return out;
 }
 

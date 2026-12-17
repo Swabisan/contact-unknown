@@ -147,7 +147,7 @@ describe('events', () => {
   it('a rejected commit and each lock-in are recorded, and the lock-in tells nothing', () => {
     const e = encounter(0, { hand: ['lance'], energy: CARDS.lance.cost - 1 }, { hand: ['laser'] });
     applyCommits(e, [commit({ cards: [0] }), commit({ cards: [0] })]);
-    expect(ofType(e, 'commitRejected')).toMatchObject([{ side: 0, reason: 'not enough energy' }]);
+    expect(ofType(e, 'commitRejected')).toMatchObject([{ side: 0, reason: 'energy' }]);
     expect(ofType(e, 'committed')).toEqual([
       { type: 'committed', side: 0, turn: 1 },
       { type: 'committed', side: 1, turn: 1 },
