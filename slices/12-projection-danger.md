@@ -1,5 +1,9 @@
 ---
-status: draft
+status: building
+branch: slice/12-projection-danger
+worktree: .worktrees/12-projection-danger
+port: 5185
+started: 2026-12-17
 ---
 # The shots a card would aim at you are drawn in danger red, and a drafted Target Lock shows in the damage
 
