@@ -15,7 +15,7 @@ Every ship, persona, card and weapon in the game, with its numbers from `src/dat
 - **Turn:** both ships draw back to 5 cards and gain 3 energy (unspent energy carries over, up to 6), then commit face-down; both commits resolve together: disengage, maneuvers, sensors, shields, weapons.
 - **Decks:** 12 cards, no more than 3 of one card: the hull class's core, the rest drawn from its pool.
 - **Range:** Long, Medium, Close. Encounters start at Long. Both ships' moves add up.
-- **Moving dodges kinetic shots:** a ship whose own commit would move it from where the turn started (Thrust, or a maneuver card that moves) dodges the hardest kinetic shot landing on it that turn, after any Evasive Roll's. A move that can't go anywhere (in at Close, out at Long) dodges nothing; one the enemy's move cancels, or Station Keep holds, still dodges. A Tractor pull is not a move. Moving never dodges missiles or energy shots.
+- **Moving dodges kinetic shots:** a ship whose own commit would move it from where the turn started (Thrust, or a maneuver card that moves) dodges the hardest kinetic shot landing on it that turn, after any Evasive Roll's. A move that can't go anywhere (in at Close, out at Long) dodges nothing; one the enemy's move cancels, or Station Keep holds, still dodges. A Tractor pull is not a move, and a ship held by any Tackle dodges nothing by moving, unless a Jammer breaks the Tackle. Moving never dodges missiles or energy shots.
 
 ### Base actions
 
@@ -99,7 +99,7 @@ Resolve third, against the shots that land this turn.
 
 ### Tackle
 
-Fire with the weapons, at Medium and Close, and land at once; the effect holds the enemy next turn. A Jammer breaks it.
+Fire with the weapons, at Medium and Close, and land at once; the effect holds the enemy next turn. While any of them holds a ship, its own moves don't dodge kinetic shots. A Jammer breaks it.
 
 | Card | Cost | Text | Found in |
 | --- | --- | --- | --- |
@@ -183,7 +183,8 @@ A captain is a playstyle: the numbers the AI decides by. It scores every commit 
 | `closeFear` | 0.5 | 0.8 | 0.7 | share of the enemy's volley that lands at once (energy weapons) it expects where it ends, when it cannot see their hand |
 | `bankWorth` | 0.3 | 0.6 | 0.6 | per point of energy it carries into next turn (energy the cap would waste is worth nothing) |
 | `finishWorth` | 20 | 20 | 20 | for a commit whose shots landing this turn would destroy the enemy |
-| `tackleWorth` | 3 | 2 | 2 | for landing a Scrambler; a Web counts half, a Tractor counts it when it wants them closer |
+| `expectDodge` | 0.4 | 0.7 | 0.6 | chance it expects the enemy to move out of the way of a kinetic shot in flight; none on a turn Tackle holds the enemy, so this is what Tackle is worth to its kinetic shots |
+| `tackleWorth` | 3 | 2 | 2 | for landing a Scrambler, for the movement it stops; a Web counts half, a Tractor half when it wants them closer |
 | `scanWorth` | 0.5 | 1 | 0.8 | for seeing one reveal level deeper next turn |
 | `jamWorth` | 0.3 | 0.6 | 0.5 | for jamming the enemy's sensors |
 | `cycleWorth` | 0.1 | 0.1 | 0 | per card played, so a hand it cannot use turns over |

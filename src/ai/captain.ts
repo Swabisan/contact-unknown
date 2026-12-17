@@ -20,9 +20,9 @@ import {
   type RangeIndex,
   type WeaponKind,
 } from '../data/tuning';
-import { bestRange, damageAt, firesAt, landsAtOnce } from '../rules/cards';
+import { bestRange, damageAt, firesAt, flightOf, landsAtOnce, launchDamage } from '../rules/cards';
 import type { CommitAnswer, Controller } from '../rules/driver';
-import { EMPTY_COMMIT, commitCost, dodgesByMove, validateCommit } from '../rules/encounter';
+import { EMPTY_COMMIT, commitCost, dodgesByMove, isHeld, validateCommit } from '../rules/encounter';
 import type { Rng } from '../rules/rng';
 import { maxVolley } from '../rules/threat';
 import type { Commit, Played, PlayerView, ShotView } from '../rules/types';
@@ -130,15 +130,26 @@ function bothMoved(v: PlayerView): boolean {
 /** Damage of the `n` hardest shots in `shots`. */
 const hardest = (shots: ShotView[], n: number) => sum(shots.map((s) => s.damage).sort((a, b) => b - a).slice(0, n));
 
-/** Kinetic shots a commit dodges from range `from`: its cards' (Evasive Roll) and its move's (dodgesByMove). */
-const dodgesOf = (defs: readonly CardDef[], thrust: number, from: RangeIndex) =>
-  sum(defs.map((x) => x.dodge ?? 0)) + dodgesByMove(thrust, defs, from);
+const isKinetic = (s: ShotView) => CARDS[s.card].kind === 'kinetic';
 
-/** What a commit's Point Defense and dodges stop of the shots `landing`, from range `from`. */
-function countered(defs: readonly CardDef[], thrust: number, landing: ShotView[], from: RangeIndex): number {
+/** Kinetic shots a commit of its own dodges: its cards' (Evasive Roll) and its move's, unless Tackle holds the ship (dodgesByMove). */
+const dodgesOf = (v: PlayerView, defs: readonly CardDef[], thrust: number) =>
+  sum(defs.map((x) => x.dodge ?? 0)) + dodgesByMove(thrust, defs, v.range, v.me.tackle);
+
+/** What a commit's Point Defense and dodges stop of the shots `landing`. */
+function countered(v: PlayerView, defs: readonly CardDef[], thrust: number, landing: ShotView[]): number {
   const of = (kind: WeaponKind) => landing.filter((s) => CARDS[s.card].kind === kind);
-  return hardest(of('missile'), sum(defs.map((x) => x.intercept ?? 0))) + hardest(of('kinetic'), dodgesOf(defs, thrust, from));
+  return hardest(of('missile'), sum(defs.map((x) => x.intercept ?? 0))) + hardest(of('kinetic'), dodgesOf(v, defs, thrust));
 }
+
+/** A move of its own could dodge a shot landing now: one is kinetic, and no Tackle holds it, or its hand has a Jammer to break it. */
+function couldDodgeByMove(v: PlayerView): boolean {
+  if (TUNING.moveDodge <= 0 || !v.incoming.some((s) => s.landsIn === 0 && isKinetic(s))) return false;
+  return !isHeld(v.me.tackle) || v.me.hand.some((id) => CARDS[id].jam);
+}
+
+/** The most damage a move of the target's would dodge of the `shots` landing `turn` turns from now (TUNING.moveDodge). */
+const dodgeable = (shots: ShotView[], turn: number) => hardest(shots.filter((s) => s.landsIn === turn && isKinetic(s)), TUNING.moveDodge);
 
 /** The hardest kinetic shot the enemy could fire at `r` that lands at once (at Close): from their hand once seen, else their deck. */
 function kineticAtOnce(v: PlayerView, r: RangeIndex): number {
@@ -173,8 +184,7 @@ export class Captain implements Controller {
     if (this.wantsRedraw(v, target)) return { redraw: true };
     const theirTarget = v.enemy.tackle.scramble ? null : enemyTarget(v);
     // It may hold still after both ships moved, but not when a move would dodge a kinetic shot landing now.
-    const dodging = TUNING.moveDodge > 0 && v.incoming.some((s) => s.landsIn === 0 && CARDS[s.card].kind === 'kinetic');
-    const stay = !dodging && bothMoved(v) && this.rng() < this.def.yieldRate;
+    const stay = !couldDodgeByMove(v) && bothMoved(v) && this.rng() < this.def.yieldRate;
     let best: Commit = { ...EMPTY_COMMIT };
     let bestScore = -Infinity;
     for (const c of allCommits(v.me.hand.length)) {
@@ -228,12 +238,12 @@ export class Captain implements Controller {
   private stoppable(v: PlayerView): number {
     const landing = v.incoming.filter((s) => s.landsIn === 0);
     // Thrust stops something only by dodging a kinetic shot.
-    const thrusts = TUNING.moveDodge > 0 && landing.some((s) => CARDS[s.card].kind === 'kinetic');
+    const thrusts = couldDodgeByMove(v);
     let best = 0;
     for (const c of allCommits(v.me.hand.length)) {
       if ((c.thrust !== 0 && !thrusts) || validateCommit(v.me, c, null)) continue;
       const defs = c.cards.map((i) => CARDS[v.me.hand[i]]);
-      const stopped = countered(defs, c.thrust, landing, v.range);
+      const stopped = countered(v, defs, c.thrust, landing);
       const shield = (c.brace ? TUNING.brace.shield : 0) + sum(defs.map((x) => x.shield ?? 0));
       best = Math.max(best, stopped + Math.min(shield, sum(landing.map((s) => s.damage)) - stopped));
     }
@@ -260,20 +270,31 @@ export class Captain implements Controller {
 
     const lock = sum(defs.map((x) => x.lock ?? 0));
     const landing = v.incoming.filter((s) => s.landsIn === 0);
-    const stopped = countered(defs, c.thrust, landing, v.range);
+    const stopped = countered(v, defs, c.thrust, landing);
     // Dodges the kinetic shots landing now leave over, for one fired at Close that lands at once.
-    const spare = Math.max(0, dodgesOf(defs, c.thrust, v.range) - landing.filter((s) => CARDS[s.card].kind === 'kinetic').length);
+    const spare = Math.max(0, dodgesOf(v, defs, c.thrust) - landing.filter(isKinetic).length);
     const shield = (c.brace ? TUNING.brace.shield : 0) + sum(defs.map((x) => x.shield ?? 0));
     const hurt = v.me.hp < v.me.startHp * d.hurtBelow;
     const guardWorth = d.guardWorth + (hurt ? d.hurtGuardBonus : 0);
-    const outgoingNow = sum(v.outgoing.filter((s) => s.landsIn === 0).map((s) => s.damage));
 
-    /** The part of the score that depends on the range the turn ends at. */
-    const atRange = (r: RangeIndex) => {
-      // Attack: what it launches there, and whether what lands this turn finishes them.
-      const guns = defs.filter((x) => x.type === 'weapon' && firesAt(x, r));
-      const attack = sum(guns.map((g) => damageAt(g, r) + lock));
-      const landsNow = outgoingNow + sum(guns.filter((g) => landsAtOnce(g, r)).map((g) => damageAt(g, r) + lock));
+    /** The part of the score that depends on the range the turn ends at, and on whether the enemy moves this turn. */
+    const atRange = (r: RangeIndex, theyMove: boolean) => {
+      // Attack: what it launches there, less what it expects the enemy to dodge by moving, and whether
+      // what lands this turn finishes them.
+      const fired: ShotView[] = c.cards
+        .map((i) => v.me.hand[i])
+        .filter((id) => CARDS[id].type === 'weapon' && firesAt(CARDS[id], r))
+        .map((card) => ({ card, damage: launchDamage(CARDS[card], r, lock), landsIn: flightOf(CARDS[card], r) }));
+      const shots = [...v.outgoing, ...fired];
+      const tackles = defs.filter((x) => x.type === 'tackle' && firesAt(x, r));
+      // Tackle pins them, so nothing is dodged: this turn if it landed last turn, next turn if this commit lands one.
+      const dodgesNow = theyMove && !isHeld(v.enemy.tackle);
+      const dodgedNow = dodgesNow ? dodgeable(shots, 0) : 0;
+      const later = [...new Set(shots.map((s) => s.landsIn))].filter((turn) => turn > (tackles.length ? 1 : 0));
+      const dodgedLater = d.expectDodge * sum(later.map((turn) => dodgeable(shots, turn)));
+      // The shots it fired earlier that land now are dodged or not whatever it commits, so they don't count here.
+      const attack = sum(fired.map((s) => s.damage)) - dodgedLater - (dodgedNow - (dodgesNow ? dodgeable(v.outgoing, 0) : 0));
+      const landsNow = sum(shots.filter((s) => s.landsIn === 0).map((s) => s.damage)) - dodgedNow;
       const finish = landsNow >= v.enemy.hp ? d.finishWorth : 0;
       // Guard: what counters and shields stop of the shots landing now, and of a volley it expects there that
       // lands at once (energy, and kinetic at Close, where a spare dodge meets the hardest kinetic shot).
@@ -285,16 +306,13 @@ export class Captain implements Controller {
       const blocked = stopped + juked + Math.min(shield, sum(landing.map((s) => s.damage)) - stopped + fear - juked);
       // Range: ending away from where it heads costs; Station Keep there also holds the enemy.
       const range = -d.rangeWorth * Math.abs(r - target) + (anchored && r === target ? d.rangeWorth / 2 : 0);
-      // Tackle: a Scrambler, half for a Web, and half for a Tractor when it wants them closer.
-      const tackle = sum(
-        defs
-          .filter((x) => x.type === 'tackle' && firesAt(x, r))
-          .map((x) => (x.scramble ? d.tackleWorth : x.web ? d.tackleWorth / 2 : target > r ? d.tackleWorth / 2 : 0)),
-      );
+      // Tackle, for what it does to their movement: a Scrambler, half for a Web, and half for a Tractor when it
+      // wants them closer. What any of them is worth to its kinetic shots is in the attack above.
+      const tackle = sum(tackles.map((x) => (x.scramble ? d.tackleWorth : x.web ? d.tackleWorth / 2 : target > r ? d.tackleWorth / 2 : 0)));
       return attack + finish + guardWorth * blocked + range + tackle;
     };
     const p = repeat === still ? 0 : d.readMoves;
-    const ranged = (1 - p) * atRange(still) + p * atRange(repeat);
+    const ranged = (1 - p) * atRange(still, false) + p * atRange(repeat, true);
 
     // Energy carried into next turn (what the cap would waste is worth nothing), sensors, turning the hand
     // over, and weapons kept in hand for the range where they hit hardest.

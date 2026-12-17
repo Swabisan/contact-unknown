@@ -1,10 +1,14 @@
-/** The AI counts a move's dodge (TUNING.moveDodge): when it judges what it can stop, and when it scores a commit. */
+/**
+ * The AI counts a move's dodge (TUNING.moveDodge): when it judges what it can stop, and when it scores a
+ * commit. It knows Tackle stops that dodge, for its own ship and for the ship it shoots at.
+ */
 import { describe, expect, it } from 'vitest';
 import { Captain } from '../src/ai/captain';
-import { CAPTAINS, CARDS, TUNING, type CaptainDef } from '../src/data/tuning';
+import { CAPTAINS, CARDS, TUNING, type CaptainDef, type CardId, type RangeIndex } from '../src/data/tuning';
 import type { CommitAnswer } from '../src/rules/driver';
+import { NO_TACKLE } from '../src/rules/encounter';
 import { mulberry32 } from '../src/rules/rng';
-import type { Played } from '../src/rules/types';
+import type { Commit, Played, Ship } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
 import { encounter, pinBands, pinMoveDodge } from './fixtures';
 
@@ -16,12 +20,12 @@ const MOVED: Played = { cards: [], thrust: 1, brace: false, disengage: false };
 /**
  * The AI flies side 1 at Medium with an empty hand. A Railgun shot lands on it this turn for more
  * than its hull, even after a Brace, so it must run or move to dodge. The enemy holds no cards,
- * so the AI fears nothing else.
+ * so the AI fears nothing else. `over` changes the AI's ship.
  */
-async function cornered(def: CaptainDef, lastReveal: [Played, Played] | null = null): Promise<CommitAnswer> {
+async function cornered(def: CaptainDef, lastReveal: [Played, Played] | null = null, over: Partial<Ship> = {}): Promise<CommitAnswer> {
   const hp = TUNING.disengage.toll[1] + 1; // enough to pay the toll at Medium
   expect((CARDS.railgun.damage! - TUNING.brace.shield) * def.threatNoiseMin).toBeGreaterThanOrEqual(hp);
-  const e = encounter(1, {}, { hp, maxHp: hp, energy: TUNING.energyPerTurn });
+  const e = encounter(1, {}, { hp, maxHp: hp, energy: TUNING.energyPerTurn, ...over });
   e.shots.push({ from: 0, card: 'railgun', damage: CARDS.railgun.damage!, launched: 0, lands: e.turn });
   e.lastReveal = lastReveal;
   return new Captain(def, mulberry32(1)).commit(viewFor(e, 1));
@@ -73,5 +77,92 @@ describe('the AI and moving dodges', () => {
       const answer = await new Captain(CAPTAINS.cagey, mulberry32(1)).commit(viewFor(e, 1));
       expect(answer).toMatchObject({ disengage: false, thrust });
     }
+  });
+});
+
+const WEB = { ...NO_TACKLE, web: 1 };
+const TRACTOR = { ...NO_TACKLE, tractor: 1 };
+const TACKLES = ['web', 'tractor', 'scrambler'] as const satisfies readonly CardId[];
+
+describe('the AI held by Tackle', () => {
+  it('runs from a kinetic shot it could have moved to dodge', async () => {
+    for (const def of Object.values(CAPTAINS)) {
+      for (const tackle of [WEB, TRACTOR]) expect(await cornered(def, null, { tackle })).toMatchObject({ disengage: true });
+    }
+  });
+
+  it('with a Jammer in hand, breaks the Tackle and moves to dodge', async () => {
+    for (const def of Object.values(CAPTAINS)) {
+      for (const tackle of [WEB, TRACTOR]) {
+        const answer = await cornered(def, null, { tackle, hand: ['jammer'] });
+        expect(answer).toMatchObject({ disengage: false, cards: [0] });
+        expect(answer).not.toMatchObject({ thrust: 0 });
+      }
+    }
+  });
+
+  it('braces against a kinetic shot it survives, rather than count on a move', async () => {
+    const answer = async (over: Partial<Ship>) => {
+      const e = encounter(2, {}, { energy: TUNING.thrust.cost, ...over });
+      e.shots.push({ from: 0, card: 'railgun', damage: CARDS.railgun.damage!, launched: 0, lands: e.turn });
+      return new Captain(CAPTAINS.cagey, mulberry32(1)).commit(viewFor(e, 1));
+    };
+    expect(await answer({})).toMatchObject({ thrust: -1, brace: false });
+    expect(await answer({ tackle: TRACTOR })).toMatchObject({ thrust: 0, brace: true });
+  });
+});
+
+describe('the AI’s kinetic shots and Tackle', () => {
+  // Tackle's own worth and the guards' are out of the way, so what it does for the kinetic shots decides.
+  const gunner: CaptainDef = { ...CAPTAINS.cagey, tackleWorth: 0, guardWorth: 0, hurtGuardBonus: 0, redrawBelow: 0 };
+  /** The cards the AI plays, flying side 0 at `range` with `hand`, against a ship with an empty hand. */
+  async function plays(hand: CardId[], over: { def?: CaptainDef; range?: RangeIndex; energy?: number; shot?: [CardId, number]; enemy?: Partial<Ship> }) {
+    const e = encounter(over.range ?? 1, { hand, energy: over.energy ?? TUNING.energyPerTurn }, over.enemy);
+    if (over.shot) e.shots.push({ from: 0, card: over.shot[0], damage: CARDS[over.shot[0]].damage!, launched: 0, lands: e.turn + over.shot[1] });
+    const answer = (await new Captain(over.def ?? gunner, mulberry32(1)).commit(viewFor(e, 0))) as Commit;
+    return answer.cards.map((i) => hand[i]);
+  }
+
+  it('lands any Tackle the turn before a kinetic shot in flight lands', async () => {
+    for (const id of TACKLES) expect(await plays([id], { shot: ['railgun', 1] }), id).toEqual([id]);
+  });
+
+  it('keeps the Tackle when it would pin nothing: no kinetic shot lands next turn, or no dodge to fear', async () => {
+    for (const id of TACKLES) {
+      expect(await plays([id], {}), id).toEqual([]);
+      expect(await plays([id], { shot: ['torpedo', 1] }), id).toEqual([]);
+      expect(await plays([id], { shot: ['railgun', 0] }), id).toEqual([]);
+      expect(await plays([id], { shot: ['railgun', 2] }), id).toEqual([]);
+      expect(await plays([id], { shot: ['railgun', 1], def: { ...gunner, expectDodge: 0 } }), id).toEqual([]);
+      TUNING.moveDodge = 0;
+      expect(await plays([id], { shot: ['railgun', 1] }), id).toEqual([]);
+      TUNING.moveDodge = 1;
+    }
+  });
+
+  it('fires a kinetic gun at Medium together with a Tackle, and counts it in full only then', async () => {
+    // At Medium the Laser deals less than the Autocannon, but more than an Autocannon shot that is likely dodged.
+    TUNING.weapons.energy.bands = [0.5, 0.5, 1];
+    const enemy = { hp: 30, maxHp: 30 };
+    const laser = Math.round(CARDS.laser.damage! / 2);
+    expect(CARDS.autocannon.damage!).toBeGreaterThan(laser);
+    expect(CARDS.autocannon.damage! * (1 - gunner.expectDodge)).toBeLessThan(laser);
+    const still = { ...gunner, readMoves: 0, rangeWorth: 9, closeBias: 0, bankWorth: 0 };
+    expect(await plays(['autocannon', 'laser'], { def: still, energy: 1, enemy })).toEqual(['laser']);
+    for (const id of TACKLES) {
+      const energy = CARDS[id].cost + CARDS.autocannon.cost;
+      expect(await plays([id, 'autocannon', 'laser'], { def: { ...still, cycleWorth: 0 }, energy, enemy }), id).toEqual(id === 'scrambler' ? expect.arrayContaining(['autocannon']) : [id, 'autocannon']);
+    }
+  });
+
+  it('counts a kinetic shot that lands at once in full against a ship held this turn, though it reads it to be moving in', async () => {
+    TUNING.weapons.kinetic.bands = [1, 1, 1];
+    TUNING.weapons.energy.bands = [0, 0, 1];
+    expect(CARDS.autocannon.damage!).toBeGreaterThan(CARDS.laser.damage!);
+    // The enemy's Laser wants Close, and the AI is sure it will Thrust in there, where both guns land at once.
+    const def = { ...gunner, readMoves: 1, bankWorth: 0 };
+    const enemy: Partial<Ship> = { hp: 30, maxHp: 30, hand: ['laser'] };
+    expect(await plays(['autocannon', 'laser'], { def, energy: 1, enemy })).toEqual(['laser']);
+    expect(await plays(['autocannon', 'laser'], { def, energy: 1, enemy: { ...enemy, tackle: WEB } })).toEqual(['autocannon']);
   });
 });

@@ -402,6 +402,11 @@ describe('moving dodges kinetic shots (TUNING.moveDodge)', () => {
   };
   const dodges = (e: Encounter) => e.events.flatMap((ev) => (ev.type === 'dodged' ? [[ev.card, ev.by]] : []));
   const hp = (e: Encounter) => e.ships[1].hp;
+  /** The kinetic shots that hit a ship whose move would have dodged them, had Tackle not held it. */
+  const pinnedHits = (e: Encounter) => e.events.flatMap((ev) => (ev.type === 'hit' && ev.pinned ? [ev.card] : []));
+  const WEB = { ...NO_TACKLE, web: 2 };
+  const TRACTOR = { ...NO_TACKLE, tractor: 1 };
+  const SCRAMBLER = { ...NO_TACKLE, scramble: true };
 
   it('a ship whose own commit moves it dodges the hardest kinetic shot landing that turn', () => {
     expect(dmg('railgun')).toBeGreaterThan(dmg('autocannon'));
@@ -450,6 +455,7 @@ describe('moving dodges kinetic shots (TUNING.moveDodge)', () => {
     expect(e.range).toBe(2);
     expect(hp(e)).toBe(18 - dmg('railgun'));
     expect(dodges(e)).toEqual([]);
+    expect(pinnedHits(e)).toEqual([]); // the pull is not a move Tackle kept from dodging, either
   });
 
   it('a move must point somewhere the ship can go from where the turn started: in at Close, out at Long, or moves that cancel each other dodge nothing', () => {
@@ -530,6 +536,89 @@ describe('moving dodges kinetic shots (TUNING.moveDodge)', () => {
     exchange(f, {}, { cards: [0], thrust: 1 });
     expect(hp(f)).toBe(18 - dmg('autocannon'));
     expect([...dodges(e), ...dodges(f)]).toEqual([['railgun', 'card']]);
+    const g = landing(encounter(1, {}, { tackle: WEB }), 'railgun');
+    exchange(g, {}, { thrust: 1 });
+    expect(pinnedHits(g)).toEqual([]); // no dodge for the Web to stop
+  });
+
+  it('a Webbed or Tractored ship that moves is hit: Tackle pins it', () => {
+    const moves: [CardId[], Partial<Commit>][] = [
+      [[], { thrust: 1 }],
+      [[], { thrust: -1 }],
+      [['afterburner'], { cards: [0] }],
+      [['reverse'], { cards: [0] }],
+    ];
+    for (const tackle of [WEB, TRACTOR]) {
+      for (const [hand, move] of moves) {
+        const e = landing(encounter(1, {}, { hand: [...hand], tackle }), 'autocannon', 'railgun');
+        exchange(e, {}, move);
+        expect(e.events.some((ev) => ev.type === 'commitRejected')).toBe(false);
+        expect(hp(e)).toBe(18 - dmg('autocannon') - dmg('railgun'));
+        expect(dodges(e)).toEqual([]);
+        expect(pinnedHits(e)).toEqual(['railgun']); // the one the move would have dodged
+      }
+    }
+  });
+
+  it('Evasive Roll still dodges under a Web or a Tractor; only the move’s dodge is lost', () => {
+    for (const tackle of [WEB, TRACTOR]) {
+      const still = landing(encounter(1, {}, { hand: ['evasive'], tackle }), 'railgun');
+      exchange(still, {}, { cards: [0] });
+      expect(hp(still)).toBe(18);
+      expect(dodges(still)).toEqual([['railgun', 'card']]);
+      const moving = landing(encounter(1, {}, { hand: ['evasive'], tackle }), 'autocannon', 'railgun');
+      exchange(moving, {}, { cards: [0], thrust: 1 });
+      expect(hp(moving)).toBe(18 - dmg('autocannon'));
+      expect(dodges(moving)).toEqual([['railgun', 'card']]);
+      expect(pinnedHits(moving)).toEqual(['autocannon']);
+    }
+  });
+
+  it('a ship that breaks its Tackle with a Jammer dodges by moving again', () => {
+    for (const tackle of [WEB, TRACTOR, SCRAMBLER]) {
+      const e = landing(encounter(1, {}, { hand: ['jammer'], tackle }), 'railgun');
+      exchange(e, {}, { cards: [0], thrust: -1 });
+      expect(hp(e)).toBe(18);
+      expect(dodges(e)).toEqual([['railgun', 'move']]);
+      expect(pinnedHits(e)).toEqual([]);
+    }
+  });
+
+  it('a hit is pinned only when the move would have dodged it: not a ship holding still, nor a move that goes nowhere', () => {
+    const still = landing(encounter(1, {}, { tackle: WEB }), 'railgun');
+    exchange(still, {}, { brace: true });
+    const nowhere = landing(encounter(2, {}, { tackle: WEB }), 'railgun');
+    exchange(nowhere, {}, { thrust: 1 });
+    for (const e of [still, nowhere]) {
+      expect(e.events).toContainEqual(expect.objectContaining({ type: 'hit', target: 1, card: 'railgun' }));
+      expect(pinnedHits(e)).toEqual([]);
+    }
+  });
+
+  it('Web plus Railgun at Medium: the Web holds the target the turn the Railgun lands, and no longer', () => {
+    const e = encounter(1, { hand: ['web', 'railgun', 'railgun'], energy: 9 });
+    exchange(e, { cards: [0, 1] }, {});
+    nextTurn(e);
+    exchange(e, { cards: [0], thrust: -1 }, { thrust: 1 }); // the moves cancel, so the second Railgun fires at Medium too
+    expect(e.range).toBe(1);
+    expect(pinnedHits(e)).toEqual(['railgun']);
+    expect(hp(e)).toBe(18 - dmg('railgun'));
+    nextTurn(e);
+    exchange(e, {}, { thrust: 1 });
+    expect(dodges(e)).toEqual([['railgun', 'move']]);
+    expect(hp(e)).toBe(18 - dmg('railgun'));
+  });
+
+  it('a kinetic shot fired at Close lands at once, so only a Tackle that landed the turn before pins its target', () => {
+    TUNING.weapons.kinetic.bands = [1, 1, 1];
+    const e = encounter(2, { hand: ['web', 'railgun', 'railgun'], energy: 9 }, { energy: 9 });
+    exchange(e, { cards: [0, 1], thrust: 1 }, { thrust: -1 });
+    expect(e.range).toBe(2);
+    expect(dodges(e)).toEqual([['railgun', 'move']]);
+    nextTurn(e);
+    exchange(e, { cards: [0], thrust: 1 }, { thrust: -1 });
+    expect(pinnedHits(e)).toEqual(['railgun']);
+    expect(hp(e)).toBe(18 - dmg('railgun'));
   });
 });
 

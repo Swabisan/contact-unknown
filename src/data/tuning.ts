@@ -144,6 +144,8 @@ export const TUNING = {
    * landing on it that turn, after any Evasive Roll's. A move that can't go anywhere (in at Close, out at
    * Long) dodges nothing; one the enemy's move cancels, or Station Keep holds, still dodges. A Tractor pull
    * is not a move. Moving never dodges missiles or energy shots. 0 turns the rule off.
+   * Tackle pins a ship (slice 15): while a Web, Tractor or Scrambler holds it, its moves dodge nothing,
+   * unless it plays a Jammer, which breaks the Tackle. Evasive Roll dodges as ever.
    */
   moveDodge: 1,
   /**
@@ -194,7 +196,8 @@ export interface CaptainDef {
   closeFear: number; // share of the enemy's volley that lands at once (energy weapons) it expects where it ends, when it cannot see their hand
   bankWorth: number; // per point of energy it carries into next turn (energy the cap would waste is worth nothing)
   finishWorth: number; // for a commit whose shots landing this turn would destroy the enemy
-  tackleWorth: number; // for landing a Scrambler; a Web counts half, a Tractor counts it when it wants them closer
+  expectDodge: number; // chance it expects the enemy to move out of the way of a kinetic shot in flight; none on a turn Tackle holds the enemy, so this is what Tackle is worth to its kinetic shots
+  tackleWorth: number; // for landing a Scrambler, for the movement it stops; a Web counts half, a Tractor half when it wants them closer
   scanWorth: number; // for seeing one reveal level deeper next turn
   jamWorth: number; // for jamming the enemy's sensors
   cycleWorth: number; // per card played, so a hand it cannot use turns over
@@ -223,6 +226,7 @@ export const CAPTAINS: Record<CaptainId, CaptainDef> = {
     closeFear: 0.5,
     bankWorth: 0.3,
     finishWorth: 20,
+    expectDodge: 0.4,
     tackleWorth: 3,
     scanWorth: 0.5,
     jamWorth: 0.3,
@@ -248,6 +252,7 @@ export const CAPTAINS: Record<CaptainId, CaptainDef> = {
     closeFear: 0.8,
     bankWorth: 0.6,
     finishWorth: 20,
+    expectDodge: 0.7,
     tackleWorth: 2,
     scanWorth: 1,
     jamWorth: 0.6,
@@ -273,6 +278,7 @@ export const CAPTAINS: Record<CaptainId, CaptainDef> = {
     closeFear: 0.7,
     bankWorth: 0.6,
     finishWorth: 20,
+    expectDodge: 0.6,
     tackleWorth: 2,
     scanWorth: 0.8,
     jamWorth: 0.5,

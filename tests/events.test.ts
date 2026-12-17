@@ -72,6 +72,24 @@ describe('events', () => {
     ]);
   });
 
+  it('a kinetic hit on a ship that moved under Tackle says so: the event’s pinned, and the log line', () => {
+    const e = encounter(1, { hand: ['web', 'railgun', 'autocannon'], energy: 9 }, {});
+    exchange(e, { cards: [0, 1, 2] }, {});
+    nextTurn(e);
+    exchange(e, {}, { thrust: -1, brace: true });
+    const { railgun, autocannon } = CARDS;
+    const blocked = TUNING.brace.shield;
+    expect(ofType(e, 'dodged')).toEqual([]);
+    expect(ofType(e, 'hit')).toEqual([
+      { type: 'hit', turn: 2, side: 0, target: 1, card: 'railgun', damage: railgun.damage, blocked, pinned: true },
+      { type: 'hit', turn: 2, side: 0, target: 1, card: 'autocannon', damage: autocannon.damage, blocked: 0, pinned: false },
+    ]);
+    expect(logLines(ofType(e, 'hit')).map((l) => l.text)).toEqual([
+      `${railgun.name} hits for ${railgun.damage} (${blocked} blocked): the target moved, but Tackle kept it from dodging`,
+      `${autocannon.name} hits for ${autocannon.damage}`,
+    ]);
+  });
+
   it('tackle: it lands, it pulls, and a Jammer breaks it', () => {
     const e = encounter(1, { hand: ['tractor', 'web'] }, { hand: ['jammer'] });
     exchange(e, { cards: [0] }, {});

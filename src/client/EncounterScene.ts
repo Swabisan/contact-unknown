@@ -1220,7 +1220,7 @@ export class EncounterScene extends Phaser.Scene {
     const warning = this.flash
       ? this.label(24, top + 214, this.flash, 13, P.bright, room)
       : held
-        ? this.label(24, top + 214, `Tackle on you ${when}: ${held} (a Jammer breaks it)`, 13, P.enemy, room)
+        ? this.label(24, top + 214, `Tackle on you ${when}: ${held}${pinnedText()} (a Jammer breaks it)`, 12, P.enemy, room) // two lines of 12 fit between the cards and the buttons
         : null;
     if (warning && warning.height > 20) warning.setY(top + 236 - warning.height); // two lines: end above the buttons
 
@@ -2807,6 +2807,9 @@ function tackleText(t: TackleEffect): string {
   if (t.scramble) parts.push('Scrambler, no Thrust, maneuvers or disengage');
   return parts.join(' · ');
 }
+
+/** What any Tackle does besides, for the ship it holds: its moves don't dodge kinetic shots. '' with the rule off. */
+const pinnedText = () => (TUNING.moveDodge > 0 ? " · your moves won't dodge kinetic shots" : '');
 
 /** What a Tackle card does to the ship it lands on. */
 function tackleOf(id: CardId): string {

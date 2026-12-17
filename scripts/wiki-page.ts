@@ -193,7 +193,7 @@ export function wiki(tuningSource: string): string {
       `- **Range:** ${RANGE_NAMES.join(', ')}. Encounters start at ${RANGE_NAMES[TUNING.startRange]}. Both ships' moves add up.`,
       ...(TUNING.moveDodge > 0
         ? [
-            `- **Moving dodges kinetic shots:** a ship whose own commit would move it from where the turn started (Thrust, or a maneuver card that moves) dodges the ${TUNING.moveDodge === 1 ? 'hardest kinetic shot' : `${TUNING.moveDodge} hardest kinetic shots`} landing on it that turn, after any Evasive Roll's. A move that can't go anywhere (in at Close, out at Long) dodges nothing; one the enemy's move cancels, or Station Keep holds, still dodges. A Tractor pull is not a move. Moving never dodges missiles or energy shots.`,
+            `- **Moving dodges kinetic shots:** a ship whose own commit would move it from where the turn started (Thrust, or a maneuver card that moves) dodges the ${TUNING.moveDodge === 1 ? 'hardest kinetic shot' : `${TUNING.moveDodge} hardest kinetic shots`} landing on it that turn, after any Evasive Roll's. A move that can't go anywhere (in at Close, out at Long) dodges nothing; one the enemy's move cancels, or Station Keep holds, still dodges. A Tractor pull is not a move, and a ship held by any Tackle dodges nothing by moving, unless a Jammer breaks the Tackle. Moving never dodges missiles or energy shots.`,
           ]
         : []),
     ].join('\n'),
@@ -233,7 +233,7 @@ export function wiki(tuningSource: string): string {
     cardSection('maneuver', 'Maneuvers', 'Resolve first, so they set the range the weapons fire at.'),
     cardSection('sensor', 'Sensors', 'Resolve second.'),
     cardSection('shield', 'Shields', 'Resolve third, against the shots that land this turn.'),
-    cardSection('tackle', 'Tackle', `Fire with the weapons, at ${TUNING.tackle.ranges.map((r) => RANGE_NAMES[r]).join(' and ')}, and land at once; the effect holds the enemy next turn. A Jammer breaks it.`),
+    cardSection('tackle', 'Tackle', `Fire with the weapons, at ${TUNING.tackle.ranges.map((r) => RANGE_NAMES[r]).join(' and ')}, and land at once; the effect holds the enemy next turn.${TUNING.moveDodge > 0 ? " While any of them holds a ship, its own moves don't dodge kinetic shots." : ''} A Jammer breaks it.`),
 
     '## Hull classes',
     `Each contact's hull class is drawn at random from its encounter's tier ([Runs](#runs)). ${HULL_IDS.map((h) => `[${HULLS[h].name}](#${anchor(HULLS[h].name)})`).join(', ')}.`,

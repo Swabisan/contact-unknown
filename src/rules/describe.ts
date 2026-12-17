@@ -77,8 +77,11 @@ export function describeEvent(ev: GameEvent): { actor: Side | null; text: string
       return { actor: ev.side, text: `${CARDS[ev.card].name}: shot down by ${CARDS[stopper('missile')].name}` };
     case 'dodged':
       return { actor: ev.side, text: `${CARDS[ev.card].name}: ${ev.by === 'move' ? 'dodged by moving' : 'dodged'}` };
-    case 'hit':
-      return { actor: ev.side, text: `${CARDS[ev.card].name} hits for ${ev.damage}${ev.blocked ? ` (${ev.blocked} blocked)` : ''}` };
+    case 'hit': {
+      const blocked = ev.blocked ? ` (${ev.blocked} blocked)` : '';
+      const why = ev.pinned ? ': the target moved, but Tackle kept it from dodging' : '';
+      return { actor: ev.side, text: `${CARDS[ev.card].name} hits for ${ev.damage}${blocked}${why}` };
+    }
     case 'destroyed':
       return { actor: ev.side, text: 'hull breached: destroyed' };
     case 'identified': {

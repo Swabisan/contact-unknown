@@ -56,7 +56,7 @@ export interface Stats {
   hulls: Record<HullClassId, number>; // each class's hull during the run, config changes included
   moveDodge: number; // TUNING.moveDodge during the run
   inTarget: number; // finished fights of 4–6 turns
-  kinetic: Record<'hit' | DodgeBy, number>; // kinetic shots that landed: hit, or dodged by a card (Evasive Roll) or a move
+  kinetic: Record<'hit' | 'pinned' | DodgeBy, number>; // kinetic shots that landed: hit (pinned: of those, the ones a move would have dodged but for Tackle), or dodged by a card (Evasive Roll) or a move
   byHull: Record<HullClassId, Score & { kills: number; ran: number }>;
   matchup: Record<HullClassId, Record<HullClassId, Score>>;
   byPersona: Record<PersonaId, Score>;
@@ -68,7 +68,7 @@ function collector() {
   const table = <K extends string, V>(keys: readonly K[], make: () => V) => Object.fromEntries(keys.map((k) => [k, make()])) as Record<K, V>;
   const stats: Omit<Stats, 'tally' | 'hulls' | 'moveDodge'> = {
     inTarget: 0,
-    kinetic: { hit: 0, card: 0, move: 0 },
+    kinetic: { hit: 0, pinned: 0, card: 0, move: 0 },
     byHull: table(HULL_IDS, () => ({ ...score(), kills: 0, ran: 0 })),
     matchup: table(HULL_IDS, () => table(HULL_IDS, score)),
     byPersona: table(PERSONA_IDS, score),
@@ -107,8 +107,10 @@ function collector() {
         h.fired++;
         if (bandFactor(CARDS[ev.card as CardId], range as 0 | 1 | 2) < 1) h.offBand++;
       } else if (ev.type === 'disengaged') stats.habits[persona(ev.side)].ran++;
-      else if (ev.type === 'hit' && CARDS[ev.card].kind === 'kinetic') stats.kinetic.hit++;
-      else if (ev.type === 'dodged') stats.kinetic[ev.by]++;
+      else if (ev.type === 'hit' && CARDS[ev.card].kind === 'kinetic') {
+        stats.kinetic.hit++;
+        if (ev.pinned) stats.kinetic.pinned++;
+      } else if (ev.type === 'dodged') stats.kinetic[ev.by]++;
     }
     for (const s of SIDES) stats.habits[persona(s)].fights++;
 
@@ -193,7 +195,7 @@ function printRun(name: string, s: Stats) {
   const k = s.kinetic;
   const landed = k.hit + k.card + k.move;
   console.log(
-    `Kinetic shots landing: ${landed}; ${pct(k.hit, landed)} hit, ${pct(k.move, landed)} dodged by a move, ` +
+    `Kinetic shots landing: ${landed}; ${pct(k.hit, landed)} hit (${pct(k.pinned, landed)} a ship that moved but was held by Tackle), ${pct(k.move, landed)} dodged by a move, ` +
       `${pct(k.card, landed)} by Evasive Roll (moving dodges ${s.moveDodge})`,
   );
 

@@ -22,7 +22,10 @@ export interface Commit {
 export type Pilot = { kind: 'human' } | NpcPilot;
 export type NpcPilot = { kind: 'npc'; persona: PersonaId };
 
-/** Tackle holding a ship: what landed on it last resolution, in effect for the turn after. */
+/**
+ * Tackle holding a ship: what landed on it last resolution, in effect for the turn after. Any of
+ * the three also stops the ship's own moves from dodging kinetic shots (dodgesByMove).
+ */
 export interface TackleEffect {
   web: number; // its Thrust costs this much more energy
   tractor: number; // it is pulled this many range bands closer
@@ -148,8 +151,11 @@ export type EventBody =
   | { type: 'shotDown'; side: Side; target: Side; card: CardId }
   /** A kinetic shot dodged as it landed: `by` a card (Evasive Roll), or by the target's own move (TUNING.moveDodge). */
   | { type: 'dodged'; side: Side; target: Side; card: CardId; by: DodgeBy }
-  /** A shot landed. `damage` before shields; the hull takes damage − blocked. */
-  | { type: 'hit'; side: Side; target: Side; card: CardId; damage: number; blocked: number }
+  /**
+   * A shot landed. `damage` before shields; the hull takes damage − blocked. `pinned`: a kinetic shot
+   * the target's own move would have dodged, had Tackle not held it.
+   */
+  | { type: 'hit'; side: Side; target: Side; card: CardId; damage: number; blocked: number; pinned: boolean }
   /** A ship's sensors now see deeper or shallower (TUNING.reveal) for next turn. */
   | { type: 'revealLevelChanged'; side: Side; from: number; to: number }
   /** Side `side` has identified the enemy pilot, `pilot`. Happens once per side. */

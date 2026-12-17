@@ -191,9 +191,17 @@ export function redraw(e: Encounter, s: Side, rng: Rng): boolean {
   return true;
 }
 
+/** Any Tackle holds the ship: a Web, a Tractor or a Scrambler that landed last resolution. */
+export function isHeld(t: TackleEffect): boolean {
+  return t.web > 0 || t.tractor > 0 || t.scramble;
+}
+
+/** These cards break the Tackle on the ship that plays them: one of them is a Jammer. */
+const freesShip = (cards: readonly (CardDef | undefined)[]) => cards.some((c) => (c?.jam ?? 0) > 0);
+
 /** The commit plays a Jammer, which breaks the Tackle on its ship for the turn. */
 export function breaksTackle(hand: readonly CardId[], c: Commit): boolean {
-  return c.cards.some((i) => (CARDS[hand[i]]?.jam ?? 0) > 0);
+  return freesShip(c.cards.map((i) => CARDS[hand[i]]));
 }
 
 /**
@@ -254,9 +262,11 @@ export function validateCommit(ship: CommitShip, c: Commit, block: DisengageBloc
  * cards together, would move it from `from`, the range the turn started at. A move that can't go
  * anywhere dodges nothing: Thrust in at Close or out at Long, or moves that cancel each other. A move
  * the enemy's cancels, or that Station Keep holds, still dodges: the ship tried. A Tractor pull is
- * not a move, and a Scrambled ship's commit cannot move unless a Jammer breaks it.
+ * not a move. Any Tackle holding the ship (`tackle`) stops its moves from dodging, unless one of its
+ * cards is a Jammer, which breaks the Tackle.
  */
-export function dodgesByMove(thrust: number, cards: readonly CardDef[], from: RangeIndex): number {
+export function dodgesByMove(thrust: number, cards: readonly CardDef[], from: RangeIndex, tackle: TackleEffect): number {
+  if (isHeld(tackle) && !freesShip(cards)) return 0;
   const own = thrust * TUNING.thrust.move + sum(cards.map((c) => c.move ?? 0));
   return clampRange(from + own) !== from ? TUNING.moveDodge : 0;
 }
@@ -305,6 +315,7 @@ interface Guard {
   intercept: number; // missiles Point Defense destroys
   dodge: number; // kinetic shots Evasive Roll dodges
   moveDodge: number; // kinetic shots its own move dodges, after Evasive Roll's (dodgesByMove)
+  pinned: number; // kinetic shots its own move would have dodged, had Tackle not held it
 }
 
 /**
@@ -375,9 +386,7 @@ function disengagePhase(e: Encounter, p: Plays): boolean {
  */
 function maneuverPhase(e: Encounter, p: Plays) {
   for (const s of SIDES) {
-    const t = e.ships[s].tackle;
-    const held = t.web > 0 || t.tractor > 0 || t.scramble;
-    if (held && p.defs[s].some((c) => (c.jam ?? 0) > 0)) {
+    if (isHeld(e.ships[s].tackle) && freesShip(p.defs[s])) {
       e.ships[s].tackle = { ...NO_TACKLE };
       emit(e, { type: 'tackleBroken', side: s });
     }
@@ -409,15 +418,21 @@ function sensorPhase(e: Encounter, p: Plays): number[] {
   return locks;
 }
 
-/** 3. Shields, Point Defense and dodges (Evasive Roll's and a move's), against the shots that land this turn. */
+/**
+ * 3. Shields, Point Defense and dodges (Evasive Roll's and a move's), against the shots that land
+ * this turn. The maneuvers have cleared any Tackle a Jammer broke, so what is left holds the ship.
+ */
 function shieldPhase(e: Encounter, p: Plays, from: RangeIndex): Guard[] {
   return SIDES.map((s) => {
     const d = p.defs[s];
+    const byMove = (tackle: TackleEffect) => dodgesByMove(p.played[s].thrust, d, from, tackle);
+    const moveDodge = byMove(e.ships[s].tackle);
     const g: Guard = {
       shield: (p.played[s].brace ? TUNING.brace.shield : 0) + sum(d.map((c) => c.shield ?? 0)),
       intercept: sum(d.map((c) => c.intercept ?? 0)),
       dodge: sum(d.map((c) => c.dodge ?? 0)),
-      moveDodge: dodgesByMove(p.played[s].thrust, d, from),
+      moveDodge,
+      pinned: byMove(NO_TACKLE) - moveDodge,
     };
     if (g.shield > 0) emit(e, { type: 'shieldsUp', side: s, shield: g.shield });
     return g;
@@ -455,16 +470,17 @@ function weaponPhase(e: Encounter, p: Plays, locks: number[], guards: Guard[]): 
   const landing = e.shots.filter((shot) => shot.lands <= e.turn);
   e.shots = e.shots.filter((shot) => shot.lands > e.turn);
   // Point Defense takes out the hardest missiles landing on its ship. Evasive Roll dodges the hardest
-  // kinetic shots, and a move the next hardest.
+  // kinetic shots, and a move the next hardest, or the same shots hit because Tackle pinned the mover.
   const stopped = new Map<Shot, 'shotDown' | DodgeBy>();
+  const pinned = new Set<Shot>();
   for (const t of SIDES) {
     const g = guards[t];
     const on = (kind: WeaponKind) =>
       landing.filter((shot) => shot.from !== t && CARDS[shot.card].kind === kind).sort((a, b) => b.damage - a.damage);
     for (const shot of on('missile').slice(0, g.intercept)) stopped.set(shot, 'shotDown');
-    on('kinetic')
-      .slice(0, g.dodge + g.moveDodge)
-      .forEach((shot, i) => stopped.set(shot, i < g.dodge ? 'card' : 'move'));
+    const kinetic = on('kinetic');
+    kinetic.slice(0, g.dodge + g.moveDodge).forEach((shot, i) => stopped.set(shot, i < g.dodge ? 'card' : 'move'));
+    for (const shot of kinetic.slice(g.dodge, g.dodge + g.pinned)) pinned.add(shot);
   }
   const hullDamage = [0, 0];
   for (const shot of landing) {
@@ -480,7 +496,7 @@ function weaponPhase(e: Encounter, p: Plays, locks: number[], guards: Guard[]): 
       const blocked = Math.min(g.shield, shot.damage);
       g.shield -= blocked;
       hullDamage[t] += shot.damage - blocked;
-      emit(e, { type: 'hit', side: s, target: t, card: shot.card, damage: shot.damage, blocked });
+      emit(e, { type: 'hit', side: s, target: t, card: shot.card, damage: shot.damage, blocked, pinned: pinned.has(shot) });
     }
   }
   return hullDamage;
