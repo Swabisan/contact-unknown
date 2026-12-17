@@ -85,11 +85,19 @@ export interface Result {
   toll: [number, number];
 }
 
+/** A card a log line names, and the ship that played it (null when the event doesn't say). */
+export interface NamedCard {
+  card: CardId;
+  side: Side | null;
+}
+
 /** One log line. `actor` is the ship it is about; text reads from that ship's side. */
 export interface LogLine {
   turn: number;
   actor: Side | null;
   text: string;
+  /** The cards its text names, in the order it names them, so a screen can show each one's details. */
+  cards: NamedCard[];
 }
 
 /**

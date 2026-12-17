@@ -1,5 +1,5 @@
 /** What a card does by its type: where it fires, what it deals there, and when its shot lands. */
-import { TUNING, type CardDef, type RangeIndex, type WeaponKind } from '../data/tuning';
+import { CARDS, CARD_ORDER, TUNING, type CardDef, type CardId, type RangeIndex, type WeaponKind } from '../data/tuning';
 
 const RANGES: readonly RangeIndex[] = [0, 1, 2];
 
@@ -51,4 +51,54 @@ export function counters(c: CardDef): WeaponKind | null {
   if (c.intercept) return 'missile';
   if (c.dodge) return 'kinetic';
   return null;
+}
+
+/** The card that stops a weapon kind's shots as they land (Point Defense, Evasive Roll), or null. */
+export function counterCard(kind: WeaponKind): CardId | null {
+  return CARD_ORDER.find((id) => counters(CARDS[id]) === kind) ?? null;
+}
+
+/**
+ * What a card does, in the screen's action language: a few verbs that many cards share. Web,
+ * Scrambler and Station Keep all stop movement (`hold`); Afterburner, Hard Reverse and Tractor all
+ * move the range. Read from the card's stats, so a new card speaks the language with no new
+ * drawing code. `next`: it takes effect next turn, not this one.
+ *
+ * - hit: a weapon's shot at the enemy.
+ * - move: the range changes by `bands`, + closer, − farther.
+ * - hold: movement stops: for both ships (the range holds), or for the enemy; `web` only makes
+ *   its Thrust cost that much more.
+ * - block: a shield on its own ship. stop: the hardest `count` shots of a kind landing on it.
+ * - see: its sensors see `levels` deeper next turn. jam: the enemy's sensors fail this turn, and
+ *   see `levels` less next turn. lock: +`amount` damage on each of its weapons this turn.
+ * - free: it breaks the Tackle on its own ship.
+ */
+export type CardEffect =
+  | { verb: 'hit'; kind: WeaponKind }
+  | { verb: 'move'; bands: number; next: boolean }
+  | { verb: 'hold'; on: 'both' | 'enemy'; next: boolean; web?: number }
+  | { verb: 'block'; amount: number }
+  | { verb: 'stop'; kind: WeaponKind; count: number }
+  | { verb: 'see'; levels: number }
+  | { verb: 'jam'; levels: number }
+  | { verb: 'lock'; amount: number }
+  | { verb: 'free' };
+
+export type Verb = CardEffect['verb'];
+
+export function cardEffects(c: CardDef): CardEffect[] {
+  const out: CardEffect[] = [];
+  if (c.kind) out.push({ verb: 'hit', kind: c.kind });
+  if (c.move) out.push({ verb: 'move', bands: c.move, next: false });
+  if (c.tractor) out.push({ verb: 'move', bands: c.tractor, next: true });
+  if (c.anchor) out.push({ verb: 'hold', on: 'both', next: false });
+  if (c.web) out.push({ verb: 'hold', on: 'enemy', next: true, web: c.web });
+  if (c.scramble) out.push({ verb: 'hold', on: 'enemy', next: true });
+  if (c.shield) out.push({ verb: 'block', amount: c.shield });
+  const stops = counters(c);
+  if (stops) out.push({ verb: 'stop', kind: stops, count: (stops === 'missile' ? c.intercept : c.dodge) ?? 1 });
+  if (c.jam) out.push({ verb: 'free' }, { verb: 'jam', levels: c.jam });
+  if (c.scan) out.push({ verb: 'see', levels: c.scan });
+  if (c.lock) out.push({ verb: 'lock', amount: c.lock });
+  return out;
 }
