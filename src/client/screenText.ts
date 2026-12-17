@@ -18,7 +18,7 @@ import {
 } from '../data/tuning';
 import { TEXT } from '../data/text';
 import { counterCard } from '../rules/cards';
-import { describePilot, pinText } from '../rules/describe';
+import { describePilot, landsFromEach, landsIn, pinText } from '../rules/describe';
 import { aCard, capital, fill, joinAnd, joinCommas, joinOr } from '../rules/words';
 import type { RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
@@ -65,13 +65,6 @@ export function share(f: number): string {
   return known[f] ?? fill(S.percent, { percent: Math.round(f * 100) });
 }
 
-/** When a shot lands, from its flight time, short, for the how-to-play table ("next turn"). */
-export function landsIn(flight: number): string {
-  if (flight <= 0) return TEXT.lands.now;
-  if (flight === 1) return TEXT.lands.next;
-  return fill(TEXT.lands.later, { turns: flight });
-}
-
 /** The bands a weapon kind fires from. */
 const firesFrom = (kind: WeaponKind) => RANGES.filter((r) => (TUNING.weapons[kind].bands[r] ?? 0) > 0);
 
@@ -98,8 +91,8 @@ export function distanceText(): string {
   return kindRows()
     .filter((row) => row.byBand)
     .map((row) => {
-      const from = firesFrom(row.kind).map((r) => fill(TEXT.lands.from, { when: landsIn(row.flight[r]), band: RANGE_NAMES[r] }));
-      return fill(H.distance, { kind: capital(TEXT.kinds[row.kind]), from: joinAnd(from) });
+      const from = landsFromEach(firesFrom(row.kind).map((r) => [r, row.flight[r]]));
+      return fill(H.distance, { kind: capital(TEXT.kinds[row.kind]), from });
     })
     .join(' ');
 }

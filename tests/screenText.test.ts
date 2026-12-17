@@ -8,7 +8,8 @@ import { TEXT } from '../src/data/text';
 import { CARDS, CARD_ORDER, HULLS, PERSONAS, RANGE_NAMES, TUNING } from '../src/data/tuning';
 import { getAt, setAt } from '../src/dev/tunables';
 import { aCard, capital, fill, joinAnd } from '../src/rules/words';
-import { causeText, distanceText, extractedText, helpSections, kindRows, landsIn, outcomeText, share } from '../src/client/screenText';
+import { causeText, distanceText, extractedText, helpSections, kindRows, outcomeText, share } from '../src/client/screenText';
+import { landsIn } from '../src/rules/describe';
 
 const H = TEXT.help;
 const helpText = () =>

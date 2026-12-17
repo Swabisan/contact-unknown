@@ -8,9 +8,10 @@ import { TEXT } from '../src/data/text';
 import { CARDS, CARD_ORDER, RANGE_NAMES, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
 import { simulate } from '../src/ai/sim';
 import { cardEffects, counterCard, flightOf, launchDamage, lockOf } from '../src/rules/cards';
-import { cardText, cardsNamed, describeEvent, effectLabel, landsText, logLines, reachText, stopText } from '../src/rules/describe';
+import { cardText, cardsNamed, describeEvent, effectLabel, landsFromEach, landsText, logLines, reachText, stopText } from '../src/rules/describe';
+import { distanceText, kindRows } from '../src/client/screenText';
 import type { GameEvent } from '../src/rules/types';
-import { capital, fill, joinAnd, joinCommas } from '../src/rules/words';
+import { capital, fill, joinAnd } from '../src/rules/words';
 import { encounter, exchange } from './fixtures';
 
 /** Run `fn` with some config numbers changed, then put them back. */
@@ -146,17 +147,27 @@ describe('detail words', () => {
   const D = TEXT.details;
 
   it('say when a weapon lands, from its kind’s flight time from each band', () => {
+    const L = TEXT.lands;
     withNumbers([[TUNING.weapons.missile, { flight: [3, 3, 3] }]], () => {
       expect(flightOf(CARDS.torpedo, 0)).toBe(3);
-      expect(landsText(CARDS.torpedo)).toBe(fill(D.landsLater, { turns: 3 }));
+      expect(landsText(CARDS.torpedo)).toBe(fill(D.lands, { when: fill(L.later, { turns: 3 }) }));
     });
-    withNumbers([[TUNING.weapons.kinetic, { flight: [1, 1, 1] }]], () => expect(landsText(CARDS.railgun)).toBe(D.landsNext));
-    withNumbers([[TUNING.weapons.energy, { flight: [0, 0, 0] }]], () => expect(landsText(CARDS.lance)).toBe(D.landsNow));
+    withNumbers([[TUNING.weapons.kinetic, { flight: [1, 1, 1] }]], () => expect(landsText(CARDS.railgun)).toBe(fill(D.lands, { when: L.next })));
+    withNumbers([[TUNING.weapons.energy, { flight: [0, 0, 0] }]], () => expect(landsText(CARDS.lance)).toBe(fill(D.lands, { when: L.now })));
     withNumbers([[TUNING.weapons.kinetic, { flight: [2, 1, 0], bands: [0.5, 1, 0.5] }]], () => {
-      const when = [fill(D.landsFromLater, { turns: 2 }), D.landsFromNext, D.landsFromNow];
-      const from = when.map((w, r) => fill(D.landsFrom, { when: w, band: RANGE_NAMES[r] }));
-      expect(landsText(CARDS.railgun)).toBe(fill(D.landsByBand, { from: joinCommas(from) }));
+      const when = [fill(L.later, { turns: 2 }), L.next, L.now];
+      const from = when.map((w, r) => fill(L.from, { when: w, band: RANGE_NAMES[r] }));
+      expect(landsText(CARDS.railgun)).toBe(fill(D.lands, { when: joinAnd(from) }));
     });
+  });
+
+  it('say when a shot lands in the same words as the how-to-play panel', () => {
+    withNumbers([[TUNING.weapons.kinetic, { flight: [2, 1, 0], bands: [0.5, 1, 0.5] }]], () => {
+      const from = landsFromEach([0, 1, 2].map((r) => [r as RangeIndex, TUNING.weapons.kinetic.flight[r]]));
+      expect(landsText(CARDS.railgun)).toBe(fill(D.lands, { when: from }));
+      expect(distanceText()).toBe(fill(TEXT.help.distance, { kind: capital(TEXT.kinds.kinetic), from }));
+    });
+    expect(landsText(CARDS.torpedo)).toBe(fill(D.lands, { when: kindRows()[0].lands }));
   });
 
   it('name what stops a shot, or only shields', () => {

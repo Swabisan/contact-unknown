@@ -104,7 +104,7 @@ export const TEXT = {
     shares: { full: 'full', none: '—', half: '½', quarter: '¼', threeQuarters: '¾', over: '×{factor}', percent: '{percent}%' },
   },
 
-  /** When a shot lands, from its flight time: the how-to-play panel's table and the card details. */
+  /** When a shot lands, from its flight time: the how-to-play panel and the card details both say it so. */
   lands: {
     now: 'at once',
     next: 'next turn',
@@ -315,16 +315,8 @@ export const TEXT = {
     /** A Tackle card's band row. */
     fires: 'fires',
     noFire: '—',
-    /** When a weapon's shot lands, when its kind's flight is the same from every band it fires from. */
-    landsNow: 'Lands the turn it fires.',
-    landsNext: 'Lands next turn.',
-    landsLater: 'Lands {turns} turns after it fires.',
-    /** And when it differs (kinetic): {from} is a landsFrom for each band, joined with commas. */
-    landsByBand: 'Lands {from}.',
-    landsFrom: '{when} from {band}',
-    landsFromNow: 'at once',
-    landsFromNext: 'next turn',
-    landsFromLater: '{turns} turns later',
+    /** When a weapon's shot lands. {when}: a lands phrase, or a lands.from for each band when its kind's flight differs by band (kinetic). */
+    lands: 'Lands {when}.',
     stop: '{card} stops it as it lands.',
     shieldsOnly: 'Only shields stop it.',
     reach: 'Fires at {bands}.',

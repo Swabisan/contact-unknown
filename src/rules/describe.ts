@@ -154,22 +154,26 @@ export function logLines(events: readonly GameEvent[]): LogLine[] {
 
 // ── A card's details: the words for what its icons say (the card detail panel) ──
 
+/** When a shot lands, from its flight time: "at once", "next turn", "in 2 turns". The card details and the how-to-play panel both say it so. */
+export function landsIn(flight: number): string {
+  if (flight <= 0) return TEXT.lands.now;
+  if (flight === 1) return TEXT.lands.next;
+  return fill(TEXT.lands.later, { turns: flight });
+}
+
+/** When a shot lands from each band it fires from: "in 2 turns from Long, next turn from Medium and at once from Close". */
+export function landsFromEach(flights: readonly [RangeIndex, number][]): string {
+  return joinAnd(flights.map(([r, n]) => fill(TEXT.lands.from, { when: landsIn(n), band: RANGE_NAMES[r] })));
+}
+
 /**
- * When a weapon's shot lands, in words: one sentence when its kind's flight is the same from every
+ * When a weapon's shot lands, in words: one phrase when its kind's flight is the same from every
  * band it fires from, else the flight from each (kinetic: by distance).
  */
 export function landsText(c: CardDef): string {
-  const D = TEXT.details;
   const from = rangesOf(c);
-  if (!flightByBand(c)) {
-    const n = flightOf(c, from[0] ?? 0);
-    if (n <= 0) return D.landsNow;
-    if (n === 1) return D.landsNext;
-    return fill(D.landsLater, { turns: n });
-  }
-  const when = (n: number) => (n <= 0 ? D.landsFromNow : n === 1 ? D.landsFromNext : fill(D.landsFromLater, { turns: n }));
-  const each = from.map((r) => fill(D.landsFrom, { when: when(flightOf(c, r)), band: RANGE_NAMES[r] }));
-  return fill(D.landsByBand, { from: joinCommas(each) });
+  const when = flightByBand(c) ? landsFromEach(from.map((r) => [r, flightOf(c, r)])) : landsIn(flightOf(c, from[0] ?? 0));
+  return fill(TEXT.details.lands, { when });
 }
 
 /** What can stop a weapon's shot, in words: the card that stops its kind as it lands, or only shields. */
