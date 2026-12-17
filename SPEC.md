@@ -38,15 +38,15 @@ A weapon's type sets where it hits hardest and when it lands (2026-12-15). Every
 | Type | Hits hardest at | Lands | Counter |
 |---|---|---|---|
 | Missile | Long | 2 turns later | Point Defense destroys it |
-| Kinetic | Medium | 1 turn later | Evasive Roll dodges it |
+| Kinetic | Medium | 2 turns later from Long, the next turn from Medium, at once from Close | Evasive Roll dodges it; so does a move of your own that goes somewhere (Thrust, Afterburner, Hard Reverse) |
 | Energy | Close | the turn it fires | none; a shield, if you guess the turn |
 | Tackle | Medium and Close only | the turn it fires; its effect applies next turn | a Jammer breaks it |
 
-- Warning time is set by the type, wherever it fires: a missile always gives two turns' warning, an energy shot none. As range closes, the hardest-hitting shots are the ones you can't see coming. Shots fired on the way in can land together: a missile fired at Long, a kinetic shot at Medium and an energy shot at Close all land on the same turn. Danger builds up: each turn you handle what is already coming at you as well as what fires now.
-- Range is checked at launch. A shot fired in range will land, whatever the range is when it arrives.
+- A missile always gives two turns' warning and an energy shot none, wherever they fire; a kinetic shot's warning is set by the distance it fires from (2026-12-16, the owner, in slice 08). As range closes, the hardest-hitting shots are the ones you can't see coming. Shots fired on the way in can land together: a missile fired at Long, a kinetic shot at Medium and an energy shot at Close all land on the same turn. Danger builds up: each turn you handle what is already coming at you as well as what fires now.
+- Range is checked at launch. A shot fired in range will land, whatever the range is when it arrives. A kinetic shot misses a ship that moves the turn it lands, if the move would take it somewhere from where the turn started (`TUNING.moveDodge` shots, stacking with Evasive Roll; 0 turns the rule off). Missiles and energy shots aren't dodged by moving. A Tractor's pull isn't a move, and Thrust in at Close or out at Long goes nowhere, so it doesn't dodge (the owner's "option 2", 2026-12-17).
 - Slower weapons hit harder per point of energy, because the target sees them coming. Shields block any type, for the turn they're played.
 - **Tackle** hinders the enemy's movement. A disengage resolves before anything else, so a Tackle can't stop one the turn it lands; its effect applies the next turn. **Web** raises the energy cost of the enemy's Thrust. **Tractor** forces the enemy to move a range band (it pulls them closer). **Scrambler** stops the enemy's Thrust and maneuver cards, and its disengage (decided 2026-12-15). A Jammer breaks the Tackle on its own ship the turn it is played, but not together with a disengage, which drops the rest of the commit.
-- **Avoiding damage is a dilemma, not a problem.** Energy should not cover both dodging and attacking in the same turn. Moving out of a band costs energy, and weakens your own weapons for that band too.
+- **Avoiding damage is a dilemma, not a problem.** Energy should not cover both dodging and attacking in the same turn. Moving out of a band costs energy, and weakens your own weapons for that band too. Dodging a kinetic shot by moving costs Thrust's energy and your band.
 - Shots in flight toward you are always fully visible: their damage and the turns until impact.
 - When either ship disengages, the encounter ends and every shot in flight is lost.
 
@@ -322,6 +322,21 @@ Reconnecting after a disconnect, skill-based matchmaking, accounts, chat, specta
   | Ironclad | 13 | 54% | 49% v Monitor | 58% v Interdictor |
 
   Fights last 5.5 turns, 51% of them 4–6; 30% end in a disengage (target about 25%) and 11% with both destroyed. Personas: Kesh Marrow (reckless) 46%, Ilse Quorne (cagey) 52%, Tamsin Rook (patient) 52%, and some suit a hull better than others (Rook on the Ironclad 61%, Marrow on it 41%). A hull-18 tank was tried first: it won 77% and made fights last 6–7 turns. These are AI fights at class hull; the run's hull scale is not modeled.
+- **Kinetic dodge and flight by distance: built 2026-12-17 (slice 08), kept by the owner at merge, balance open.** Two changes the owner made in the slice's session: kinetic shots fly 2, 1 and 0 turns from Long, Medium and Close (`TUNING.weapons.kinetic.flight`), and a ship whose own move goes somewhere dodges the hardest kinetic shot landing on it (`TUNING.moveDodge` 1). `npm run roster -- --fights 4000`, hull scores:
+
+  | | before | flight by distance, dodge 0 | **flight by distance, dodge 1 (merged)** |
+  |---|---|---|---|
+  | Corvette | 50% | 40% | **57%** |
+  | Frigate | 49% | 54% | **38%** |
+  | Monitor | 50% | 51% | **71%** |
+  | Interdictor | 47% | 55% | **34%** |
+  | Ironclad | 54% | 50% | **50%** |
+  | Turns per fight | 5.5 | 5.0 | **6.1** |
+  | Ending in a disengage | 30% | 24% | **21%** |
+  | Both destroyed | 11% | 20% | **17%** |
+  | Kinetic shots that hit | 83% | 89% | **50%** |
+
+  Flight by distance alone is the closest to even; with the dodge on, the kinetic hulls (Frigate, Interdictor) fall to 34–38% and the Monitor rises to 71%. The dodge is strongest at Medium, the kinetic band, where a shot is seen a turn ahead and Thrust costs 1 energy. The AI dodges, but never expects a target to move when it fires kinetic, so the sim may understate the kinetic hulls; judge by playing too. The builder's ways to rein it in, as code changes: only maneuver cards dodge, not Thrust; a move grazes (half damage); or a move dodges only if the range actually changes (so Station Keep, a Tractor and the enemy's opposite Thrust pin the target, and Tackle gets a second job). Tuning numbers alone didn't fix it in the probes.
 - **Discarding: built 2026-12-15 as the Redraw** (Base actions): a clogged hand is an obstacle to play around, and a redraw trades the whole hand for energy. Its cost (2) is a first guess.
 - **Outside playtest (2026-12-15), observed by the owner:** the screen was too small: the player needed browser magnification in the itch.io embed. They didn't realize they could spend all their energy in one turn, and played one card at a time. Both call for a readability and onboarding pass.
 - **Card details on screen: planned 2026-12-15, built 2026-12-16** (slice 04; Screen, Card details), from the first playtest by the owner: a player can't tell what an enemy card does (what is a Siege Lance?). Tooltips, or a detail panel, on hover and keyboard focus for every card shown: your hand, their hand, their deck list, the deck inspector, and the cards named in the log.
