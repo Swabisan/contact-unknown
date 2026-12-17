@@ -1,5 +1,5 @@
 ---
-status: building
+status: review
 branch: slice/16-draft-aware-details
 worktree: .worktrees/16-draft-aware-details
 port: 5189
@@ -52,7 +52,51 @@ Players read these numbers as a promise. When they're wrong, the visual language
 - Slice 13 (on hold) will move every sentence into one file; keep new words few and in the existing helpers.
 
 ## Hand-back
-<Builder: what changed, how to see it (port, seed, what to look at), the evidence, the critic's findings.>
+Built 2026-12-17 in three commits: 7fb1b0d (the Tackle pin taught, the Jammer's fit), 0528cd4 (the details follow your draft), d1d1419 (clearer test wording after the critic).
+
+**What changed**
+- **One range rule.** `maneuver()` in src/rules/encounter.ts is the range step: both moves and any Tractor pull add up, a Jammer frees its own ship from the pull, and Station Keep holds the range. `maneuverPhase` calls it, and so does `launchFrom(view, draft)`, with the enemy holding still. `launchFrom` gives the band your shots would launch from, your Target Lock, and `moved`: whether your own move is why the band differs. tests/launch.test.ts plays over 5,000 legal drafts through the real rules: every combination of Thrust, Afterburner, Hard Reverse, Station Keep, a Jammer and up to two Target Locks, at every band, under six Tackle states on you and three on them, plus a disengage. It checks the band and every shot launched, yours and theirs, against what `launchFrom` says: its damage and its landing turn.
+- **Your weapons** (the hand card's band row, the detail panel, the projection) show what they would launch with from that band, Target Lock included, and the hand card's landing badge shows the flight from that band. The panel adds a row for each: "+1 from Target Lock", "Medium if they hold still".
+- **The mark for "if they hold still":**
+  - the band's box is dashed (`bandBox` in icons.ts; shape, not color, so the greybox reads it);
+  - the projection draws a ghost of their ship at that band, with an arrow in the range color and the words "Medium if they hold still".
+
+  With no move drafted, the box is solid and nothing is said. A Tractor pull with no move of yours moves the box, solid, and the arrow says only the band's name.
+- **The enemy's cards** are projected from that same band: with Thrust out drafted at Medium, their Siege Lance draws from Long at Long's 2. Their panel boxes that band too.
+- **The Tackle pin:**
+  - `{pin}` in card text (`pinText`, src/rules/describe.ts) adds "Its moves won't dodge kinetic shots." to the Web, Tractor and Scrambler, and only while `TUNING.moveDodge` > 0;
+  - the how-to-play Tackle sentence adds ", and its moves won't dodge kinetic shots";
+  - the On them line ends with "their moves won't dodge kinetic shots", from the same helper as your own Tackle line.
+
+  Under a Scrambler, both lines leave out the Web's cost and the pin, which can't apply there: a scrambled ship can't move unless a Jammer breaks every Tackle on it. So three Tackles at once fit in two lines. If your own line would still need a third line, it drops to a shorter form.
+- **Text fits its card.** New card text:
+  - Jammer: "Breaks the Tackle on you. Enemy sensors fail this turn and see 1 level less next turn."
+  - Scrambler: "Next turn: no enemy Thrust, maneuvers or disengage. Its moves won't dodge kinetic shots."
+
+  A hand card's text now wraps at its face's width less 6 (it was less 16), at 12px (`CARD_TEXT` in handLayout.ts). A test holds every non-weapon card's text to the room on its face.
+- **Unchanged:** the face-off, the shots in flight, the threat number, the band labels, their deck list and hand (still at the band you're in) and the inspector. Picking and then unpicking Thrust and a Target Lock gives a byte-identical screenshot to never picking them.
+
+**How to see it.** Run `npm run dev` in this worktree (port 5189) and start a run. Hover a weapon in your hand, press E (Thrust in), and watch the box turn dashed, the number change, the panel's rows appear and the projection's ghost ship. Pick a Target Lock and every weapon gains its +1. Hover their deck list's weapons with a move drafted. P cycles to the greybox.
+
+**Evidence.** Typecheck, 164 tests (8 new) and the build pass. The screenshots, each command with `--out` so they don't overwrite each other:
+- `npm run shots -- --seed 11 --keys ArrowRight,ArrowRight`: the Railgun focused, nothing drafted. Add `e,` before the arrows for Thrust in (M boxed dashed, 7, flight 1), `2,` for a Target Lock (5/8/5), `e,2,` for both (8 at Medium, both rows in the panel), and `--query palette=greybox` for the greybox. `--keys e,2,e,2,ArrowRight,ArrowRight` matches the plain shot byte for byte.
+- `--seed 8 --keys 1,ArrowRight`: Afterburner drafted, so the Pulse Laser is "Close if they hold still", 3.
+- `--seed 3 --turns 2 --keys q,ArrowUp,ArrowUp,ArrowUp`: Thrust out drafted, and their Siege Lance projected from Long at 2.
+- `--seed 22 --keys ArrowRight,ArrowRight` (the Jammer) and `--seed 22 --keys ArrowRight,ArrowRight,ArrowRight` (the Scrambler): both in hand, text inside the card.
+- `--seed 3 --turns 2 --keys 5`: the On them line after your Web lands. `--seed 3 --turns 6`: the Tackle on you line.
+- `--screen title`: the how-to-play sentence. `--screen loot`: the Tractor's panel with the pin.
+- Three Tackles at once can't be reached from a seed. I shot them in a throwaway copy whose Web and Scrambler carry all three effects, with the run summary stretched to ENCOUNTER 12 · STREAK 11 · HAUL 7400 · BEST 7400. On them and Tackle on you each fit in two lines, the latter keeping "(a Jammer breaks it)". So did Web plus Tractor without a Scrambler.
+
+**Critic** (qwen3.5:9b), three findings, all rejected:
+- [high] "`{pin}` leaves a leading space": intended. The slot follows the sentence before it, so the space is the gap between sentences; with the rule off nothing is left, not even a trailing space, and a test checks both. d1d1419 adds a comment saying so.
+- [medium] "the launch test lets up to 3 mismatches pass": it doesn't, since any non-empty list failed it; the slice only limited what it printed. d1d1419 rewords the assertion so it reads that way.
+- [low] "`held` is computed without Station Keep": it is computed only inside the Station Keep branch, as before. The event tests pass unchanged.
 
 ## For main
-<Builder: SPEC changes you want, follow-up slices, anything you noticed outside this slice.>
+- **SPEC, Screen, Card details:** replace "A Target Lock in your draft counts in your weapons' projected damage." with: "Your draft counts (slice 16): your weapons' hand cards, panel and projection show what they would launch, Target Locks included, from the band your drafted moves and any Tractor pull would leave if the enemy holds still, and the enemy's cards are projected from there too. Where your own move changes the band, its box is dashed and the words say it rests on the enemy holding still." Also add: "The Tackle cards, the how-to-play panel and both Tackle lines say a held ship's moves won't dodge kinetic shots."
+- **The threat number:** I propose it follows your draft too, as "THREAT 3 → 6" or a dashed figure, computed on screen with `maxVolley` from their revealed hand at `launchFrom`'s band. Their weapons fire after the maneuvers, so today a Thrust out can make the projection of their Siege Lance say 2 while the threat still counts its 3. The view's `threat` can stay as it is: the AI uses it.
+- **Their deck list and hand cards** still show their damage at the band you're in, so with a move drafted they disagree with the projection of the same card (M 3 on the line, 2 in the projection). A follow-up could pass them the launch band with the same dashed box. Left out because the Done-when named only the projections.
+- **The Scrambler's pin is redundant:** a scrambled ship can't move unless a Jammer frees it, so "its moves won't dodge" never bites. The Done-when asked for it on the card, so it's there; the Tackle lines leave it out under a Scrambler. The owner may want `{pin}` off the Scrambler.
+- **A Tractor pull alone** moves the box to the pulled band, solid and with no note, per "with no move in your draft, nothing about that note shows". The pull also rests on them not playing Station Keep. Worth a look when you play it.
+- **Screenshot tooling:** `npm run shots` can't set a config number for a shot, so the three-Tackle lines needed a throwaway copy. A `--tune PATH=N` option, as roster and runs have, would make that reproducible.
+- **Card text wrap:** every non-weapon card's text now wraps 10px wider, so a few cards break their lines differently. Glance at your hand.
