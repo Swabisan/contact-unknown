@@ -99,6 +99,8 @@ export function newShip(build: Build, rng: Rng, hull?: Hull): Ship {
     energy: 0,
     deck: shuffle([...build.cards], rng),
     hand: [],
+    handIds: [],
+    drawn: 0,
     discard: [],
     revealMod: 0,
     tackle: { ...NO_TACKLE },
@@ -142,6 +144,7 @@ function draw(ship: Ship, rng: Rng) {
       ship.discard = [];
     }
     ship.hand.push(ship.deck.pop()!);
+    ship.handIds.push(ship.drawn++);
   }
 }
 
@@ -178,6 +181,7 @@ export function redraw(e: Encounter, s: Side, rng: Rng): boolean {
   ship.energy -= TUNING.redraw.cost;
   const old = ship.hand;
   ship.hand = [];
+  ship.handIds = [];
   draw(ship, rng);
   ship.discard.push(...old);
   e.redrawUsed[s] = true;
@@ -468,7 +472,10 @@ function weaponPhase(e: Encounter, p: Plays, locks: number[], guards: Guard[]): 
 function discardPlayed(e: Encounter, commits: Commit[]) {
   for (const s of SIDES) {
     const ship = e.ships[s];
-    for (const i of [...commits[s].cards].sort((a, b) => b - a)) ship.discard.push(...ship.hand.splice(i, 1));
+    for (const i of [...commits[s].cards].sort((a, b) => b - a)) {
+      ship.discard.push(...ship.hand.splice(i, 1));
+      ship.handIds.splice(i, 1);
+    }
   }
   e.commits = [null, null];
 }

@@ -43,6 +43,7 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
       startHp: me.startHp,
       energy: me.energy,
       hand: [...me.hand],
+      handIds: [...me.handIds],
       build: buildList(me),
       deckCount: me.deck.length,
       discardCount: me.discard.length,

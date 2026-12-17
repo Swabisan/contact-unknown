@@ -86,6 +86,27 @@ describe('turn start', () => {
   });
 });
 
+describe('card ids', () => {
+  it('a card keeps its id while it stays in hand; every card drawn takes a new one', () => {
+    const e = encounter(0, { hand: ['laser', 'scan', 'railgun'], deck: ['torpedo', 'swarm', 'web', 'jammer'] });
+    const ship = e.ships[0];
+    expect(ship.handIds).toEqual([0, 1, 2]);
+    exchange(e, { cards: [1] }, {}); // the Scan goes; the Laser and the Railgun stay
+    expect(ship.handIds).toEqual([0, 2]);
+    expect(ship.hand).toEqual(['laser', 'railgun']);
+    startTurn(e, mulberry32(1));
+    expect(ship.handIds).toEqual([0, 2, 3, 4, 5]);
+    expect(viewFor(e, 0).me.handIds).toEqual([0, 2, 3, 4, 5]);
+  });
+
+  it('a redraw gives the whole new hand new ids', () => {
+    const e = encounter(0, { hand: ['laser', 'laser'], deck: ['torpedo', 'swarm', 'web'], energy: TUNING.redraw.cost });
+    redraw(e, 0, mulberry32(1));
+    expect(e.ships[0].handIds).toEqual([2, 3, 4]);
+    expect(e.ships[0].drawn).toBe(5);
+  });
+});
+
 describe('commit', () => {
   it('spends energy on cards, Thrust and Brace', () => {
     const e = encounter(0, { hand: ['laser', 'scan'], energy: 4 });

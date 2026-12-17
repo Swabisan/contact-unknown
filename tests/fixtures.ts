@@ -28,7 +28,9 @@ export const NPC: NpcPilot = { kind: 'npc', persona: 'marrow' };
 export const human = (build: Build): Combatant => ({ build, pilot: { kind: 'human' } });
 export const npc = (build: Build): Combatant => ({ build, pilot: { ...NPC } });
 
+/** A ship for a hand-built encounter. Its hand's cards take ids 0, 1, 2… as if just drawn. */
 export function ship(over: Partial<Ship> = {}): Ship {
+  const hand = over.hand ?? [];
   return {
     hullClass: 'frigate',
     hp: 18,
@@ -36,6 +38,8 @@ export function ship(over: Partial<Ship> = {}): Ship {
     energy: 6,
     deck: [],
     hand: [],
+    handIds: hand.map((_, i) => i),
+    drawn: hand.length,
     discard: [],
     revealMod: 0,
     tackle: { ...NO_TACKLE },

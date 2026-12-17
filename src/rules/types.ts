@@ -38,6 +38,14 @@ export interface Ship {
   energy: number;
   deck: CardId[]; // draw pile; the top is the end of the array
   hand: CardId[];
+  /**
+   * Each hand card's id, in hand order: the number of cards the ship had drawn before it, so ids
+   * are unique within the encounter and a new one is a card just drawn. A screen follows a card
+   * from turn to turn by it. Cards in the deck and the discard have none.
+   */
+  handIds: number[];
+  /** How many cards this ship has drawn this encounter: the id of the next card it draws. */
+  drawn: number;
   discard: CardId[];
   /** Change to this ship's reveal level next turn (its scans minus enemy jams). */
   revealMod: number;
@@ -207,6 +215,8 @@ export interface PlayerView {
     startHp: number;
     energy: number;
     hand: CardId[];
+    /** Each hand card's id (Ship.handIds): the same card keeps it from turn to turn. */
+    handIds: number[];
     build: CardId[];
     deckCount: number;
     discardCount: number;
