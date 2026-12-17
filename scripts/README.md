@@ -135,16 +135,17 @@ Writes [WIKI.md](../WIKI.md), the reference page of every ship, persona, card an
 
 ## Screenshots
 
-`npm run shots -- [--seed N] [--turns 1,3,end] [--watch] [--keys 1,2] [--query palette=greybox] [--settle MS] [--out DIR] [--port N]`
+`npm run shots -- [--seed N] [--turns 1,3,end] [--watch] [--keys 1,2] [--screen loot] [--query palette=greybox] [--settle MS] [--out DIR] [--port N]`
 
 Takes PNGs of a seeded encounter at chosen turns, from main or from a slice's worktree. It starts the checkout's dev server on the checkout's port (5173 on main, 5173 + NN in slice NN's worktree) and a headless Firefox, takes the shots, and stops both. It all happens in one command, so it works in a sandboxed session, where a server the owner runs is out of reach. About 4 seconds for a few turns.
 
-The pictures go to `shots/`, which git ignores: `seed-7-turn-3.png`, `watch-seed-7-end.png`. It prints each path. Claude Code's Read tool shows a PNG.
+The pictures go to `shots/`, which git ignores: `seed-7-turn-3.png`, `watch-seed-7-end.png`, `screen-loot-seed-1.png`. It prints each path. Claude Code's Read tool shows a PNG.
 
 - `--seed N` (default 1): seeds the page's `Math.random`, so it picks the hull classes, the pilots and the encounter's own seed.
 - `--turns`: each turn is shot at its commit prompt, once the screen has settled. `end` adds the result screen. If the encounter ends before a turn you asked for, the script shoots the end instead and says so.
-- **Play mode** (the default): the script plays your side. At each prompt it presses `--keys`, then Space. By default you commit nothing, so the enemy's shots land and the fight is short. `--keys 1,2` plays your first two cards each turn, when you can pay for them. A key is one character or one of Enter, Tab, Escape, Backspace, ArrowLeft, ArrowUp, ArrowRight, ArrowDown. Space is the script's. A key that toggles (I, the inspector) flips every turn.
-- `--watch`: AI against AI (`?watch`). It takes no keys.
+- **Play mode** (the default): the game opens on its title, so the script first presses Space there to start a run, as a player would, and waits for the title to close. Then it plays your side. At each prompt it presses `--keys`, then Space. By default you commit nothing, so the enemy's shots land and the fight is short. `--keys 1,2` plays your first two cards each turn, when you can pay for them. A key is one character or one of Enter, Tab, Escape, Backspace, ArrowLeft, ArrowUp, ArrowRight, ArrowDown. Space is the script's. A key that toggles (I, the inspector) flips every turn.
+- `--watch`: AI against AI (`?watch`), which skips the title. It takes no keys.
+- `--screen NAME`: one shot of a screen between fights instead of a fight: `title`, `first` (the title before any extraction), `loot`, `jump` or `destroyed`, opened with its sample data (`?screen=NAME`, src/client/sampleScreens.ts; `--query seed=N` rolls other sample decks). It waits for the screen to open and settle, then shoots it. It ignores `--turns`, and refuses `--watch` and `--keys`.
 - `--query`: more URL parameters, such as `palette=greybox`.
 - `--settle MS` (default 800): game time from reaching a turn to its shot. By then the reveal banner has faded, and in watch mode the AI has not committed yet. A shorter time catches an animation partway.
 - `--out DIR`: another folder, from the checkout's root.

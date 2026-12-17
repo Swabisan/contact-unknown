@@ -34,6 +34,8 @@ const BOOT_LIMIT_MS = 30_000; // real time for the game to boot and a scene to l
  */
 const SETTLE_MS = 800;
 const MAX_TURNS = 60; // with --turns end: an encounter still going by then is stuck
+/** The screens between fights that ?screen= opens with sample data (src/client/sampleScreens.ts). */
+const SCREENS = ['title', 'first', 'loot', 'jump', 'destroyed'];
 
 /** WebDriver's codes for keys that aren't one character (WebDriver, "Keyboard actions"). */
 const KEY_CODES = {
@@ -58,6 +60,8 @@ const USAGE = `npm run shots -- [options]
                   one character (1, q, i) or ${Object.keys(KEY_CODES).join(', ')}.
                   --keys 1,2 plays your first two cards each turn, when you can pay for them.
                   A key that toggles (I, the inspector) flips every turn.
+  --screen NAME   a screen between fights instead of a fight: title, first, loot, jump or destroyed,
+                  with its sample data (?screen=NAME); one shot, screen-NAME.png
   --query Q       more URL parameters: --query palette=greybox
   --settle MS     game time from reaching a turn (and pressing --keys) to its shot (default ${SETTLE_MS})
   --out DIR       where the PNGs go, from the checkout's root (default shots, which git ignores)
@@ -69,6 +73,7 @@ const OPTIONS = {
   seed: { type: 'string', default: '1' },
   turns: { type: 'string', default: '1' },
   watch: { type: 'boolean', default: false },
+  screen: { type: 'string' },
   keys: { type: 'string', default: '' },
   query: { type: 'string', default: '' },
   settle: { type: 'string', default: String(SETTLE_MS) },
@@ -113,11 +118,14 @@ function options() {
   });
   if (keys.includes(' ')) fail('--keys: leave Space out; the script presses it after your keys to commit.');
   if (values.watch && keys.length) fail('--keys plays your side, and in --watch the AI plays it.');
+  if (values.screen !== undefined && !SCREENS.includes(values.screen)) fail(`--screen wants one of ${SCREENS.join(', ')}.`);
+  if (values.screen !== undefined && (values.watch || keys.length)) fail('--screen opens a screen between fights; --watch and --keys play a fight.');
   return {
     seed: whole('seed', values.seed, 0),
     turns: [...turns].sort((a, b) => a - b),
     end,
     watch: values.watch,
+    screen: values.screen,
     keys,
     query: values.query,
     settle: Math.max(FRAME_MS, whole('settle', values.settle, 0)),
@@ -262,10 +270,12 @@ function installClock(seed, frameMs, bootLimitMs) {
 
 /**
  * Where the encounter screen is: 'turn' when turn `turn` is waiting for commits (for your
- * commit, outside watch mode), 'over' when the result is up, else null. It reads the scene
- * through the dev hook in src/client/main.ts; if the scene's fields change, change this.
+ * commit, outside watch mode), 'over' when the result is up, 'title' while the game waits on its
+ * title for a run to start, else null. It reads the scenes through the dev hook in
+ * src/client/main.ts; if the scenes' fields change, change this.
  */
 function probe(turn, watch) {
+  if (window.__game?.scene?.isActive?.('title')) return 'title';
   const scene = window.__game?.scene?.getScene?.('encounter');
   const view = scene?.view;
   if (!view) return null;
@@ -418,6 +428,7 @@ async function main() {
     const url = new URL(vite.resolvedUrls.local[0]);
     for (const [k, v] of new URLSearchParams(o.query)) url.searchParams.set(k, v);
     if (o.watch) url.searchParams.set('watch', '');
+    if (o.screen) url.searchParams.set('screen', o.screen);
     console.log(`${url.href}, seed ${o.seed}`);
 
     let bidiUrl;
@@ -462,10 +473,20 @@ async function main() {
     const shoot = async (name) => {
       await inPage(`() => window.__shots.paint()`);
       const { data } = await bidi.send('browsingContext.captureScreenshot', { context, origin: 'viewport' });
-      const file = join(o.out, `${o.watch ? 'watch-' : ''}seed-${o.seed}-${name}.png`);
+      const file = join(o.out, o.screen ? `screen-${o.screen}-seed-${o.seed}.png` : `${o.watch ? 'watch-' : ''}seed-${o.seed}-${name}.png`);
       await writeFile(file, Buffer.from(data, 'base64'));
       console.log(relative(process.cwd(), file));
     };
+
+    // A screen between fights: wait for it to open, let it settle, shoot it.
+    if (o.screen) {
+      const scene = o.screen === 'first' ? 'title' : o.screen;
+      const at = await inPage(`(key, limit) => window.__shots.until(() => window.__game?.scene?.isActive?.(key), limit)`, scene, TURN_LIMIT_MS);
+      if (at === 'timeout') throw new Error(`the ${o.screen} screen did not open in ${TURN_LIMIT_MS / 1000} s of game time`);
+      await settle();
+      await shoot(o.screen);
+      return;
+    }
 
     // Turn by turn up to the last one wanted. Every turn gets the same keys and the same settle,
     // shot or not, so a turn's picture doesn't depend on which other turns are shot.
@@ -477,6 +498,16 @@ async function main() {
         o.watch,
         TURN_LIMIT_MS,
       );
+      if (at === 'title') {
+        // The game opens on its title: start a run as a player would, once the title takes keys,
+        // then wait for the title to close (on the next frame) before looking for the turn.
+        await settle();
+        await press([' ']);
+        const left = await inPage(`(limit) => window.__shots.until(() => !window.__game.scene.isActive('title'), limit)`, TURN_LIMIT_MS);
+        if (left === 'timeout') throw new Error('Space on the title did not start a run');
+        turn--;
+        continue;
+      }
       if (at === 'timeout') throw new Error(`turn ${turn} did not come in ${TURN_LIMIT_MS / 1000} s of game time`);
       if (at === 'over') {
         // An end that comes before a turn asked for is shot too, so the run shows why it stopped.
