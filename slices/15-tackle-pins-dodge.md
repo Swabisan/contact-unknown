@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/15-tackle-pins-dodge
 worktree: .worktrees/15-tackle-pins-dodge
 port: 5188
 started: 2026-12-17
+merged: 2026-12-17
 ---
 # A ship held by Tackle can't dodge kinetic shots by moving, so kinetic builds hunt with Tackle
 
