@@ -51,6 +51,7 @@ import { countCards } from '../rules/view';
 import { loadBanked } from './bankedStore';
 import { drawCardPanel } from './cardPanel';
 import { afterFight } from './flow';
+import { HAND, cardHeight, handSlot, hoverArea } from './handLayout';
 import { LocalController, type Pending } from './LocalController';
 import { drawProjection, type Rect, type Stage } from './projection';
 import { Effects, bend, fixed, lerp, toward, type Anchor, type Point, type Tint } from './fx';
@@ -120,12 +121,6 @@ const NEARING = [
   { scale: 1, disc: 0.18, icon: 0.9 },
   { scale: 0.8, disc: 0.1, icon: 0.75 },
 ] as const;
-/**
- * Your hand: cards `w` × `h`, `gap` apart from `x`, their tops `top` below the panel's. A picked
- * card stands `raise` higher, and a card under the pointer or the keyboard focus lifts `lift`: the
- * higher of the two, so a lifted card never covers the status line.
- */
-const HAND = { x: 24, top: 62, w: 160, h: 146, gap: 12, raise: 12, lift: 8 };
 /** Where your cards come from and go: the DECK and DISCARD words on the deck button. */
 const PILE = { deck: { x: 790, y: 434 }, discard: { x: 884, y: 434 } };
 /**
@@ -228,15 +223,26 @@ interface CardObj {
   look: string;
   /** Where it rests, or flies to; null until it has a place. */
   at: Point | null;
-  lift: number; // 0 → 1: how far it has lifted under the pointer or the focus
+  lift: number; // 0 → 1: how far it has lifted while its details show
   raise: number; // 0 → 1: how far it has risen as picked
   picked: boolean;
+  /** The id of the spot that shows its details (attachSpot); '' for none: a plate, or a card still face-down. */
+  spot: string;
+  /** In the face-off, what it did, shown under it. */
+  tag: Phaser.GameObjects.Container | null;
 }
 
-/** One side's commit in the face-off: its cards (with their hand ids, for yours) and its plates. */
+interface RowCard {
+  obj: CardObj;
+  card: CardId;
+  handId: number | null; // its id in your hand; null for theirs
+  faceUp: boolean; // theirs start face-down, and show no details until they turn
+}
+
+/** One side's commit in the face-off: its cards and its plates. */
 interface Row {
   key: string; // the commit it shows: a different one rebuilds it
-  cards: { obj: CardObj; card: CardId; handId: number | null }[];
+  cards: RowCard[];
   plates: CardObj[];
   /** Whose it is, up the row's left edge: position and color say it too, but not in the greybox. */
   label: Phaser.GameObjects.Text | null;
@@ -270,7 +276,6 @@ export class EncounterScene extends Phaser.Scene {
   /** Where the shape helpers draw: `layer`, unless drawInto points them at a card's face. */
   private target!: Phaser.GameObjects.Container;
   private hand = new Map<number, CardObj>(); // your hand's cards, by their ids
-  private handSlots: { id: number; index: number; x: number; y: number; w: number; h: number }[] = []; // where each rests, set by each render
   private mineRow: Row | null = null; // your commit in the face-off
   private theirRow: Row | null = null; // theirs, from the reveal
   private tagHalos: Phaser.GameObjects.Graphics[] = []; // the rings beating round face-off shots that land on you this turn
@@ -753,8 +758,9 @@ export class EncounterScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     const now = this.time.now;
     this.revealBands(delta);
-    this.showDetails(now);
-    this.liftCards(delta);
+    const spot = this.detailSpot();
+    this.showDetails(now, spot);
+    this.liftCards(delta, spot);
     const a = UI_TIMING.ambient;
     this.drawStars(now);
     this.effects.update(now);
@@ -958,6 +964,17 @@ export class EncounterScene extends Phaser.Scene {
     if (o.focus ?? true) this.focusables.push({ id, ...r, act: () => {} });
   }
 
+  /**
+   * Hang a card object's details on it: its spot is where it rests plus the `rise` it may stand
+   * over that, whatever it is doing now. Returns that area.
+   */
+  private attachSpot(o: CardObj, id: string, card: CardId, owner: Side, rise: number, focus: boolean): Rect {
+    const area = hoverArea(o.at!, o.w, o.h, rise);
+    o.spot = id;
+    this.cardSpot(id, area, card, owner, { focus });
+    return area;
+  }
+
   /** Something drawn over the screen: the cards under it show no details. */
   private coverSpot(r: Rect) {
     this.spots.push({ id: '', ...r, card: null, owner: null, project: false });
@@ -977,8 +994,7 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /** Each frame: draw the details again when the card or the screen under them changed; the projection breathes. */
-  private showDetails(now: number) {
-    const spot = this.detailSpot();
+  private showDetails(now: number, spot: Spot | null) {
     const key = spot ? `${spot.id}:${spot.card}:${this.renders}` : '';
     if (key !== this.detailKey) {
       this.detailKey = key;
@@ -992,7 +1008,7 @@ export class EncounterScene extends Phaser.Scene {
   /**
    * The detail panel, docked at the top of the log column over its oldest lines, or at the bottom
    * when the card is a log name under the top; and the card's effect on the viewport, unless the
-   * inspector covers it.
+   * inspector or the face-off covers it.
    */
   private drawDetails(spot: Spot, v: PlayerView) {
     const card = spot.card!;
@@ -1003,7 +1019,7 @@ export class EncounterScene extends Phaser.Scene {
     const top = LOG.y + 34;
     const under = spot.x >= LOG.x && spot.y < top + h + 6;
     this.details.setY(under ? LOG.y + LOG.h - 6 - h : top);
-    if (spot.project && !this.inspecting) drawProjection(this, this.projection, card, yours ?? true, this.stage(v));
+    if (spot.project && !this.inspecting && !this.mineRow && !this.theirRow) drawProjection(this, this.projection, card, yours ?? true, this.stage(v));
   }
 
   /** Where things are on the viewport, for a projection. */
@@ -1550,14 +1566,16 @@ export class EncounterScene extends Phaser.Scene {
    * Your hand, from the view. Each card keeps its object by its id (PlayerView.me.handIds), so a
    * card you hold stays put: new ones fly in from your deck, turning face-up as they come, and
    * ones gone from the hand (a Redraw's old hand) fly to your discard pile. Cards in your commit
-   * have left for the face-off (syncCommit). Also each slot's click area and focus stop. Returns
-   * how many cards are in the hand.
+   * have left for the face-off (syncCommit). Each card's details hang on its object (attachSpot),
+   * and the same area takes its clicks. Returns how many cards are in the hand.
    */
   private syncHand(v: PlayerView, spend: number): number {
     const me = v.me;
     const p = this.pending;
     const t = UI_TIMING.cards;
     this.syncCommit(v);
+    this.spotRow(this.mineRow);
+    this.spotRow(this.theirRow);
     const inRow = new Set(this.mineRow?.cards.map((c) => c.handId) ?? []);
     const held = me.handIds.filter((id) => !inRow.has(id));
     let gone = 0;
@@ -1567,13 +1585,10 @@ export class EncounterScene extends Phaser.Scene {
       this.toDiscard(o, (gone++ * t.dealGapMs) / 2);
     }
     let dealt = 0;
-    this.handSlots = [];
     held.forEach((handId, slot) => {
       const i = me.handIds.indexOf(handId);
       const id = me.hand[i];
-      const x = HAND.x + slot * (HAND.w + HAND.gap);
-      const y = PANEL.y + HAND.top;
-      const at = { x: x + HAND.w / 2, y: y + HAND.h / 2 };
+      const at = handSlot(slot, PANEL.y);
       let o = this.hand.get(handId);
       if (!o) {
         o = this.makeCard(PILE.deck, HAND.w, HAND.h);
@@ -1598,14 +1613,9 @@ export class EncounterScene extends Phaser.Scene {
           g.strokeRect(-HAND.w / 2 - 5, -HAND.h / 2 - 5, HAND.w + 10, HAND.h + 10);
         }
       });
-      // The slot reaches up to a picked card's top, so a raised card is clicked where it shows.
-      const slotRect = { id: handId, index: i, x, y: y - HAND.raise, w: HAND.w, h: HAND.h + HAND.raise };
-      this.handSlots.push(slotRect);
-      if (p) {
-        const hit = this.rect(slotRect.x, slotRect.y, slotRect.w, slotRect.h, 0, undefined, 1, 0);
-        this.clickable(hit, `card:${i}`, () => this.toggleCard(i));
-      }
-      this.cardSpot(`card:${i}`, slotRect, id, v.side, { focus: false });
+      // One area for the pointer, the lift and the click. `clickable` adds the focus stop.
+      const area = this.attachSpot(o, `card:${i}`, id, v.side, picked ? HAND.raise : HAND.lift, false);
+      if (p) this.clickable(this.rect(area.x, area.y, area.w, area.h, 0, undefined, 1, 0), `card:${i}`, () => this.toggleCard(i));
     });
     return held.length;
   }
@@ -1644,7 +1654,7 @@ export class EncounterScene extends Phaser.Scene {
         obj = this.makeCard(PILE.deck, HAND.w, HAND.h); // a card you drew and played in one step (watch mode's Redraw)
         obj.root.setScale(0.25).setAlpha(0);
       }
-      row.cards.push({ obj, card: me.hand[i], handId });
+      row.cards.push({ obj, card: me.hand[i], handId, faceUp: true });
     }
     const slots = this.rowSlots(row.cards.length, plateTexts(c, me.redraw.used).length, FACEOFF.yours);
     plateTexts(c, me.redraw.used).forEach((text, j) => {
@@ -1680,6 +1690,19 @@ export class EncounterScene extends Phaser.Scene {
     this.mineRow = row;
     this.rowLanded = this.time.now + t.toCommitMs + (row.cards.length * t.dealGapMs) / 2;
     this.showScrim(true);
+  }
+
+  /**
+   * The face-off's cards show their details too, each once it is face-up. Not under the inspector,
+   * which covers them. Each render sets the spots again, and a card adds its own as it turns.
+   */
+  private spotRow(row: Row | null, only?: RowCard) {
+    const v = this.view;
+    if (!row || !v || this.inspecting) return;
+    const mine = row === this.mineRow;
+    row.cards.forEach((it, j) => {
+      if (it.faceUp && (!only || it === only)) this.attachSpot(it.obj, `${mine ? 'mine' : 'theirs'}:${j}`, it.card, mine ? v.side : other(v.side), 0, true);
+    });
   }
 
   /**
@@ -1739,13 +1762,13 @@ export class EncounterScene extends Phaser.Scene {
         this.card(card, -HAND.w / 2, -HAND.h / 2, HAND.w, HAND.h, { picked: false, dim: false, key: '', range: v.range, side: P.enemy }),
       );
       o.at = slots.cards[j];
-      row.cards.push({ obj: o, card, handId: null });
+      row.cards.push({ obj: o, card, handId: null, faceUp: false });
     });
     this.theirRow = row;
     this.showScrim(true);
 
     // Face-down out of their ship, one after another.
-    const all = [...row.plates.map((obj) => ({ obj, card: null as CardId | null })), ...row.cards];
+    const all: { obj: CardObj; it: RowCard | null }[] = [...row.plates.map((obj) => ({ obj, it: null })), ...row.cards.map((it) => ({ obj: it.obj, it }))];
     all.forEach(({ obj }, j) => {
       this.paintBack(obj, P.enemy);
       obj.face.setVisible(false);
@@ -1760,10 +1783,12 @@ export class EncounterScene extends Phaser.Scene {
     if (id !== this.encounterId) return;
 
     const what = outcomes(them);
-    all.forEach(({ obj, card }, j) =>
+    all.forEach(({ obj, it }, j) =>
       this.flip(obj, true, t.flipMs, j * t.flipGapMs, true, () => {
-        if (!card) return this.sfx.play('flip');
-        const out = what(card);
+        if (!it) return this.sfx.play('flip');
+        it.faceUp = true;
+        this.spotRow(row, it);
+        const out = what(it.card);
         this.tagUnder(obj, out, false, v, t.flipMs / 2);
         if (out?.type !== 'launched') return this.sfx.play('flip');
         this.sfx.play('threat');
@@ -1807,7 +1832,7 @@ export class EncounterScene extends Phaser.Scene {
     tag.setPosition(o.at.x - b.width / 2 - b.x, o.at.y + o.h / 2 + FACEOFF.tag);
     tag.setAlpha(0).setScale(0.6);
     this.tweens.add({ targets: tag, alpha: 1, scale: 1, duration: UI_TIMING.cards.flipMs, delay, ease: 'Back.easeOut' });
-    o.root.setData('tag', tag);
+    o.tag = tag;
   }
 
   /** A ring flaring out from a card in the face-off, behind it. `size`: its weight, 1 in full. */
@@ -1827,7 +1852,8 @@ export class EncounterScene extends Phaser.Scene {
     const t = UI_TIMING.cards;
     const to = { x: this.ship.x, y: this.ship.y };
     const away = (o: CardObj, mine: boolean, j: number) => {
-      const tag = o.root.getData('tag') as Phaser.GameObjects.Container | undefined;
+      const tag = o.tag;
+      o.tag = null;
       if (tag) this.tweens.add({ targets: tag, alpha: 0, duration: t.awayMs * 0.6, onComplete: () => tag.destroy() });
       this.tweens.killTweensOf(o.root);
       const dest = mine ? PILE.discard : to;
@@ -1850,7 +1876,6 @@ export class EncounterScene extends Phaser.Scene {
     for (const o of this.hand.values()) this.dropCard(o);
     for (const row of [this.mineRow, this.theirRow]) for (const o of [...(row?.plates ?? []), ...(row?.cards.map((c) => c.obj) ?? [])]) this.dropCard(o);
     this.hand.clear();
-    this.handSlots = [];
     this.mineRow = null;
     this.theirRow = null;
     this.tagHalos = [];
@@ -1888,7 +1913,7 @@ export class EncounterScene extends Phaser.Scene {
     const back = this.add.container(0, 0).setVisible(false);
     body.add([face, back]);
     root.add([shadow, body]);
-    return { root, shadow, body, face, back, w, h, look: '', at: null, lift: 0, raise: 0, picked: false };
+    return { root, shadow, body, face, back, w, h, look: '', at: null, lift: 0, raise: 0, picked: false, spot: '', tag: null };
   }
 
   /** Draw a card's face again, centered on (0, 0), if its look has changed. */
@@ -1959,36 +1984,35 @@ export class EncounterScene extends Phaser.Scene {
     this.tweens.add({ targets: o.root, x: PILE.discard.x, y: PILE.discard.y, scale: 0.2, alpha: 0, duration: ms, delay, ease: 'Cubic.easeIn', onComplete: () => this.dropCard(o) });
   }
 
+  /** Take a card off the screen. One left from the last fight went with the scene when it closed. */
   private dropCard(o: CardObj) {
+    if (!o.root.scene) return;
     this.tweens.killTweensOf(o.root);
     this.tweens.killTweensOf(o.body);
-    const tag = o.root.getData('tag') as Phaser.GameObjects.Container | undefined;
-    if (tag?.active) {
-      this.tweens.killTweensOf(tag);
-      tag.destroy();
+    if (o.tag) {
+      this.tweens.killTweensOf(o.tag);
+      o.tag.destroy();
     }
     o.root.destroy();
   }
 
   /**
-   * Every frame: each card in your hand eases toward its height, the higher of picked (risen) and
-   * under the pointer or the keyboard focus (lifted), its shadow showing as it rises. Nothing
-   * lifts while the inspector covers the screen.
+   * Every frame: each card in your hand eases toward its height (cardHeight): risen when picked,
+   * lifted while its details show, its shadow showing as it stands clear. The card that lifts is
+   * the one the details are for (`spot`), so there is never a second one up; with no details
+   * showing, as at the start of a turn, it is the one under the focus ring.
    */
-  private liftCards(delta: number) {
+  private liftCards(delta: number, spot: Spot | null) {
     const t = UI_TIMING.cards;
-    const p = this.input.activePointer;
     const ease = (now: number, to: number, ms: number) => (now < to ? Math.min(to, now + delta / ms) : Math.max(to, now - delta / ms));
-    for (const s of this.handSlots) {
-      const o = this.hand.get(s.id);
-      if (!o) continue;
-      const over = this.input.isOver && !this.inspecting && p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y - HAND.lift && p.y <= s.y + s.h;
-      const focused = !!this.pending && this.keyboardNav && !this.watch && this.focusId === `card:${s.index}`;
-      o.lift = ease(o.lift, over || focused ? 1 : 0, t.liftMs);
+    const ringed = this.pending && this.keyboardNav && !this.watch ? this.focusId : null;
+    const up = spot ? spot.id : ringed;
+    for (const o of this.hand.values()) {
+      o.lift = ease(o.lift, o.spot === up ? 1 : 0, t.liftMs);
       o.raise = ease(o.raise, o.picked ? 1 : 0, t.pickMs);
-      const up = Math.max(o.raise * HAND.raise, Math.sin((o.lift * Math.PI) / 2) * HAND.lift);
-      o.body.y = -up;
-      o.shadow.setAlpha(up / HAND.raise);
+      const height = cardHeight(o.raise, o.lift);
+      o.body.y = -height;
+      o.shadow.setAlpha(height / HAND.raise);
     }
   }
 
