@@ -1,5 +1,9 @@
 ---
-status: draft
+status: building
+branch: slice/17-projected-numbers
+worktree: .worktrees/17-projected-numbers
+port: 5190
+started: 2026-12-17
 ---
 # Every number about this turn follows your draft, by one rule and with one mark
 
