@@ -24,7 +24,7 @@ The owner wants to rewrite most of the game's text, and today it is spread over 
 - Text only developers read: the dev panel, console messages, script output, WIKI.md's own prose in scripts/wiki-page.ts, code comments.
 
 ## Pointers
-- **Start after slice 06 merges** (it is rewriting EncounterScene's cards and hand, and its text with them). Slices 04, 10 and 11 have merged. Slice 12 (projection danger) touches the projection's labels in src/client/projection.ts; if it is still building, expect a small rebase there.
+- **Ready to start:** slices 04, 06, 10 and 11 have merged. Slice 06 added strings to move: the face-off's plates (`plateTexts`), its row labels and its tags (`tagUnder`) in EncounterScene.ts. Slice 12 (projection danger) touches the projection's labels in src/client/projection.ts; if it is still building, expect a small rebase there.
 - **Where the text lives** (main, 2026-12-17, after slice 11 merged):
   - `src/client/screenText.ts`: the how-to-play panel, what destroyed you, the jump and extraction lines. Card details are slice 04's `src/client/cardPanel.ts` and the projection's words in `src/client/projection.ts`. Built in code from tuning.ts; its sentences need slots.
   - `TitleScene.ts`, `LootScene.ts`, `JumpScene.ts`, `DestroyedScene.ts`, `HelpScene.ts`, `helpPanel.ts`, `ui.ts` (footer keys): headings, button labels, captions, about 40 strings.
