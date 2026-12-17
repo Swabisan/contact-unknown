@@ -135,6 +135,7 @@ Mouse or touch (Phaser pointer events), plus full keyboard control: **1–5** pi
   2. Moves come from a **controller** (local player, AI or remote player). The rules code doesn't know which one it is.
   3. Every card stat and tuning number lives in **one data file**.
   4. The server is the referee. It holds both decks and sends each player only what their sensors reveal.
+  5. Every sentence the player reads lives in **one text file** (`src/data/text.ts`), as plain text with named slots filled from the data file and the game state; names and card text stay with their numbers in the data file (added 2026-12-17, slice 13).
 
 ## Multiplayer
 

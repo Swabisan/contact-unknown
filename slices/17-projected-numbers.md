@@ -42,7 +42,7 @@ Slices 12 and 16 made some numbers follow the commit you're building, one case a
 - Guessing the enemy's move or commit.
 - Changing any rule, or the AI. Only the display follows the rules.
 - The face-off and the band labels.
-- Rewording beyond the few new words this needs. Slice 13 is moving every sentence into one file meanwhile: put new words in the existing helpers, and expect a rebase with it.
+- Rewording beyond the few new words this needs. Slice 13 has merged: every sentence the player reads lives in src/data/text.ts (CLAUDE.md rule 2), so put the new words there.
 
 ## Pointers
 - `launchFrom(view, commit)` at src/rules/encounter.ts:314 and `maneuver()` above it give the band (slice 16). `shieldPhase` (encounter.ts:469) builds each ship's `Guard`, including dodge, intercept and the move's dodge. `weaponPhase` (:491) picks the hardest shots with `hardest`. Expose what a prediction needs rather than copying it.
