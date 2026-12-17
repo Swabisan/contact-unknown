@@ -1,11 +1,13 @@
 /** Every gameplay moment is recorded as an event, and the log is written from them. */
 import { describe, expect, it } from 'vitest';
-import { CARDS, PERSONAS, TUNING } from '../src/data/tuning';
+import { TEXT } from '../src/data/text';
+import { CARDS, PERSONAS, RANGE_NAMES, TUNING } from '../src/data/tuning';
 import { npcCaptain } from '../src/ai/captain';
 import { logLines } from '../src/rules/describe';
 import { runEncounter } from '../src/rules/driver';
 import { applyCommits, newEncounter, rollNpc } from '../src/rules/encounter';
 import { mulberry32 } from '../src/rules/rng';
+import { fill, joinCommas } from '../src/rules/words';
 import type { Encounter, EventType, GameEvent } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
 import { NPC, commit, encounter, exchange, nextTurn, pinBands, pinMoveDodge } from './fixtures';
@@ -67,8 +69,8 @@ describe('events', () => {
       { type: 'dodged', turn: 2, side: 0, target: 1, card: 'autocannon', by: 'move' },
     ]);
     expect(logLines(ofType(e, 'dodged'))).toEqual([
-      { turn: 2, actor: 0, text: `${CARDS.railgun.name}: dodged`, cards: [{ card: 'railgun', side: 0 }] },
-      { turn: 2, actor: 0, text: `${CARDS.autocannon.name}: dodged by moving`, cards: [{ card: 'autocannon', side: 0 }] },
+      { turn: 2, actor: 0, text: fill(TEXT.log.dodged, { card: CARDS.railgun.name }), cards: [{ card: 'railgun', side: 0 }] },
+      { turn: 2, actor: 0, text: fill(TEXT.log.dodgedByMove, { card: CARDS.autocannon.name }), cards: [{ card: 'autocannon', side: 0 }] },
     ]);
   });
 
@@ -84,9 +86,10 @@ describe('events', () => {
       { type: 'hit', turn: 2, side: 0, target: 1, card: 'railgun', damage: railgun.damage, blocked, pinned: true },
       { type: 'hit', turn: 2, side: 0, target: 1, card: 'autocannon', damage: autocannon.damage, blocked: 0, pinned: false },
     ]);
+    const L = TEXT.log;
     expect(logLines(ofType(e, 'hit')).map((l) => l.text)).toEqual([
-      `${railgun.name} hits for ${railgun.damage} (${blocked} blocked): the target moved, but Tackle kept it from dodging`,
-      `${autocannon.name} hits for ${autocannon.damage}`,
+      fill(L.hit, { card: railgun.name, damage: railgun.damage!, blocked: fill(L.blocked, { blocked }), pinned: L.pinned }),
+      fill(L.hit, { card: autocannon.name, damage: autocannon.damage!, blocked: '', pinned: '' }),
     ]);
   });
 
@@ -155,7 +158,8 @@ describe('events', () => {
   });
 
   it('the log is written from the events', () => {
-    // The numbers are pinned here, so this checks the wording whatever tuning.ts says.
+    // The numbers are pinned here, and the sentences filled from the text file, so this checks
+    // which sentence each event gets and what fills it, whatever tuning.ts and text.ts say.
     const pinned: [object, Record<string, number>][] = [
       [CARDS.lance, { damage: 5 }],
       [CARDS.laser, { damage: 2 }],
@@ -171,18 +175,22 @@ describe('events', () => {
       nextTurn(e);
       exchange(e, {}, { thrust: -1 });
       expect(viewFor(e, 0).log).toEqual(logLines(e.events));
+      const L = TEXT.log;
+      const P = TEXT.played;
+      const name = (id: keyof typeof CARDS) => CARDS[id].name;
+      const npc = fill(TEXT.pilot.npc, { name: PERSONAS[NPC.persona].name });
       expect(viewFor(e, 0).log.map((l) => l.text)).toEqual([
-        'reveals Siege Lance, Pulse Laser, Web',
-        'reveals Deflector, Brace',
-        'shields up: 5',
-        'Web lands: Thrust costs +1 next turn',
-        'Siege Lance hits for 5 (5 blocked)',
-        'Pulse Laser hits for 2',
-        `identifies the pilot: ${PERSONAS[NPC.persona].name}, an NPC. ${PERSONAS[NPC.persona].blurb}`,
-        'identifies the pilot: a human.',
-        'reveals nothing',
-        'reveals Thrust out',
-        'range Close → Medium',
+        fill(L.revealed, { played: joinCommas([name('lance'), name('laser'), name('web')]) }),
+        fill(L.revealed, { played: joinCommas([name('deflector'), P.brace]) }),
+        fill(L.shieldsUp, { shield: 5 }),
+        fill(L.tackled, { card: name('web'), effect: fill(L.webbed, { web: 1 }) }),
+        fill(L.hit, { card: name('lance'), damage: 5, blocked: fill(L.blocked, { blocked: 5 }), pinned: '' }),
+        fill(L.hit, { card: name('laser'), damage: 2, blocked: '', pinned: '' }),
+        fill(L.identified, { pilot: npc, habits: fill(L.habits, { blurb: PERSONAS[NPC.persona].blurb }) }),
+        fill(L.identified, { pilot: TEXT.pilot.human, habits: '' }),
+        fill(L.revealed, { played: P.nothing }),
+        fill(L.revealed, { played: P.thrustOut }),
+        fill(L.rangeChanged, { from: RANGE_NAMES[2], to: RANGE_NAMES[1] }),
       ]);
     } finally {
       for (const [o, v] of saved) Object.assign(o, v);

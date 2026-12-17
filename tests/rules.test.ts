@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CARDS, HULLS, PERSONAS, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
+import { CARDS, HULLS, PERSONAS, RANGE_NAMES, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
 import { runEncounter, type Controller } from '../src/rules/driver';
 import {
   NO_TACKLE,
@@ -13,7 +13,7 @@ import {
   startTurn,
   validateCommit,
 } from '../src/rules/encounter';
-import { damageAt } from '../src/rules/cards';
+import { bestRange, damageAt } from '../src/rules/cards';
 import { cardText } from '../src/rules/describe';
 import { mulberry32 } from '../src/rules/rng';
 import { maxVolley } from '../src/rules/threat';
@@ -871,12 +871,18 @@ describe('hidden pilot', () => {
 });
 
 describe('card text', () => {
+  // The cards' own words live in tuning.ts, and may be rewritten: these give each card a text of their own.
   it('fills in every stat, with plurals', () => {
     for (const c of Object.values(CARDS)) expect(cardText(c)).not.toMatch(/[{}]/);
-    expect(cardText(CARDS.laser)).toBe(`${CARDS.laser.damage} damage at Close, less elsewhere.`);
-    expect(cardText(CARDS.torpedo)).toBe(`${CARDS.torpedo.damage} damage at Long, less elsewhere.`);
-    expect(cardText(CARDS.railgun)).toBe(`${CARDS.railgun.damage} damage at Medium, less elsewhere.`);
-    expect(cardText({ ...CARDS.reverse, move: -1 })).toBe('Open 1 range band.');
-    expect(cardText({ ...CARDS.reverse, move: -3 })).toBe('Open 3 range bands.');
+    for (const id of ['laser', 'torpedo', 'railgun'] as const) {
+      const c = CARDS[id];
+      expect(cardText({ ...c, text: '{damage} at {best}.' })).toBe(`${c.damage} at ${RANGE_NAMES[bestRange(c)]}.`);
+    }
+    expect(cardText({ ...CARDS.reverse, text: 'Open {move} band{s:move}.', move: -1 })).toBe('Open 1 band.');
+    expect(cardText({ ...CARDS.reverse, text: 'Open {move} band{s:move}.', move: -3 })).toBe('Open 3 bands.');
+  });
+
+  it('refuses a slot for a stat the card lacks, rather than show it raw', () => {
+    expect(() => cardText({ ...CARDS.reverse, text: 'Deals {damage}.' })).toThrow('{damage}');
   });
 });

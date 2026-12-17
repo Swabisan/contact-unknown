@@ -1,13 +1,16 @@
 /**
  * Card details (slice 04): the cards each log line names, each card's place in the action
- * language, and the words the detail panel shows. All of it is read from tuning.ts.
+ * language, and the words the detail panel shows. The numbers are read from tuning.ts and the
+ * sentences from src/data/text.ts, so rewording one breaks no test.
  */
 import { describe, expect, it } from 'vitest';
-import { CARDS, CARD_ORDER, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
+import { TEXT } from '../src/data/text';
+import { CARDS, CARD_ORDER, RANGE_NAMES, TUNING, type CardId, type RangeIndex } from '../src/data/tuning';
 import { simulate } from '../src/ai/sim';
 import { cardEffects, counterCard, flightOf, launchDamage, lockOf } from '../src/rules/cards';
 import { cardText, cardsNamed, describeEvent, effectLabel, landsText, logLines, reachText, stopText } from '../src/rules/describe';
 import type { GameEvent } from '../src/rules/types';
+import { capital, fill, joinAnd, joinCommas } from '../src/rules/words';
 import { encounter, exchange } from './fixtures';
 
 /** Run `fn` with some config numbers changed, then put them back. */
@@ -44,19 +47,22 @@ describe('the cards a log line names', () => {
   it('say which ship played each card', () => {
     const e = encounter(2, { hand: ['lance', 'jammer'], energy: 6 }, { hand: ['deflector'] });
     exchange(e, { cards: [0, 1] }, { cards: [0] });
+    // Each line beside the event it was written from.
     const lines = logLines(e.events);
-    expect(lines.find((l) => l.text.startsWith('reveals Siege Lance'))?.cards).toEqual([
+    const logged = e.events.filter((ev) => describeEvent(ev));
+    const line = (match: (ev: GameEvent) => boolean) => lines[logged.findIndex(match)];
+    expect(line((ev) => ev.type === 'revealed' && ev.side === 0).cards).toEqual([
       { card: 'lance', side: 0 },
       { card: 'jammer', side: 0 },
     ]);
-    expect(lines.find((l) => l.text.startsWith('Siege Lance hits'))?.cards).toEqual([{ card: 'lance', side: 0 }]);
-    expect(lines.find((l) => l.text.startsWith('shields up'))?.cards).toEqual([]);
+    expect(line((ev) => ev.type === 'hit' && ev.card === 'lance').cards).toEqual([{ card: 'lance', side: 0 }]);
+    expect(line((ev) => ev.type === 'shieldsUp').cards).toEqual([]);
   });
 
   it('name the card that shot a missile down, as the defender’s', () => {
     const pd = counterCard('missile')!;
     const ev: GameEvent = { type: 'shotDown', side: 0, target: 1, card: 'torpedo', turn: 3 };
-    expect(describeEvent(ev)?.text).toBe(`${CARDS.torpedo.name}: shot down by ${CARDS[pd].name}`);
+    expect(describeEvent(ev)?.text).toBe(fill(TEXT.log.shotDown, { card: CARDS.torpedo.name, by: CARDS[pd].name }));
     expect(cardsNamed(ev)).toEqual([
       { card: 'torpedo', side: 0 },
       { card: pd, side: 1 },
@@ -84,11 +90,12 @@ describe('the action language', () => {
         [CARDS.afterburner, { move: 1 }],
       ],
       () => {
+        const E = TEXT.effects;
         const label = (id: CardId) => cardEffects(CARDS[id]).map(effectLabel).join(' | ');
-        expect(label('web')).toBe('Thrust costs +3 next turn');
-        expect(label('aegis')).toBe('blocks 7 this turn');
-        expect(label('afterburner')).toBe('range 1 band closer this turn');
-        expect(label('reverse')).toBe(`range ${-CARDS.reverse.move!} bands farther this turn`);
+        expect(label('web')).toBe(fill(E.holdWeb, { web: 3, when: E.nextTurn }));
+        expect(label('aegis')).toBe(fill(E.block, { amount: 7 }));
+        expect(label('afterburner')).toBe(fill(E.move, { bands: 1, way: E.closer, when: E.thisTurn }));
+        expect(label('reverse')).toBe(fill(E.move, { bands: -CARDS.reverse.move!, way: E.farther, when: E.thisTurn }));
       },
     );
   });
@@ -118,42 +125,48 @@ describe('the damage a projection shows', () => {
 
 describe('the Tackle pin in card text', () => {
   const tackles = CARD_ORDER.filter((id) => CARDS[id].type === 'tackle');
+  const pin = () => fill(TEXT.tackle.cardPin, { pin: capital(fill(TEXT.tackle.pin, { whose: TEXT.tackle.its })) });
 
   it('is on every Tackle card while moves dodge kinetic shots, and on no other card', () => {
     withNumbers([[TUNING, { moveDodge: 1 }]], () => {
-      for (const id of CARD_ORDER) expect(cardText(CARDS[id]).endsWith(" Its moves won't dodge kinetic shots."), id).toBe(tackles.includes(id));
+      for (const id of CARD_ORDER) expect(cardText(CARDS[id]).endsWith(pin()), id).toBe(tackles.includes(id));
     });
   });
 
   it('goes with the rule, leaving no slot behind', () => {
     withNumbers([[TUNING, { moveDodge: 0 }]], () => {
-      for (const id of tackles) expect(cardText(CARDS[id]), id).toMatch(/^[^{}]*\w\.$/);
-      for (const id of tackles) expect(cardText(CARDS[id]), id).not.toContain('dodge');
+      for (const id of tackles) expect(cardText(CARDS[id]), id).not.toMatch(/[{}]/);
+      for (const id of tackles) expect(cardText(CARDS[id]), id).not.toContain(pin());
+      for (const id of tackles) expect(cardText(CARDS[id]), id).toBe(cardText({ ...CARDS[id], text: CARDS[id].text.replace('{pin}', '') }));
     });
   });
 });
 
 describe('detail words', () => {
+  const D = TEXT.details;
+
   it('say when a weapon lands, from its kind’s flight time from each band', () => {
     withNumbers([[TUNING.weapons.missile, { flight: [3, 3, 3] }]], () => {
       expect(flightOf(CARDS.torpedo, 0)).toBe(3);
-      expect(landsText(CARDS.torpedo)).toBe('Lands 3 turns after it fires.');
+      expect(landsText(CARDS.torpedo)).toBe(fill(D.landsLater, { turns: 3 }));
     });
-    withNumbers([[TUNING.weapons.kinetic, { flight: [1, 1, 1] }]], () => expect(landsText(CARDS.railgun)).toBe('Lands next turn.'));
-    withNumbers([[TUNING.weapons.energy, { flight: [0, 0, 0] }]], () => expect(landsText(CARDS.lance)).toBe('Lands the turn it fires.'));
-    withNumbers([[TUNING.weapons.kinetic, { flight: [2, 1, 0], bands: [0.5, 1, 0.5] }]], () =>
-      expect(landsText(CARDS.railgun)).toBe('Lands 2 turns later from Long, next turn from Medium, at once from Close.'),
-    );
+    withNumbers([[TUNING.weapons.kinetic, { flight: [1, 1, 1] }]], () => expect(landsText(CARDS.railgun)).toBe(D.landsNext));
+    withNumbers([[TUNING.weapons.energy, { flight: [0, 0, 0] }]], () => expect(landsText(CARDS.lance)).toBe(D.landsNow));
+    withNumbers([[TUNING.weapons.kinetic, { flight: [2, 1, 0], bands: [0.5, 1, 0.5] }]], () => {
+      const when = [fill(D.landsFromLater, { turns: 2 }), D.landsFromNext, D.landsFromNow];
+      const from = when.map((w, r) => fill(D.landsFrom, { when: w, band: RANGE_NAMES[r] }));
+      expect(landsText(CARDS.railgun)).toBe(fill(D.landsByBand, { from: joinCommas(from) }));
+    });
   });
 
   it('name what stops a shot, or only shields', () => {
-    expect(stopText(CARDS.torpedo)).toBe(`${CARDS[counterCard('missile')!].name} stops it as it lands.`);
-    expect(stopText(CARDS.railgun)).toBe(`${CARDS[counterCard('kinetic')!].name} stops it as it lands.`);
-    expect(stopText(CARDS.lance)).toBe('Only shields stop it.');
+    expect(stopText(CARDS.torpedo)).toBe(fill(D.stop, { card: CARDS[counterCard('missile')!].name }));
+    expect(stopText(CARDS.railgun)).toBe(fill(D.stop, { card: CARDS[counterCard('kinetic')!].name }));
+    expect(stopText(CARDS.lance)).toBe(D.shieldsOnly);
   });
 
   it('say where Tackle fires, from TUNING.tackle.ranges', () => {
-    withNumbers([[TUNING.tackle, { ranges: [0, 1, 2] }]], () => expect(reachText(CARDS.web)).toBe('Fires at Long, Medium and Close.'));
-    withNumbers([[TUNING.tackle, { ranges: [2] }]], () => expect(reachText(CARDS.web)).toBe('Fires at Close.'));
+    withNumbers([[TUNING.tackle, { ranges: [0, 1, 2] }]], () => expect(reachText(CARDS.web)).toBe(fill(D.reach, { bands: joinAnd([...RANGE_NAMES]) })));
+    withNumbers([[TUNING.tackle, { ranges: [2] }]], () => expect(reachText(CARDS.web)).toBe(fill(D.reach, { bands: RANGE_NAMES[2] })));
   });
 });

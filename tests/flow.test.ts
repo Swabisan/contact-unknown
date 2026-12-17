@@ -4,6 +4,7 @@
  * haul and stashes a card, and destruction opens the destroyed screen with the next run's build.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
+import { TEXT } from '../src/data/text';
 import { RUN, type CardId } from '../src/data/tuning';
 import { afterFight, titleScreen, type FightEnd } from '../src/client/flow';
 import type { DestroyedData } from '../src/client/DestroyedScene';
@@ -11,11 +12,13 @@ import type { EncounterData } from '../src/client/EncounterScene';
 import type { JumpData } from '../src/client/JumpScene';
 import type { LootData } from '../src/client/LootScene';
 import type { TitleData } from '../src/client/TitleScene';
+import { amount } from '../src/client/screenText';
 import type { Next } from '../src/client/ui';
 import { applyCommits, buildList, resolveTurn, startTurn } from '../src/rules/encounter';
 import { mulberry32 } from '../src/rules/rng';
 import { NOTHING_BANKED, applyResult, newRun, nextEncounter, type Banked } from '../src/rules/run';
 import type { Encounter } from '../src/rules/types';
+import { fill } from '../src/rules/words';
 import { commit, pinBands } from './fixtures';
 
 /** The browser's localStorage, in memory: bankedStore.ts saves the best score and stash there. */
@@ -70,7 +73,7 @@ describe('between fights', () => {
     const card = loot.cards[0];
     const jump = opens<JumpData>(loot.onPick(card), 'jump');
     expect(jump.deck).toEqual([...run.build.cards, card]);
-    expect(jump.outcome).toContain(`your haul grows by ${outcome.paid}`);
+    expect(jump.outcome).toContain(fill(TEXT.jump.outcomes.kill, { paid: amount(outcome.paid) }));
     expect(jump).toMatchObject({ hull: run.hp, maxHull: run.maxHp, streak: 1, haul: outcome.paid, best: null, next: 2, stashOn: RUN.stash });
     // Leaving the loot keeps the deck as it was.
     expect(opens<JumpData>(loot.onPass!(), 'jump').deck).toEqual(run.build.cards);
@@ -91,7 +94,7 @@ describe('between fights', () => {
     const stash = jump.deck[0];
     const title = opens<TitleData>(jump.onExtract(stash), 'title');
     expect(title).toMatchObject({ best: outcome.paid, stash: RUN.stash ? stash : null });
-    expect(title.note).toContain('A new best score!');
+    expect(title.note).toContain(TEXT.title.newBest);
     // A reload's title reads them back, and the next run starts with the stash card in its deck.
     const again = opens<TitleData>(titleScreen(), 'title');
     expect(again).toMatchObject({ best: outcome.paid, stash: RUN.stash ? stash : null });
@@ -105,7 +108,7 @@ describe('between fights', () => {
     exchange(e, {}, { disengage: true });
     const r = applyResult(run, e);
     const jump = opens<JumpData>(afterFight(r.run, r.outcome, end(e)), 'jump');
-    expect(jump.outcome).toContain('The enemy disengaged');
+    expect(jump.outcome).toContain(TEXT.jump.outcomes.enemyRan);
     expect(jump.streak).toBe(1);
   });
 
