@@ -1,14 +1,16 @@
 /**
- * The ghost server (slice 14): plain Node, no dependency. `npm run server` builds it to one file,
- * dist-server/server.mjs, and runs it; to deploy it, copy that file to the host and run it with Node
- * (scripts/README.md, The ghost server). The work is ghostServer.ts's; this file only reads
- * requests, saves the store, and reads its settings from the environment:
+ * The ghost server (slice 14), which also runs live PvP fights (slice 22): plain Node, and the `ws`
+ * package for WebSockets, bundled in. `npm run server` builds it to one file, dist-server/server.mjs,
+ * and runs it; to deploy it, copy that file to the host and run it with Node (scripts/README.md, The
+ * ghost server). The work is ghostServer.ts's and lobby.ts's; this file only reads requests, saves
+ * the store, hands WebSocket upgrades at /pvp to the lobby (pvpSocket.ts), and reads its settings
+ * from the environment:
  *
  * - PORT: the port it listens on (8787, where `npm run dev` looks for it: LOCAL_SERVER in src/client/ghosts.ts).
  * - GHOSTS_FILE: the JSON file it keeps the builds in (ghosts.json in the folder it runs from).
  *   Until a build is stored, it serves the seed builds and writes nothing.
- * - GHOSTS_ORIGINS: pages besides the itch.io embed and local ports that may call it, comma-separated
- *   origins such as https://example.com.
+ * - GHOSTS_ORIGINS: pages besides the itch.io embed and local ports that may call it or connect to
+ *   it, comma-separated origins such as https://example.com.
  *
  * It logs nothing about who calls it.
  */
@@ -17,6 +19,8 @@ import { createServer } from 'node:http';
 import process from 'node:process';
 import { GHOSTS } from '../data/tuning';
 import { handle, loadStore, saveStore } from './ghostServer';
+import { Lobby } from './lobby';
+import { attachPvp } from './pvpSocket';
 
 /** Tooling, not gameplay, so it stays out of tuning.ts, as the dev server's port does. */
 const DEFAULT_PORT = 8787;
@@ -75,10 +79,13 @@ const server = createServer((req, res) => {
   });
 });
 
+// Live PvP: players connect at /pvp, and the lobby matches them and runs their fights.
+attachPvp(server, new Lobby({ rng: Math.random }), origins);
+
 server.on('error', (err) => {
   console.error(`ghost server: ${err.message}`);
   process.exit(1);
 });
 server.listen(port, () => {
-  console.log(`ghost server: listening on port ${port}, ${store.ghosts.length} builds from ${existsSync(file) ? file : 'the seeds'}`);
+  console.log(`ghost server: listening on port ${port}, ${store.ghosts.length} builds from ${existsSync(file) ? file : 'the seeds'}; live PvP at /pvp`);
 });

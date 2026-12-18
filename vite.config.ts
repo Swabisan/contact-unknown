@@ -63,7 +63,11 @@ export default defineConfig(({ isSsrBuild }) => ({
   // Only this checkout's own .worktrees/: a worktree's path runs through main's, and a glob would ignore every file in it.
   server: { ...devPort(), watch: { ignored: [(path: string) => path.startsWith(resolve(root, '.worktrees') + sep)] } },
   test: { exclude: [...configDefaults.exclude, '.worktrees/**'] },
-  // The ghost server (`npm run build:server`, src/server/server.ts) is one .mjs file, so Node runs it as a module wherever it is copied.
-  // The game ships its bundled libraries' licenses (Phaser's MIT notice) beside it, as licenses.md.
-  ...(isSsrBuild ? { build: { rolldownOptions: { output: { entryFileNames: '[name].mjs' } } } } : { build: { license: { fileName: 'licenses.md' } } }),
+  // The ghost server (`npm run build:server`, src/server/server.ts) is one .mjs file, so Node runs it as a module wherever it is copied:
+  // ws, its one dependency, is bundled in.
+  ssr: { noExternal: ['ws'] },
+  // Each build ships its bundled libraries' licenses beside it, as licenses.md: Phaser's MIT notice with the game, ws's with the server.
+  ...(isSsrBuild
+    ? { build: { rolldownOptions: { output: { entryFileNames: '[name].mjs' } }, license: { fileName: 'licenses.md' } } }
+    : { build: { license: { fileName: 'licenses.md' } } }),
 }));

@@ -288,6 +288,7 @@ export function mountDevPanel(boot: () => Phaser.Game) {
     section('Captains (AI)', captains()),
     section('Run', list('RUN'), false),
     section('Ghosts', list('GHOSTS'), false),
+    section('Live PvP', list('PVP'), false),
     section('Screen timing', list('UI_TIMING'), false),
     section('Sound', list('SOUNDS'), false),
     section('Sound layers and juice', list('SYNTH'), false),

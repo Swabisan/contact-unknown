@@ -378,6 +378,30 @@ export const GHOSTS = {
   },
 };
 
+/**
+ * Live PvP (SPEC, Multiplayer; slice 22): two players in runs at the same time meet in a fight the
+ * server runs (src/server/). Each jump waits the same time, matched or not, so the wait never tells
+ * a human from an NPC; and with a server live, NPCs and ghosts take a human's time to commit.
+ * First guesses from 2026-12-18, to tune.
+ */
+export const PVP = {
+  matchWithin: 3, // players waiting to start encounters this far apart or closer may meet
+  waitMs: 10000, // the queue: a player nobody meets by then fights the contact they'd have met anyway
+  onTime: 0.5, // share of unmatched jumps that end at waitMs; the rest run up to waitMs longer, as a matched player's does when the other joined later
+  turnMs: 30000, // the round timer: a ship whose player hasn't committed by then commits nothing
+  stepMs: 20000, // the server waits at most this long for a screen to play a step before going on
+  think: {
+    minMs: 2500, // with a server live, an NPC or ghost commits no sooner than this into the round
+    maxMs: 12000, // and no later than this: a random time between, as a person takes
+  },
+  server: {
+    joinMs: 5000, // it closes a connection that hasn't asked to join by then
+    pingMs: 10000, // it pings each connection this often, and drops one that didn't answer the last
+    maxMessage: 4096, // bytes: it drops a connection that sends a longer message
+    maxPlayers: 200, // connections it takes at once
+  },
+};
+
 /** One side of the guided first fight: its hull class, its hull, and its deck in the order it is dealt, first card first. */
 export interface TutorialSide {
   hullClass: HullClassId;

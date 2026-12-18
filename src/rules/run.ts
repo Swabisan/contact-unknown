@@ -15,7 +15,7 @@ import { GHOSTS, HULLS, PERSONAS, RUN, type CardId, type HullClassId, type TierD
 import { buildList, newEncounter, rollBuild, rollNpc, type Build, type Combatant, type Hull } from './encounter';
 import { asGhost, type GhostBuild } from './ghost';
 import { mulberry32, pick, rngFrom, shuffle, type Rng, type RngState, type SeededRng } from './rng';
-import { other, type Encounter, type GhostPilot, type NpcPilot, type Side } from './types';
+import { other, type Encounter, type GhostPilot, type NpcPilot, type Result, type Side } from './types';
 
 /** What outlasts a run: the best score banked, and the card stashed for the next run. */
 export interface Banked {
@@ -98,6 +98,9 @@ export function haulAt(n: number): number {
   return Math.round(RUN.haul.first * RUN.haul.growth ** (n - 1));
 }
 
+/** The most hull a run in `hullClass` has: its class's hull on the run's scale. */
+export const runHull = (hullClass: HullClassId) => Math.round(HULLS[hullClass].hull * RUN.hullScale);
+
 /** One hull class a new run can start in: the deck it brings, the stash card included, and its run hull. */
 export interface ShipChoice {
   build: Build;
@@ -113,7 +116,7 @@ function startBuild(banked: Banked, seed: number, hullClass?: HullClassId): Ship
   const rng = mulberry32(seed);
   const build = rollBuild(rng, hullClass);
   if (RUN.stash && banked.stash) build.cards.push(banked.stash);
-  return { build, maxHp: Math.round(HULLS[build.hullClass].hull * RUN.hullScale), rng };
+  return { build, maxHp: runHull(build.hullClass), rng };
 }
 
 /**
@@ -213,12 +216,37 @@ export function nextEncounter(run: Run): { run: Run; encounter: Encounter; conta
   return { run: next, encounter, contact };
 }
 
+/**
+ * What a finished encounter tells the run of the ship on one side: how it ended, the hull that ship
+ * has left, and the enemy's deck after a kill, for the loot pick (null otherwise). A fight the
+ * client doesn't run (live PvP, src/client/pvp.ts) hands this over from its view and the server's
+ * last message, since the view hides the enemy's deck.
+ */
+export interface EncounterEnd {
+  result: Result;
+  hp: number;
+  enemyDeck: CardId[] | null;
+}
+
+/** Whether `side` destroyed the enemy and lives: the ending that pays haul and owes a loot pick. */
+export const isKill = (r: Result, side: Side) => r.winner === side && r.how === 'hull' && !r.destroyed[side];
+
+/** What a finished encounter tells the run of the ship on side `side`. */
+export function encounterEnd(e: Encounter, side: Side): EncounterEnd {
+  if (!e.result) throw new Error('the encounter has not ended');
+  return { result: e.result, hp: e.ships[side].hp, enemyDeck: isKill(e.result, side) ? buildList(e.ships[other(side)]) : null };
+}
+
 /** How a finished encounter changes the run, for the ship on side `side`. */
 export function applyResult(run: Run, e: Encounter, side: Side = 0): { run: Run; outcome: RunOutcome } {
+  return applyEnd(run, encounterEnd(e, side), side);
+}
+
+/** How a finished encounter changes the run, from what it told the ship on side `side` (encounterEnd). */
+export function applyEnd(run: Run, end: EncounterEnd, side: Side): { run: Run; outcome: RunOutcome } {
   if (run.status !== 'fighting') throw new Error(`no encounter is under way: the run is ${run.status}`);
-  const r = e.result;
-  if (!r) throw new Error('the encounter has not ended');
-  const hp = e.ships[side].hp;
+  const r = end.result;
+  const hp = end.hp;
   const outcome: RunOutcome = { kind: 'youRan', hullLost: run.hp - hp, paid: 0, lost: 0 };
   const next: Run = { ...run, hp, status: 'jump' };
   if (r.destroyed[side]) {
@@ -226,13 +254,14 @@ export function applyResult(run: Run, e: Encounter, side: Side = 0): { run: Run;
     outcome.lost = run.haul;
     next.status = 'destroyed';
     next.haul = 0;
-  } else if (r.winner === side && r.how === 'hull') {
+  } else if (isKill(r, side)) {
+    if (!end.enemyDeck) throw new Error('a kill needs the enemy’s deck for the loot pick');
     outcome.kind = 'kill';
     outcome.paid = haulAt(run.encounter);
     next.streak++;
     next.haul += outcome.paid;
     const { rng, state } = stream(run);
-    next.loot = lootOffer(buildList(e.ships[other(side)]), rng);
+    next.loot = lootOffer(end.enemyDeck, rng);
     next.rng = state;
   } else if (r.winner === side) {
     outcome.kind = 'enemyRan';
