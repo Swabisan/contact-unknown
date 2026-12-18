@@ -36,9 +36,9 @@ export class Sfx {
     this.music.start(this.ctx, this.muted);
   }
 
-  /** The music the screen opening wants: the battle music in a fight, the theme around them. */
-  playMusic(track: Track) {
-    this.music.play(track);
+  /** The music the screen wants: the theme, the battle song's bridge or the song itself. `fadeMs`: the crossfade's, if not MUSIC's. */
+  playMusic(track: Track, fadeMs?: number) {
+    this.music.play(track, fadeMs);
   }
 
   /** Play a sound now. `damage`: a hit's, which moves a sound with `weight`. */

@@ -1,8 +1,9 @@
 /**
  * The music: two tracks, crossfaded as the screens change. The theme (src/assets/theme-music.wav,
- * one recorded 8-bar loop) plays on the title and ship screens; the battle music plays in a fight,
- * and its ambient bridge, looped, on the screens between fights (loot, jump, destroyed). Each
- * screen asks for its track as it opens (Screen.music, EncounterScene). Web Audio loops a decoded buffer
+ * one recorded 8-bar loop) plays on the title and ship screens; the battle song's ambient bridge,
+ * looped, on the screens between fights (loot, jump, destroyed) and as a fight opens, which turns to
+ * the battle song once the fight heats up (MUSIC.heat, EncounterScene). Each screen asks for its
+ * track as it opens (Screen.music, EncounterScene). Web Audio loops a decoded buffer
  * with no gap at the seam, which an <audio loop> element does not. Volume, fades and the battle
  * music's level and loop points are MUSIC in the data file. A sound effect with `duck` dips the
  * music through `duck`, a gain of its own after the volume, so the two never fight.
@@ -39,6 +40,8 @@ export class Music {
   private muted = false;
   /** The track the screen showing asks for. */
   private wanted: Track = 'theme';
+  /** How long the crossfade to it takes. */
+  private fadeMs: number = MUSIC.crossfadeMs;
   private readonly buffers: Partial<Record<'theme' | 'battle', AudioBuffer>> = {};
   private voice: Voice | null = null;
 
@@ -58,9 +61,10 @@ export class Music {
     void this.load('theme').then(() => this.load('battle'));
   }
 
-  /** Play `track` from now on, crossfading from the one sounding. Called by each screen as it opens. */
-  play(track: Track) {
+  /** Play `track` from now on, crossfading from the one sounding over `fadeMs`. Called by each screen as it opens. */
+  play(track: Track, fadeMs: number = MUSIC.crossfadeMs) {
     this.wanted = track;
+    this.fadeMs = fadeMs;
     this.sync();
   }
 
@@ -100,7 +104,7 @@ export class Music {
     const track = this.target();
     if (!ctx || !master || !track || this.voice?.track === track) return;
     const now = ctx.currentTime;
-    const fade = MUSIC.crossfadeMs / 1000;
+    const fade = this.fadeMs / 1000;
     const old = this.voice;
     if (old) {
       old.gain.gain.cancelScheduledValues(now);
