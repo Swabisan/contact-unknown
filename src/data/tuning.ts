@@ -378,6 +378,46 @@ export const GHOSTS = {
   },
 };
 
+/** One side of the guided first fight: its hull class, its hull, and its deck in the order it is dealt, first card first. */
+export interface TutorialSide {
+  hullClass: HullClassId;
+  hull: number;
+  deck: CardId[];
+}
+
+/** A commit the tutorial's enemy plays: its cards by name, and its Thrust (+1 in, −1 out, 0 none). */
+export interface TutorialPlay {
+  cards: CardId[];
+  thrust: -1 | 0 | 1;
+}
+
+/**
+ * The guided first fight (SPEC, Screen, Tutorial; src/client/tutorialFight.ts): the same fight every
+ * time. Both decks are dealt in this order and never shuffled, and each deck has just the cards the
+ * fight draws, so neither runs out. The enemy plays `plays`, one a turn; the steps choose yours.
+ * Change a card or a number here and tests/tutorial.test.ts says whether the script still plays.
+ */
+export const TUTORIAL: { you: TutorialSide; enemy: TutorialSide & { persona: PersonaId; plays: TutorialPlay[] } } = {
+  you: {
+    hullClass: 'frigate',
+    hull: 16,
+    deck: ['swarm', 'torpedo', 'pointDefense', 'web', 'railgun', 'swarm', 'laser', 'lance', 'autocannon', 'deflector', 'evasive', 'jammer'],
+  },
+  enemy: {
+    hullClass: 'frigate',
+    persona: 'marrow',
+    hull: 30,
+    deck: ['swarm', 'railgun', 'laser', 'lance', 'deflector', 'autocannon', 'swarm', 'scan', 'torpedo', 'web', 'railgun', 'pointDefense'],
+    plays: [
+      { cards: ['swarm', 'railgun'], thrust: 0 }, // from Long: both land on turn 3
+      { cards: ['autocannon'], thrust: 0 }, // from Long: lands on turn 4
+      { cards: ['deflector'], thrust: 0 }, // against your missiles landing on turn 3
+      { cards: ['laser'], thrust: 1 }, // the Web holds it, so the move won't dodge your Railgun
+      { cards: ['lance'], thrust: 0 },
+    ],
+  },
+};
+
 export const UI_TIMING = {
   resolvePauseMs: 600, // pause after each exchange resolves
   watchPauseMs: 900, // extra pause per step in ?watch mode (AI vs AI)
@@ -441,6 +481,12 @@ export const UI_TIMING = {
     flipGapMs: 140, // between one of their cards turning and the next
     holdMs: 800, // the face-off staying up after their last card turns, before the turn resolves on screen
     awayMs: 380, // the face-off clearing: your cards to your discard pile, theirs back into their ship
+  },
+  // The guided first fight's steps (src/client/TutorialOverlay.ts).
+  tutorial: {
+    fadeMs: 220, // a step's dim and sentence fading in after the fight has played on screen
+    nudgeMs: 260, // the sentence's box shaking when you try something the step doesn't ask for
+    spotPulseMs: 1400, // one breath of the frame round the part of the screen a step points at
   },
 };
 

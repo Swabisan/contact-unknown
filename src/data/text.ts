@@ -47,6 +47,17 @@ export const TEXT = {
     callsignNote: 'When a run ends, your ship and deck fly on under this name, and other players may meet them.',
     /** The button that rolls another callsign: about 20 characters fit it. */
     reroll: 'NEW CALLSIGN  C',
+    /** The button that opens the guided first fight, and its key in the footer, after `footer`. */
+    tutorial: '[write: button: play the tutorial, key T]',
+    footerTutorial: '[write: footer: T tutorial]',
+    /** A first launch, nothing saved yet: START RUN offers the tutorial first. */
+    offer: {
+      title: '[write: heading: first time here?]',
+      text: '[write: one guided fight teaches the game a turn at a time; offered once, never forced, and it touches no run or score]',
+      tutorial: '[write: button: play the tutorial, key T]',
+      start: '[write: button: skip it and start a run, key Space]',
+      footer: '[write: footer: T tutorial, Space start a run, Esc back]',
+    },
   },
 
   /**
@@ -137,6 +148,84 @@ export const TEXT = {
     fightOn: 'Opponents get stronger each encounter.',
     extract: 'End your run, stash a card reward.',
     destroyed: 'Forfeit loot, start a new run.',
+  },
+
+  // ── The guided first fight (src/client/tutorialFight.ts) ─────────
+  tutorial: {
+    /**
+     * Each step's sentence, shown beside the part of the screen it points at, in the order the
+     * fight reaches them (TUTORIAL_STEPS). Several steps may share one. Any step's sentence may use
+     * any of these slots: {card} the card the step names; {band} the band the ships are in; {to} the
+     * band your draft takes them to if they hold still; {hand} the hand size; {energy} and {max}
+     * energy a turn and the cap; {toll} the disengage toll where the ships are; {hp} the enemy's hull.
+     */
+    steps: {
+      // Turn 1, at Long.
+      contact: '[write: a contact at {band} range; your sensors show only its hull class, and more as you close]',
+      bands: '[write: the three range lines, Long, Medium and Close; each weapon kind hits hardest in its own band: missiles at Long, kinetic at Medium, energy at Close]',
+      hand: '[write: your hand: {hand} cards, refilled every turn]',
+      energy: '[write: your energy: {energy} more each turn, kept up to {max}; each card costs the pips in its corner]',
+      hover: '[write: point at the {card} to read it]',
+      details: '[write: its details: the damage at each band, the band you are in boxed, and when its shot lands]',
+      projection: '[write: the viewport shows what it would do: where the shot flies, its damage, and the turns until it lands]',
+      pick: '[write: pick the {card}: press its number or click it]',
+      spendAll: '[write: a turn plays as many cards as your energy covers; spend it all: pick the {card} too]',
+      commit: '[write: commit: your cards go face-down, and so do theirs; Space]',
+      faceOff: '[write: the face-off: both commits turn over at once and resolve together]',
+      inFlight: '[write: shots in flight: theirs fall toward you, yours climb toward them; the number is the damage, the ring the turns until it lands]',
+      // Turn 2.
+      incoming: '[write: two of their shots land next turn, a missile and a kinetic slug; each wears the icon of the card that stops it, lit when you hold that card]',
+      inspect: '[write: open your deck inspector: press I or click your deck]',
+      inspector: '[write: your whole deck, your draw pile and your discard, grouped so the draw order stays hidden; I or Esc closes it]',
+      keepEnergy: '[write: fire one more {card} from {band}, and keep the rest of your energy: unspent energy carries over, and next turn you need it]',
+      commitAgain: '[write: commit, Space]',
+      // Turn 3: both their shots land.
+      bothLand: '[write: both their shots land this turn, and your missiles land on them]',
+      pointDefense: '[write: Point Defense shoots down the hardest missile landing on you: pick the {card}]',
+      dodge: '[write: a move of your own dodges the hardest kinetic shot landing on you: Thrust in, E]',
+      dashed: '[write: the dashed box: your move takes the fight to {to} if they hold still; their move counts too, so it is a forecast, not a fact]',
+      web: '[write: at Medium their moves can dodge your kinetic shots too; a Web holds them so their moves won’t dodge next turn: pick the {card}]',
+      railgun: '[write: the {card} hits hardest at Medium and lands next turn, while the Web holds them]',
+      commitAll: '[write: all your energy is spent: commit]',
+      stopped: '[write: Point Defense shot their missile down, and your move dodged their slug]',
+      webbed: '[write: the Web landed: next turn their Thrust costs more, and their moves won’t dodge]',
+      // Turn 4, at Medium.
+      deckList: '[write: at {band} your sensors show their deck list]',
+      closeIn: '[write: their slug lands this turn: Thrust in again, to dodge it and close to Close]',
+      lance: '[write: energy hits hardest at Close and lands at once: pick the {card}]',
+      pinned: '[write: they moved, but the Web held them: your Railgun hit]',
+      identified: '[write: at {band} your sensors identify the pilot and show their hand]',
+      // Turn 5, at Close.
+      threat: '[write: the threat number: the most their hand could launch at this band this turn]',
+      disengage: '[write: when the threat is more than you can take, Disengage, D, escapes every shot in flight but gives up the win; its toll in hull rises as you close: {toll} here]',
+      finish: '[write: they have {hp} hull left: pick the {card}]',
+      finishToo: '[write: and the {card}: from Close a kinetic shot lands at once]',
+      shield: '[write: raise a {card} against what they fire back]',
+      // After the fight.
+      won: '[write: enemy destroyed; both ships took their damage at once]',
+      hull: '[write: in a run your hull never repairs: what you lose stays lost from fight to fight]',
+      loot: '[write: a kill lets you take a card from the wreck and grows your haul; between fights, fight on, or extract to bank the haul as your score and stash a card for your next run]',
+      start: '[write: that is the game: start your first run]',
+    },
+    /** Under a step's sentence: what goes on to the next step. {card}: the card it names. */
+    hints: {
+      next: '[write: Space or click goes on]',
+      hover: '[write: point at the {card}, or reach it with the arrow keys]',
+      pick: '[write: press the {card}’s number, or click it]',
+      thrust: '[write: press E, or click IN]',
+      inspect: '[write: press I, or click your deck]',
+      uninspect: '[write: press I or Esc]',
+      commit: '[write: press Space, or click COMMIT]',
+      start: '[write: Space starts a run]',
+    },
+    /** In place of the hint when you try something the step doesn't ask for. {hint}: the step's hint. */
+    nudge: '[write: says that is not this step; then: {hint}]',
+    /** Which step this is, of how many. */
+    counter: '{n}/{total}',
+    /** At the corner of every step's sentence. */
+    leave: '[write: Esc leaves the tutorial]',
+    /** The last step's button. */
+    startRun: '[write: button: start a run, key Space]',
   },
 
   /** When a shot lands, from its flight time: the how-to-play panel and the card details both say it so. */
