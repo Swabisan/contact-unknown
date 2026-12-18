@@ -81,15 +81,10 @@ export const TEXT = {
     button: 'CREDITS',
     title: 'CREDITS',
     close: 'Esc or a click closes',
-    /** Each credit: what they made (in capitals), their name, a line under it, and a link a click opens ('' for none). */
+    /** Each credit: the words before the name, the name (large), and a link under it a click opens ('' for none). */
     entries: [
-      {
-        role: 'BATTLE MUSIC',
-        name: 'Carver Frazier',
-        note: 'Sandevistan Shuffle, used with permission',
-        link: 'https://soundcloud.com/carver_frazier',
-      },
-      { role: 'DESIGN, CODE, ART AND THEME MUSIC', name: 'Michael Swanson', note: '', link: '' },
+      { lead: 'Developed by', name: 'Michael Swanson', link: 'https://github.com/Swabisan' },
+      { lead: 'Sandevistan Shuffle, by', name: 'Carver Frazier', link: 'https://soundcloud.com/carver_frazier' },
     ],
   },
 
