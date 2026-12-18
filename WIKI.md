@@ -133,7 +133,7 @@ Mixed: kinetic guns at Medium, with Tackle, a missile, and lasers for a brawler 
 
 A missile boat: stays at Long and lands its volleys two turns out. It holds Long with Thrust, so a brawler with an Afterburner can still reach it.
 
-- **Hull:** 12
+- **Hull:** 13
 - **Core** (always in the deck): Deflector, Point Defense, Swarm Missile ×2, Torpedo ×2
 - **Pool:** the other 6 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Hard Reverse 1 (9%), Station Keep 1 (9%), Active Scan 1 (9%), Jammer 1 (9%), Deflector 1 (9%), Aegis Screen 2 (18%), Point Defense 1 (9%), Swarm Missile 1 (9%), Torpedo 1 (9%), Railgun 1 (9%)
 - **Core weapons together deal:** 26 at Long, 14 at Medium, 6 at Close
@@ -142,7 +142,7 @@ A missile boat: stays at Long and lands its volleys two turns out. It holds Long
 
 A tackle ship: Webs and Scramblers keep the enemy from running, and kinetic guns grind it down at Medium.
 
-- **Hull:** 18
+- **Hull:** 17
 - **Core** (always in the deck): Autocannon, Railgun ×2, Pulse Laser, Web, Scrambler
 - **Pool:** the other 6 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Evasive Roll 1 (6%), Station Keep 1 (6%), Target Lock 1 (6%), Jammer 1 (6%), Deflector 2 (12%), Point Defense 3 (18%), Autocannon 1 (6%), Railgun 1 (6%), Pulse Laser 2 (12%), Siege Lance 1 (6%), Web 1 (6%), Tractor 1 (6%), Scrambler 1 (6%)
 - **Core weapons together deal:** 11 at Long, 20 at Medium, 13 at Close
@@ -200,7 +200,7 @@ A captain is a playstyle: the numbers the AI decides by. It scores every commit 
 
 A run strings encounters together with one random build. Hull lost in a fight stays lost: nothing repairs it, so your hull is the run's clock.
 
-- **Your hull:** 3× your hull class's: Corvette 36, Frigate 48, Monitor 36, Interdictor 54, Ironclad 39.
+- **Your hull:** 3× your hull class's: Corvette 36, Frigate 48, Monitor 39, Interdictor 51, Ironclad 39.
 - **Contacts:** their max hull is 3× their class's, and they arrive with 15%–25% of it, as if mid-run.
 - **Ghosts:** when the game has a ghost server, from encounter 2 on, 50% of contacts are a real player's build from a run that ended, flown by the AI with a captain drawn as an NPC's is, on the same hull scale. Close names the pilot by callsign, as it would a person.
 - **A kill:** your streak goes up by 1, your haul grows by what the encounter pays, and you may take one of 4 different cards drawn at random from their deck into yours. A pick not taken lapses at the next jump.
