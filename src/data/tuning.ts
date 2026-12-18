@@ -450,8 +450,11 @@ export interface SoundDef {
 /** Synthesized sound effects (src/client/sfx.ts), tried out in the sound lab (`npm run sound-lab`). */
 const SOUND_TABLE = {
   launch: { from: 520, to: 880, ms: 160, noise: 0.2, volume: 0.25 },
-  hit: { from: 140, to: 50, ms: 260, noise: 0.7, volume: 0.5 },
-  hitEnemy: { from: 260, to: 120, ms: 180, noise: 0.5, volume: 0.3 },
+  hitMissile: { from: 110, to: 35, ms: 420, noise: 0.8, volume: 0.5, wave: 'sawtooth', bright: 3, click: 0.6, body: 0.9, hold: 30, drive: 0.4, echo: 0.3, vary: 0.05, weight: 1, duck: 0.6 }, // a missile reaching your hull: a boom
+  hitKinetic: { from: 320, to: 70, ms: 170, noise: 0.6, volume: 0.45, bright: 5, click: 1, body: 0.4, hold: 8, drive: 0.5, echo: 0.15, vary: 0.06, weight: 1, duck: 0.4 }, // a kinetic shot reaching your hull: a crack
+  hitEnergy: { from: 1800, to: 220, ms: 260, noise: 0.35, volume: 0.3, wave: 'sawtooth', bright: 6, click: 0.3, body: 0.2, hold: 20, drive: 0.6, echo: 0.2, vary: 0.05, weight: 1, duck: 0.4 }, // an energy weapon reaching your hull: a sizzle
+  hitEnemy: { from: 260, to: 120, ms: 180, noise: 0.5, volume: 0.3 }, // your shot reaching their hull
+  deflect: { from: 1500, to: 1250, ms: 280, noise: 0.1, volume: 0.2, wave: 'triangle', click: 0.5, echo: 0.4, vary: 0.05 }, // a shot the shield stops all of, on either ship
   shield: { from: 1200, to: 900, ms: 140, noise: 0, volume: 0.18 },
   intercept: { from: 900, to: 300, ms: 120, noise: 0.6, volume: 0.3 },
   dodge: { from: 400, to: 700, ms: 200, noise: 0.4, volume: 0.2 },
@@ -465,7 +468,7 @@ const SOUND_TABLE = {
   deal: { from: 1800, to: 1100, ms: 45, noise: 0.6, volume: 0.06 }, // a card landing in your hand
   flip: { from: 500, to: 1300, ms: 90, noise: 0.5, volume: 0.12 }, // one of their cards turning face-up
   threat: { from: 120, to: 50, ms: 320, noise: 0.35, volume: 0.35 }, // one of their weapons turning face-up
-};
+} satisfies Record<string, SoundDef>;
 export type SoundId = keyof typeof SOUND_TABLE;
 export const SOUNDS: Record<SoundId, SoundDef> = SOUND_TABLE;
 

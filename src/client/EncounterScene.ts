@@ -26,6 +26,7 @@ import {
   type CardId,
   type HullClassId,
   type RangeIndex,
+  type SoundId,
   type WeaponKind,
 } from '../data/tuning';
 import { bestRange, counters, damageAt, firesAt, flightByBand, flightOf, launchDamage, rangesOf } from '../rules/cards';
@@ -201,6 +202,14 @@ interface ShotMark {
 }
 
 type HitEvent = Extract<GameEvent, { type: 'hit' }>;
+
+/** A shot your hull takes sounds like its kind; one the shield stops all of rings, on either ship. */
+const HIT_SOUND: Record<WeaponKind, SoundId> = { missile: 'hitMissile', kinetic: 'hitKinetic', energy: 'hitEnergy' };
+function hitSound(ev: HitEvent, onYou: boolean): SoundId {
+  if (ev.damage <= ev.blocked) return 'deflect';
+  return onYou ? HIT_SOUND[CARDS[ev.card].kind!] : 'hitEnemy';
+}
+
 type RevealedEvent = Extract<GameEvent, { type: 'revealed' }>;
 /** What a card in the face-off did, shown under it: the shot it launched, its Tackle landing, or nothing in range. */
 type Outcome = Extract<GameEvent, { type: 'launched' | 'tackled' | 'outOfRange' }>;
@@ -2158,7 +2167,7 @@ export class EncounterScene extends Phaser.Scene {
         this.dodge(ev.target === me, ev.card);
         return beat;
       case 'hit':
-        this.sfx.play(ev.target === me ? 'hit' : 'hitEnemy');
+        this.sfx.play(hitSound(ev, ev.target === me), ev.damage - ev.blocked);
         this.shotLands(ev, ev.target === me);
         return beat;
       case 'identified':
