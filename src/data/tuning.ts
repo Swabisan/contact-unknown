@@ -344,7 +344,7 @@ export interface RunDef {
 
 export const RUN: RunDef = {
   hullScale: 3,
-  contact: { hullScale: 3, arriveMin: 0.25, arriveMax: 0.4 },
+  contact: { hullScale: 3, arriveMin: 0.15, arriveMax: 0.25 },
   haul: { first: 100, growth: 1.3 },
   stash: true,
   lootChoices: 4,
