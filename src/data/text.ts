@@ -428,7 +428,7 @@ export const TEXT = {
   /** Choosing the ship a run starts in: after START RUN, and after the destroyed screen. */
   ship: {
     title: 'CHOOSE YOUR SHIP',
-    intro: 'Pick the ship your run starts in. Its deck is rolled from its class, and nothing repairs its hull until the run ends.',
+    intro: 'Pick your ship. Each ship has a different playstyle. Stashed cards will be added to your deck.',
     /** On a ship's tile, under its name: its run hull. */
     hull: 'HULL {hull}',
     /** Under the picked ship's name: its run hull and how many cards its deck holds. */
