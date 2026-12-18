@@ -24,6 +24,10 @@ import { createServer } from 'vite';
 const FRAME_MS = 1000 / 60; // one frame of the game clock
 const VIEWPORT = { width: 1280, height: 720 }; // the game's size (src/client/main.ts), one pixel per pixel
 const TURN_LIMIT_MS = 120_000; // game time to wait for the next turn before giving up
+/** Spaces the title and ship screens may take before a run starts: START, the tutorial offer's Space, LAUNCH, and spare. */
+const MENU_KEYS = 5;
+/** Game time to wait for a menu screen to close after a Space: one that stays (the title's offer) gets another. */
+const MENU_WAIT_MS = 2000;
 const REAL_LIMIT_MS = 180_000; // real time to wait for any one step before giving up
 const FIREFOX_START_MS = 30_000;
 const BOOT_LIMIT_MS = 30_000; // real time for the game to boot and a scene to load its files
@@ -274,12 +278,13 @@ function installClock(seed, frameMs, bootLimitMs) {
 
 /**
  * Where the encounter screen is: 'turn' when turn `turn` is waiting for commits (for your
- * commit, outside watch mode), 'over' when the result is up, 'title' while the game waits on its
- * title for a run to start, else null. It reads the scenes through the dev hook in
+ * commit, outside watch mode), 'over' when the result is up, 'title' or 'ship' while the game
+ * waits on its title or ship screen for a run to start, else null. It reads the scenes through the dev hook in
  * src/client/main.ts; if the scenes' fields change, change this.
  */
 function probe(turn, watch) {
   if (window.__game?.scene?.isActive?.('title')) return 'title';
+  if (window.__game?.scene?.isActive?.('ship')) return 'ship';
   const scene = window.__game?.scene?.getScene?.('encounter');
   const view = scene?.view;
   if (!view) return null;
@@ -499,6 +504,7 @@ async function main() {
     // Turn by turn up to the last one wanted. Every turn gets the same keys and the same settle,
     // shot or not, so a turn's picture doesn't depend on which other turns are shot.
     const last = o.end ? MAX_TURNS : o.turns.at(-1);
+    let menuKeys = 0; // Spaces pressed on the title and ship screens
     for (let turn = 1; turn <= last; turn++) {
       const at = await inPage(
         `(turn, watch, limit) => window.__shots.until(() => (${probe})(turn, watch), limit)`,
@@ -506,13 +512,14 @@ async function main() {
         o.watch,
         TURN_LIMIT_MS,
       );
-      if (at === 'title') {
-        // The game opens on its title: start a run as a player would, once the title takes keys,
-        // then wait for the title to close (on the next frame) before looking for the turn.
+      if (at === 'title' || at === 'ship') {
+        // The game opens on its title, which on a first launch offers the tutorial (Space again
+        // goes on to the run), and START opens the ship screen, where Space launches the class
+        // picked. Answer each as a player would, once it takes keys; the next look finds the turn.
+        if (++menuKeys > MENU_KEYS) throw new Error(`Space on the ${at} screen did not start a run`);
         await settle();
         await press([' ']);
-        const left = await inPage(`(limit) => window.__shots.until(() => !window.__game.scene.isActive('title'), limit)`, TURN_LIMIT_MS);
-        if (left === 'timeout') throw new Error('Space on the title did not start a run');
+        await inPage(`(scene, limit) => window.__shots.until(() => !window.__game.scene.isActive(scene), limit)`, at, MENU_WAIT_MS);
         turn--;
         continue;
       }
