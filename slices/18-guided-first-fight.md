@@ -1,5 +1,5 @@
 ---
-status: building
+status: review
 branch: slice/18-guided-first-fight
 worktree: .worktrees/18-guided-first-fight
 port: 5191
@@ -48,7 +48,161 @@ Players learn this game by doing it, and the screen now carries a lot: range lin
 - The owner has an uncommitted rewrite of the title's pitch stashed on main. Not yours; the title's layout just needs to fit their words when they land.
 
 ## Hand-back
-<Builder: what changed, how to see it (port, seed, what to look at), the evidence, the critic's findings.>
+
+**How to see it.** `npm run dev` in this worktree, http://localhost:5191. Press T or click TUTORIAL on the title. To see the first-launch offer, clear the site's localStorage (or open `?screen=first`), then press Space or START RUN. Esc leaves at any step. Under `npm run dev`, `?screen=tutorial&step=N` opens step N (from 0; the box's counter shows N+1/42), with the steps before it played for you.
+
+**What changed.**
+- `TUTORIAL` in tuning.ts holds the fight as data: both builds, each deck in the order it's dealt, and the enemy's five commits. `UI_TIMING.tutorial` holds the overlay's three timings.
+- `src/client/tutorialFight.ts` (no Phaser) is the fight and its 42 steps.
+  - It lays each deck in the draw pile in its listed order, so the deck order is fixed without a rules option. Each deck holds just the 12 cards the fight draws, so neither deck reshuffles, and the test checks the random stream is never drawn from.
+  - The enemy is a scripted `Controller`.
+- `src/client/tutorialGuide.ts` (no Phaser) walks the steps.
+  - Each step belongs to one moment of one turn (the prompt, the face-off, the resolution, the fight's end), and may wait for a driver event (`launched`, `dodged` by a move, `tackled`, a pinned `hit`, `identified`).
+  - A step then waits for Space or a click, or for the action it asks for. Any other action is refused, and the box shakes with the nudge sentence in place of the hint.
+- `src/client/TutorialOverlay.ts` dims everything but the step's spot (a breathing frame), with the step's box beside it: counter, Esc link, sentence, hint.
+- `EncounterScene` only gained hooks:
+  - Each input asks the guide first.
+  - The fight waits on the guide at the face-off, after each resolution and at the end.
+  - A pinned card's details stay up.
+  - It plays with no run, so the result's CONTINUE does nothing and the last step's START A RUN goes on.
+  - Brace, Redraw, Disengage and Thrust out are never asked for, so they always nudge. H, M and P still work.
+- Title: a TUTORIAL button under START RUN, and T. On a first launch (nothing saved under the banked key), Space or START RUN first shows an offer box: TUTORIAL (T), START RUN (Space), Esc back.
+  - `bankedStore` saves `tutorial: 'offered'` when a run or the tutorial starts, and `'done'` when it is finished. Done stays done.
+  - The tutorial never touches the run, streak, haul or best score.
+  - Finishing goes to a new run's first fight. Esc goes back to the title (flow.ts, `tutorialScreen`).
+- `scripts/shots.mjs`: `--screen tutorial --query step=N`, and screen file names carry their query.
+
+**The fight, proposed for your approval.** You: frigate, hull 16. Enemy: frigate, Kesh Marrow (the reckless captain; the script flies it, not the AI), hull 30. Its hull is above the run's range, so the fight lasts five turns. The rules' log:
+- **T1, Long.** You: Swarm Missile and Torpedo (all 6 energy). They: Swarm Missile and Railgun, all landing T3.
+- **T2, Long.** You: one Swarm Missile, keeping 5 energy. They: Autocannon, landing T4.
+- **T3.** You: Point Defense, Thrust in, Web, Railgun. They: Deflector.
+  - Range goes Long to Medium.
+  - Your Swarm (3 blocked) and Torpedo deal 10.
+  - Point Defense downs their Swarm, and your move dodges their Railgun.
+  - The Web lands, and your Railgun launches (7, lands T4).
+- **T4.** You: Thrust in, Siege Lance. They: Thrust in, Pulse Laser.
+  - Range goes Medium to Close.
+  - Your move dodges their Autocannon.
+  - Your Railgun hits for 7, pinned: they moved, but the Web held them.
+  - Your Swarm hits for 4 and your Lance for 6. Their Laser hits you for 3.
+  - Both pilots are identified.
+- **T5, Close.** You: Pulse Laser, Autocannon, Deflector. They: Siege Lance.
+  - Their 3 hull goes.
+  - Their Lance hits you for 3 (3 blocked).
+  - You win at 10/16.
+
+**The steps, proposed for your approval.** Every step's sentence is a placeholder in `TEXT.tutorial.steps`; its words below say what it must convey. Slots any step may use: {card}, {band}, {to}, {hand}, {energy}, {max}, {toll}, {hp}.
+
+| # | Turn, moment | Points at | Waits for | Sentence (`steps.…`) |
+|---|---|---|---|---|
+| 0 | T1 prompt | viewport | next | `contact`: a contact at {band}; sensors show only its hull class, more as you close |
+| 1 | T1 prompt | range lines | next | `bands`: Long, Medium, Close; each weapon kind hits hardest in its own band |
+| 2 | T1 prompt | your hand | next | `hand`: {hand} cards, refilled every turn |
+| 3 | T1 prompt | energy | next | `energy`: {energy} a turn, kept up to {max}; a card costs its pips |
+| 4 | T1 prompt | Swarm Missile | hover it | `hover`: point at the {card} to read it |
+| 5 | T1 prompt | its details | next | `details`: damage at each band, your band boxed, when it lands |
+| 6 | T1 prompt | viewport | next | `projection`: the viewport shows the shot, its damage and turns to land |
+| 7 | T1 prompt | Swarm Missile | pick it | `pick`: pick the {card}: its number or a click |
+| 8 | T1 prompt | Torpedo | pick it | `spendAll`: a turn plays all your energy covers; pick the {card} too |
+| 9 | T1 prompt | COMMIT | commit | `commit`: cards go face-down, theirs too |
+| 10 | T1 face-off | viewport | next | `faceOff`: both commits turn over and resolve together |
+| 11 | T1 resolved, on your launch | shots in flight | next | `inFlight`: theirs fall, yours climb; damage, and the ring is turns to land |
+| 12 | T2 prompt | shots landing on you | next | `incoming`: a missile and a slug land next turn; each wears its counter's icon |
+| 13 | T2 prompt | deck button | open the inspector | `inspect`: press I or click your deck |
+| 14 | T2 prompt | the inspector | close it | `inspector`: deck, draw pile, discard; draw order hidden |
+| 15 | T2 prompt | Swarm Missile | pick it | `keepEnergy`: fire one more from {band}, keep the rest: energy carries over |
+| 16 | T2 prompt | COMMIT | commit | `commitAgain` |
+| 17 | T3 prompt | shots landing on you | next | `bothLand`: both their shots land now, and your missiles on them |
+| 18 | T3 prompt | Point Defense | pick it | `pointDefense`: it shoots down the hardest missile landing on you |
+| 19 | T3 prompt | IN | Thrust in | `dodge`: your own move dodges the hardest kinetic shot landing on you |
+| 20 | T3 prompt | the Railgun's dashed box | next | `dashed`: your move takes the fight to {to} if they hold still: a forecast |
+| 21 | T3 prompt | Web | pick it | `web`: their moves dodge your kinetic shots too; a Web holds them next turn |
+| 22 | T3 prompt | Railgun | pick it | `railgun`: hardest at Medium, lands next turn, while the Web holds |
+| 23 | T3 prompt | COMMIT | commit | `commitAll`: all your energy is spent |
+| 24 | T3 resolved, on your move's dodge | viewport | next | `stopped`: Point Defense downed the missile, your move dodged the slug |
+| 25 | T3 resolved, on your Tackle | the "On them" line | next | `webbed`: their Thrust costs more next turn, and their moves won't dodge |
+| 26 | T4 prompt | their deck list | next | `deckList`: at {band} sensors show their deck |
+| 27 | T4 prompt | IN | Thrust in | `closeIn`: their slug lands now: Thrust in to dodge it and close |
+| 28 | T4 prompt | Siege Lance | pick it | `lance`: energy hits hardest at Close and lands at once |
+| 29 | T4 prompt | COMMIT | commit | `commitAgain` |
+| 30 | T4 resolved, on your pinned hit | viewport | next | `pinned`: they moved, but the Web held them |
+| 31 | T4 resolved, on identifying | their hand | next | `identified`: at {band} sensors identify the pilot and show their hand |
+| 32 | T5 prompt | threat number | next | `threat`: the most their hand could launch at this band |
+| 33 | T5 prompt | DISENGAGE | next | `disengage`: escapes every shot in flight, gives up the win, toll {toll} here |
+| 34 | T5 prompt | Pulse Laser | pick it | `finish`: they have {hp} hull left |
+| 35 | T5 prompt | Autocannon | pick it | `finishToo`: from Close a kinetic shot lands at once |
+| 36 | T5 prompt | Deflector | pick it | `shield`: raise it against what they fire back |
+| 37 | T5 prompt | COMMIT | commit | `commitAgain` |
+| 38 | end | result box | next | `won`: destroyed; both ships took their damage at once |
+| 39 | end | your hull | next | `hull`: in a run your hull never repairs |
+| 40 | end | (centered) | next | `loot`: a kill gives a card and grows the haul; fight on, or extract to bank it |
+| 41 | end | (centered) | START A RUN | `start`: that's the game: start your first run |
+
+It covers the slice's whole first-pass list. Two choices are worth your look:
+- The disengage step only points at the button. Disengaging in the tutorial would end it without the win, so the step teaches it without asking for it.
+- The run's loot and jump screens aren't walked. The last steps say what they do, and the first real fight shows them.
+
+**Every placeholder** (`grep -n '\[write:' src/data/text.ts`):
+- `TEXT.title.tutorial`: button: play the tutorial, key T.
+- `TEXT.title.footerTutorial`: footer: T tutorial.
+- `TEXT.title.offer`:
+  - `title`: heading: first time here?
+  - `text`: one guided fight teaches the game a turn at a time; offered once, never forced, touches no run or score.
+  - `tutorial`: button, key T.
+  - `start`: skip it and start a run, key Space.
+  - `footer`: T tutorial, Space start a run, Esc back.
+- `TEXT.tutorial.steps`: the 40 sentences in the table (`commitAgain` serves four steps).
+- `TEXT.tutorial.hints`, under the sentence, saying what goes on:
+  - `next`: Space or click goes on.
+  - `hover`: point at the {card}, or reach it with the arrows.
+  - `pick`: press the {card}'s number or click it.
+  - `thrust`: E or IN.
+  - `inspect`: I or click your deck.
+  - `uninspect`: I or Esc.
+  - `commit`: Space or COMMIT.
+  - `start`: Space starts a run.
+- `TEXT.tutorial.nudge`: "that's not this step", then {hint}.
+- `TEXT.tutorial.leave`: Esc leaves the tutorial.
+- `TEXT.tutorial.startRun`: button: start a run, key Space.
+- `TEXT.tutorial.counter` is `{n}/{total}`, not prose, so it is no placeholder.
+
+**Evidence.**
+- `npm run typecheck`: clean.
+- `npm test`: 16 files, 200 tests.
+- `npm run build`: passes.
+- `npm run wiki`: WIKI.md unchanged.
+- `tests/tutorial.test.ts` (8 tests) walks all 42 steps with the scripted enemy and a simulated player, and checks:
+  - each step shows once, in order, and the guide finishes;
+  - each step refuses a stray action with a nudge;
+  - every commit validates, with no `commitRejected`, and you win by hull on T5;
+  - the taught events happen: the missile shot down, the dodge by a move, the Tackle, the pinned Railgun hit, the identification, the kill;
+  - no shuffle happens;
+  - `tutorialAt(N)` survives a JSON round-trip and matches a replay for every step;
+  - every step has a sentence.
+- `tests/flow.test.ts` adds three tests: the first-launch offer, the tutorial touching no run and Esc going back to the title, and finishing saving done and starting a run with the best score kept.
+- `tests/state.test.ts` is untouched and passes.
+- Screenshots, all text 12px or more:
+  - `npm run shots -- --screen tutorial --query step=0`: the contact.
+  - `--query step=5`: the details, pinned.
+  - `--query step=20`: the Railgun's dashed box.
+  - `--query step=25`: the Web's "On them" line.
+  - `--query step=32`: the threat.
+  - `--query "step=18&palette=greybox"`: the greybox reads.
+  - `--screen first`: the title with the TUTORIAL button.
+
+**Critic.** None run: main's slices/README.md says builders run no critic now.
+
+**Known limits.**
+- Tuning a card or hull TUTORIAL uses can break the script. `tests/tutorial.test.ts` says which step or turn fails. TUTORIAL stays out of the dev panel's roots, since its numbers are a script, not balance.
+- A returning player whose browser has nothing saved (who never extracted) gets the offer once.
+- `--screen first` shoots the title before the offer opens. The offer needs a key press, and `--screen` refuses `--keys`.
 
 ## For main
-<Builder: SPEC changes you want, follow-up slices, anything you noticed outside this slice.>
+
+- **SPEC, Screen, Tutorial:** add the offer semantics. A first launch with nothing saved offers it before the first run. Starting a run or the tutorial marks it offered, and finishing marks it done. The title's TUTORIAL (T) opens it any time, and it touches no run. It ends by starting a run.
+- **SPEC, Controls:** T opens the tutorial from the title. Esc leaves it.
+- **scripts/shots.mjs** is main's tooling, and a builder changed it: `--screen tutorial` waits on the fight scene's `tutorialReady`, and screen file names now carry `--query` (`screen-tutorial-step-20-seed-1.png`). Worth a look.
+- **Slice 19 and the title:** this slice puts TUTORIAL under START RUN (y 634) and adds `footerTutorial` to the footer. Whichever merges second fits its cheat-sheet button around them.
+- **Follow-ups, if you want them:**
+  - Let `--screen` open the title's offer (a `?offer` sample, or `--keys` with `--screen`).
+  - Have the loot screen's first visit point at the loot pick, after the tutorial.
