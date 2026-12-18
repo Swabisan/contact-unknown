@@ -35,6 +35,8 @@ export interface TitleData {
 const OFFER = { w: 560, buttonW: 250, buttonH: 50, pad: 28 };
 
 const LEFT = { x: 40, w: 420 };
+/** The TUTORIAL button's width, beside START RUN. */
+const TUTORIAL_W = 150;
 const T = TEXT.title;
 
 export class TitleScene extends Screen<TitleData> {
@@ -67,10 +69,10 @@ export class TitleScene extends Screen<TitleData> {
       y = note.y + note.height;
     }
 
-    // Laid out from the bottom, since the stash card's panel is as tall as its card needs: the
-    // tutorial, START RUN above it, the stash above that, your best score, and the ship in the room left.
-    const tutorialY = 634;
-    const startY = tutorialY - 10 - 50;
+    // Laid out from the bottom, since the stash card's panel is as tall as its card needs:
+    // START RUN with the tutorial beside it, the stash above them, your best score above that, and
+    // the ship in the room left.
+    const startY = 624;
     const stashH = d.stash ? cardPanelHeight(this, d.stash, LEFT.w) : 84;
     const stashY = startY - 14 - stashH;
     this.label(x, stashY - 20, T.stash, 13, P.dim);
@@ -107,8 +109,9 @@ export class TitleScene extends Screen<TitleData> {
     if (room >= 60) this.ship(null, P.enemy, x + LEFT.w / 2, y + room / 2, Math.min(1.7, room / 100));
 
     if (!this.offering) {
-      this.button('btn:start', x, startY, LEFT.w, 50, T.start, 'main', () => this.start(), 18);
-      this.button('btn:tutorial', x, tutorialY, LEFT.w, 40, T.tutorial, 'idle', () => this.tutorial(), 15);
+      const startW = LEFT.w - TUTORIAL_W - 10;
+      this.button('btn:start', x, startY, startW, 50, T.start, 'main', () => this.start(), 18);
+      this.button('btn:tutorial', x + startW + 10, startY, TUTORIAL_W, 50, T.tutorial, 'idle', () => this.tutorial(), 15);
     }
     this.footer(this.offering ? T.offer.footer : [T.footer, T.footerTutorial].join('   '));
 
