@@ -1,5 +1,5 @@
 ---
-status: building
+status: review
 branch: slice/22-live-pvp
 worktree: .worktrees/22-live-pvp
 port: 5195
@@ -85,7 +85,45 @@ Multiplayer was deferred, not cut (the owner, 2026-12-16). Ghosts (slice 14) wer
   4. deploy notes.
 
 ## Hand-back
-<Builder: what changed, how to see it (port, seed, what to look at), and the evidence.>
+**Partial, at the owner's request (2026-12-18):** step 1 of 4 (matching, and a fight the server runs, tested headless) is built and handed back so main can merge it before a refactor. Steps 2–4 (the client playing a remote fight, the queue and timer on screen, deploy notes) are not built; For main says where they stand. Merging this changes nothing a player sees: no client code calls `/pvp` yet, so the game plays exactly as today.
+
+**The owner's decisions** (AskUserQuestion, 2026-12-18; they shape steps 2–3):
+1. **Hiding the pilot, the wait:** *same wait every jump.* FIGHT ON plays a jump transition that lasts the queue's time for every fight, matched or not, so the wait never tells.
+2. **The lock-in tell:** *fake timing, no indicator.* With a PvP server live, NPC and ghost commits wait a random human-like time from the round's start (`PVP.think`), so the reveal never comes the instant you commit. No "enemy has committed" indicator.
+3. **The WebSocket server:** *the `ws` package*, as a server-only dependency bundled into `dist-server/server.mjs`, so deploying is still one file.
+
+**What changed**
+- `src/data/tuning.ts`: `PVP` (matchWithin 3, waitMs 10000, onTime 0.5, turnMs 30000, stepMs 20000, think 2500–12000 ms, server limits). The dev panel shows it as "Live PvP". WIKI.md doesn't print it, so `npm run wiki` changed nothing.
+- `src/rules/pvp.ts`: `PvpEntry` (callsign, hull class, cards, the encounter about to start, the run's hull), `checkEntry` (`checkGhost` plus a whole hull from 1 to the class's run hull: all the server trusts), `asAnswer` (a commit or redraw from the wire), and the protocol both ends speak (`ToServer`, `ToClient`).
+- `src/rules/run.ts`: `runHull`; `applyResult` now reads the encounter's end for one side (`encounterEnd`) and hands it to `applyEnd`, which a client with only its view will call. Behavior unchanged; the run tests pass as before.
+- `src/ai/thinking.ts`: `thinking(controller)`, committing no sooner than a person's time into each round (a redraw still comes at once). The server's takeover AI uses it now; NPC fights will in step 3.
+- `src/server/match.ts`: the matching rule as plain functions (`mayMeet`, `partnerFor`, `join`, `expire`, `leave`).
+- `src/server/pvpFight.ts`: one fight. It builds the Encounter from both entries (`{ kind: 'human', callsign }` pilots, run hulls) and runs it with `runEncounter`. Each side gets only `viewFor`/`eventsFor` of its own side; after a kill, the winner's last step also carries the loser's deck (`enemyDeck`), and nothing else the view hides is sent. The driver waits for both screens to play each step ('ready', at most `PVP.stepMs`), so the round timer starts fairly. A prompt not answered within `PVP.turnMs` of the round's first one commits nothing and sends `timeUp`; a redraw gets a second prompt on the same round timer. A dropped player's ship is flown by the captain of a persona from their tier, on human timing capped at the round timer, and nobody is told.
+- `src/server/lobby.ts`: connections in, queue, match, fight. Matched players are told their side and `startIn` (`PVP.waitMs`: both fights start when the later player's jump ends); an unmatched one gets `noMatch` and is closed; bad entries, silent connections and connections past `maxPlayers` are refused with a code.
+- `src/server/pvpSocket.ts`: ws at `/pvp` on the ghost server's HTTP server, for the pages that may call `/ghosts` (`originAllowed`), with a message size cap and a ping to drop vanished connections. `server.ts` attaches it. `node.d.ts` types the `upgrade` event and the part of ws used.
+- `vite.config.ts`: the SSR build bundles ws (`ssr.noExternal`) and writes `dist-server/licenses.md` (ws's MIT notice), as the game build does for Phaser.
+- `package.json`: `ws` ^8.23.4 in devDependencies (bundled, so the server needs no node_modules).
+- CLAUDE.md's layout names the new files.
+
+**How to see it.** Nothing on screen yet. `npm run server` logs "live PvP at /pvp". To watch the queue answer, with the server running in another terminal: a Node client that joins with a seed ghost's build (as in the smoke test below) gets `queued` at once and `noMatch` 10 s later.
+
+**Evidence**
+- `npm run typecheck`, `npm test` (278 tests, 21 new), `npm run build` and `npm run build:server` pass.
+- `tests/pvp.test.ts`: the matching rule (pairs within 3, nobody farther, the longest waiting first, a wait running out); the entry check; a whole fight between two fake clients flown by AI captains over six seeds, each client's run taking its end through `applyEnd` and a kill's winner getting the loser's deck; nothing sent to a side ever holds the encounter's private keys (`ships`, `deck`, `pilots`, `rng`, `commits`), the enemy's hand or deck list before sensors show them, or the enemy's callsign before that side identifies them; a fight held at Long where no card only the enemy holds ever reaches the other side; a redraw's second prompt with a new hand on the same timer; the round timer (no answer → `timeUp`, an empty commit, round 2 asks again, a late answer ignored); the AI taking over a dropped ship to the end with nothing more sent to the dropped side; the lobby (matching, oldest first, `noMatch`, refusals, a queued player leaving, a matched player's ship handed to the AI).
+- `tests/pvpSocket.test.ts`: two Node WebSocket clients (the client browsers share) matched over a real ws server and playing a fight to the end; a lone client told `noMatch`; a message past the limit closing the connection (1009); which origins and paths may upgrade.
+- The built file, run by hand: `PORT=8799 node dist-server/server.mjs`, and a client joining with a seed ghost's build printed `0.0s {"t":"queued"}`, `10.0s {"t":"noMatch"}`, `closed`.
+- No new sentences for the player: step 1 adds no text, so there are no `[write: …]` placeholders yet.
 
 ## For main
-<Builder: SPEC changes you want, follow-up slices, anything you noticed outside this slice.>
+**The rest of this slice (steps 2–4), for whoever continues it after the refactor.** Its Done-when still holds for them; the decisions above are made. The plan as it stood:
+- **Step 2, the client plays a remote fight.** A `src/client/pvp.ts` beside `ghosts.ts`: a `PvpClient` on the same base URL as the ghost server (http(s) → ws(s), path `/pvp`), whose queue call never rejects and resolves to *offline* (no server, can't connect: play today's game at once, no wait), *none* (queued, nobody came: the contact `nextEncounter` gives, after the same wait) or *match* (a `RemoteFight`: its side, its messages in order, `answer(seq, a)`, `ready(seq)`). In EncounterScene, the `onEvent` handler in `startEncounter` becomes a method taking the player's side (it hard-codes side 0 in about six places: `view(0)`, `events(0)`, `ev.target === 0`, `applyResult(this.run, e, 0)`; the rest of the scene already reads `v.side`). A remote fight feeds it the server's steps and answers 'ready' when each has played; a prompt goes through a `LocalController`, as local input does, and its answer is sent. The run advances with a small `startPvp(run)` (status fighting, encounter + 1, ghost kept) and takes the end through `applyEnd` with the last view's hull and the step's `enemyDeck`.
+- **Step 3, the queue, the timer and the decisions.** A jump-transition scene between FIGHT ON (and the ship screen's launch) and the fight, only when a server is configured. Its length: a match starts at `startIn` from the 'matched' message; an unmatched jump ends at `waitMs` with chance `PVP.onTime`, else up to `waitMs` later, matching a matched player whose partner joined later (see Noticed, 1). With a server live, NPC and ghost controllers are wrapped in `thinking`. The round timer shows while a prompt is open (`ms` from the prompt); `timeUp` drops the prompt and says so. New words as `[write: …]` placeholders: the jump transition, the round timer, time running out, a lost connection.
+- **Step 4, deploy notes** in scripts/README.md, The ghost server: WebSockets need a host and proxy that pass upgrades (`/pvp`) and TLS (wss://, since itch serves HTTPS); a Cloudflare Quick Tunnel carries them; Render's free tier sleeps; Railway or a VPS stays up.
+
+**SPEC changes wanted** (Multiplayer), once the client is built: the queue as built (every jump waits the same, `PVP.waitMs` plus the matched-start rule), the round timer's numbers, NPCs taking a person's time to commit when a server is live, and the lock-in indicator left out (CLAUDE.md, Spec changes not yet applied, can drop that item then).
+
+**Noticed**
+1. **The same-wait rule needs a tail.** Two players are matched when the later one joins, and their fight can only start when the later one's jump ends, so the earlier one's jump runs up to twice `waitMs`. To keep that from telling, unmatched jumps should vary the same way: half end at `waitMs`, the rest run up to `waitMs` longer (`PVP.onTime`, already in tuning.ts). Mean jump about 12.5 s. Proposed to the owner in the step-1 check-in; not yet confirmed.
+2. **The hull bar tells a human from Long.** NPC and ghost contacts arrive at 15–25% of max hull (`RUN.contact`) so a fight takes about 5 rounds; a player arrives with their run hull, usually far higher. That names a human before Close does, and PvP fights will run longer. Changing it is a change to the run's rules (out of this slice's scope): the owner's call.
+3. **Your own connection dropping mid-fight.** The server's AI flies your ship to the end, but your client never learns the result. Proposal: the fight ends for you as if you had disengaged with no toll, at the hull you last saw, and the result box says the connection was lost. The alternative, counting it as destroyed, punishes a real network drop. Not yet confirmed by the owner.
+4. **npm in the sandbox:** `npm install` fails with EROFS on `~/.npm/_cacache`; `npm install --cache "$TMPDIR/npm-cache"` works. `npm ci` reads the cache and is fine.
