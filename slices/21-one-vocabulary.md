@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/21-one-vocabulary
 worktree: .worktrees/21-one-vocabulary
 port: 5194
 started: 2026-12-18
+merged: 2026-12-18
 ---
 # The game calls each mechanic by one name, the owner's, and a test keeps it that way
 
