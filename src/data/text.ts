@@ -100,11 +100,11 @@ export const TEXT = {
     /** Beside each step's glyph, in resolveTurn's order (src/rules/encounter.ts): about 10 characters a line, two lines. */
     steps: {
       disengage: 'DISENGAGE',
-      maneuvers: 'MOVE',
+      maneuvers: 'THRUST',
       sensors: 'SCAN',
       shields: 'DEFEND',
-      weapons: 'Attack',
-      hull: 'New Round',
+      weapons: 'ATTACK',
+      hull: 'END ROUND',
     },
     /** Drawn bright, after your energy going from full to none: one line, about 60 characters. */
     spendAll: 'You may store a maximum of 6 energy to play actions. \nActions are cards or abilities.',
@@ -115,13 +115,13 @@ export const TEXT = {
     stoppedBy: 'STOPPED BY',
     shieldsOnly: 'only shields',
     /** After the card that stops kinetic shots, beside a move's glyph, while moving dodges them: about 14 characters. */
-    orMove: 'Move',
+    orMove: 'THRUST',
     /** A kind's share of a card's damage at a band. */
     shares: { full: 'full', none: '—', half: '½', quarter: '¼', threeQuarters: '¾', over: '×{factor}', percent: '{percent}%' },
     /** The disengage row's words, after its toll at each band: one line, about 55 characters. */
-    escape: 'Escaping damages your hull and skips the fight',
+    escape: 'Escaping skips the fight but damages your hull.',
     /** The sensors row's head, beside the eye, about 16 characters. What each band shows is TEXT.fight.reveals. */
-    sensors: 'Scan',
+    sensors: 'SCAN',
     /** The shields row's head, beside a shield, about 16 characters. */
     shields: 'DEFEND',
     /** After Brace and the shield cards' names: one line, about 45 characters. */
@@ -171,7 +171,7 @@ export const TEXT = {
       pick: 'Play the {card}.',
       spendAll: 'You may play every card your energy covers in one turn. Spend it all: play the {card} too.',
       commit: 'Commit. Your cards go face-down, and so do theirs.',
-      faceOff: 'The face-off: both commits turn over at once and resolve together.',
+      faceOff: 'The face-off: all cards turn over at once and resolve together.',
       inFlight: 'Shots in flight. Each shows its damage, and the ring counts the turns until it lands.',
       // Turn 2.
       incoming: 'Two of their shots land next turn: a missile and a kinetic slug. Each wears the icon of what stops it, lit when you hold that card.',
@@ -197,12 +197,12 @@ export const TEXT = {
       identified: 'At {band} your sensors identify the pilot and show their hand.',
       // Turn 5, at Close.
       threat: 'The threat: the most damage their hand could launch at you this turn.',
-      disengage: 'If the threat is more than you can take, disengage. You escape every shot in flight but give up the win, and it costs hull: {toll} here, more the closer you are.',
+      disengage: 'If the threat is more than you can take, disengage. At the cost of some damage, you escape every incoming attack. Escaping forfeits any loot.',
       finish: 'They have {hp} hull left. Play the {card}.',
       finishToo: 'And the {card}: from Close, a kinetic shot lands at once.',
       shield: 'Raise a {card} against what they fire back.',
       // After the fight.
-      won: 'Enemy destroyed. Both commits resolve together, so their last shot still hit you.',
+      won: 'Enemy destroyed. Both attacks resolve together, so their last shot still hit you.',
       hull: 'Your hull. In a run it never repairs: what you lose stays lost, fight after fight.',
       loot: 'A kill lets you take a card from the wreck, and grows your haul. Between fights, fight on, or extract to bank your haul as your score and stash a card for your next run.',
       start: "That's the game. Start your first run.",
