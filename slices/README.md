@@ -42,7 +42,7 @@ status: draft
 - <SPEC sections, files likely involved, decisions already made, known pitfalls.>
 
 ## Hand-back
-<Builder: what changed, how to see it (port, seed, what to look at), the evidence, the critic's findings.>
+<Builder: what changed, how to see it (port, seed, what to look at), and the evidence.>
 
 ## For main
 <Builder: SPEC changes you want, follow-up slices, anything you noticed outside this slice.>
@@ -79,17 +79,12 @@ When the Done-when holds:
 
 1. Typecheck, tests and the build pass. Don't rebase onto main, even if it has moved: bringing slices together is main's job, at merge time.
 2. Show it working: observe the Done-when and record the evidence: tests, sim output, screenshots from the shared tool ([This project](#this-project)). Look at the screenshots yourself. In **Hand-back**, give the command that took them, so the owner can take the same ones.
-3. Run the different-family critic on your diff, as two separate commands, each the whole of its Bash call:
-   - `git diff main...HEAD --output=.critic.diff`
-   - the critic command in [This project](#this-project), exactly as written.
-
-   The second runs outside the sandbox, through an exemption in the owner's settings that matches that one command line and nothing else. Never add a pipe, `&&`, `;`, `cd` or redirect to it: the exemption would no longer match, and must not. In **Hand-back**, list every finding as fixed (with the commit) or rejected (with the reason). If the critic can't reach the model, say so and go on; don't work around it.
-4. Fill in **Hand-back** and **For main**, set the slice's status to `review`, and commit.
-5. Tell the owner it's ready to play, with the command to run in a terminal in your worktree (`npm run dev`, which serves on the slice's port) and what to look at. Don't leave a server running for them; they can't reach it.
+3. Fill in **Hand-back** and **For main**, set the slice's status to `review`, and commit.
+4. Tell the owner it's ready to play, with the command to run in a terminal in your worktree (`npm run dev`, which serves on the slice's port) and what to look at. Don't leave a server running for them; they can't reach it.
 
 ## The gate
 
-The owner's explicit approval, after playing the branch on its port, is the only gate. The builder's evidence and the critic's findings support it; they don't replace it. No session merges a slice until the owner says so in their own words.
+The owner's explicit approval, after playing the branch on its port, is the only gate. The builder's evidence supports it; it doesn't replace it. No session merges a slice until the owner says so in their own words.
 
 ## Merging
 
@@ -158,7 +153,6 @@ Untracked (`.git/info/exclude`) and main-only; builders never see it. It is the 
 ## This project
 
 - `npm run dev` takes its port from its folder (vite.config.ts): Vite's default, 5173, in the main checkout, and 5173 + NN in `.worktrees/NN-slug`, where it fails rather than take another port. The owner runs it in a terminal in the worktree.
-- The critic command: `python3 /home/swabisan/dev/notes/critic-test/critic.py .critic.diff --kind diff`. It sends the diff to a local Ollama model and prints its findings; `.critic.diff` is in .gitignore. The owner's `~/.claude/settings.json` lists this exact line under `sandbox.excludedCommands`, since a sandboxed command can't reach Ollama on 127.0.0.1:11434. Until that entry exists, the critic step fails to connect.
 - Checks: `npm run typecheck` and `npm test` (slice:merge runs both), and `npm run build` at hand-back.
 - The owner writes every sentence the player reads (CLAUDE.md rule 2): a builder puts a `'[write: …]'` placeholder in src/data/text.ts for each new sentence, and lists them in Hand-back so the owner can write them.
 - WIKI.md is generated from tuning.ts. When a merge conflicts in it, don't resolve it by hand: settle tuning.ts first, then run `npm run wiki` in the merge folder and continue.
