@@ -32,7 +32,8 @@ const tolls = () => cheatSheet().disengage.tolls.map((t) => t.toll);
 describe('how to play: the cheat sheet', () => {
   it('sets out the turn: draw, commit, reveal, then the steps it resolves in, in order', () => {
     const t = cheatSheet().turn;
-    expect([t.commit, t.reveal, t.resolve, t.spendAll]).toEqual([H.commit, H.reveal, H.resolve, H.spendAll]);
+    expect([t.commit, t.reveal, t.resolve]).toEqual([H.commit, H.reveal, H.resolve]);
+    expect(t.spendAll).toBe(fill(H.spendAll, { max: TUNING.energyMax }));
     expect(t.steps.map((s) => s.step)).toEqual(['disengage', 'maneuvers', 'sensors', 'shields', 'weapons', 'hull']);
     expect(t.steps.map((s) => s.label)).toEqual(RESOLVE_STEPS.map((s) => H.steps[s]));
   });

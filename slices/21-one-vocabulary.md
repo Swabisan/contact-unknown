@@ -94,7 +94,7 @@ The ask is architectural. Once the owner settles the vocabulary, it is written d
 | Tackle | **Tackle**; its verb **hold** | pin | |
 | Defending | **defend** (the step); **shield**, **block** | guard | |
 
-**The guard.** `tests/terms.test.ts` reads every string the player sees (the whole text file, card names and filled-in card text, hull `about` lines, persona blurbs, and the cheat sheet's filled-in words) and fails on a retired word, naming the sentence: `fight.status.turn: "turn" (the glossary says "round")`. It strips slots and names (cards, hulls, personas, ranges, callsigns) first, and skips each term's allowed phrases. `KEEP` lists a retired word that is right where it stands (4 entries, each with its reason). `NOT_YET` lists the owner's sentences still to rewrite (8 entries, below); the test also fails when one goes stale, so once you rewrite a sentence it tells you to take its entry out. The test's own cases check the matcher: case, slots, "turn over", "T plays the tutorial", "the enemy commits nothing".
+**The guard.** `tests/terms.test.ts` reads every string the player sees (the whole text file, card names and filled-in card text, hull `about` lines, persona blurbs, and the cheat sheet's filled-in words) and fails on a retired word, naming the sentence: `fight.status.turn: "turn" (the glossary says "round")`. It strips slots and names (cards, hulls, personas, ranges, callsigns) first, and skips each term's allowed phrases. `KEEP` lists a retired word that is right where it stands (4 entries, each with its reason). `NOT_YET` lists the owner's sentences still to rewrite (empty now, since the flagged sentences are fixed; keep it for the next time a word is retired before its sentence is rewritten); the test also fails when an entry goes stale, so once you rewrite a sentence it tells you to take its entry out. The test's own cases check the matcher: case, slots, "turn over", "T plays the tutorial", "the enemy commits nothing".
 
 **What changed in the text.** About 60 term swaps in sentences Claude or builders wrote: every "turn" to "round" (status line `ROUND 3`, the log's `R3` and `lands R5`, card text "this round", "in 2 rounds"); "card" to "action" where any action was meant (the status line, two tutorial steps); `INTERCEPTED` to `SHOT DOWN` and Point Defense's "Destroy" to "Shoot down"; "launched" to "fired" in the log; "runs" to "disengages" in two persona blurbs; "pins" to "holds" (Corvette); "exchange" to "round"; `COMMIT REJECTED` to `ACTIONS REJECTED`. Your SENSORS replaced SCAN on the step and the row. The resolving status line now reads its words from the panel's step names (`help.steps`), so the two can't drift: "Resolving: disengage, thrust, sensors, defend, attack…".
 
@@ -104,22 +104,26 @@ The ask is architectural. Once the owner settles the vocabulary, it is written d
 - `log.redraw`: "Redraw: discards the hand and draws {drawn} new cards" → "Redraw: draws {drawn} new cards, then discards the old hand". The rule draws first, so the old cards can't come straight back.
 - `HULLS.interdictor.about`: "A tackle ship: Webs and Scramblers keep the enemy from running, …" → "A Tackle ship: Webs and Scramblers hold the enemy, …". A Web doesn't stop a disengage; only a Scrambler does.
 
-**Your sentences, not edited: drift and proposed fixes.** The first seven are in `NOT_YET` in the glossary (eight entries, since item 2 has two retired words); take an entry out when you rewrite its sentence.
-1. `help.incoming`: "Take 4 damage in 2 turns." Writes both numbers in (rule 2), and says turns. The sheet now fills `{damage}` and `{turns}`: *"Take {damage} damage in {turns} rounds."*
-2. `help.shieldsNote`: "Certain actions (Point Defense) cancel the next attack. These effects are stackable." Point Defense shoots down the hardest *missile* landing on you that round, not the next attack of any kind (encounter.ts, step 4). Also uses cancel and attack. *"Point Defense shoots down the hardest missile landing this round. All of these stack."*
-3. `help.noRepair`: "When your HP reaches 0…" → *"When your hull reaches 0, your run is finished."*
-4. `help.loot`: "Defeat opponents to loot cards." Only a kill loots; an enemy that disengages gives you the win with no loot. *"Destroy enemies to loot cards."*
-5. `help.fightOn`: "Opponents get stronger each encounter." Enemies toughen only at encounters 3 and 5 (`RUN.tiers`); what grows every encounter is a kill's pay. *"Enemies get stronger, and kills pay more."*
-6. `tutorial.steps.disengage`: "…you escape every incoming attack." → *"…you escape every shot in flight."*
-7. `tutorial.steps.won`: "Both attacks resolve together…" → *"Both ships fire at once, so their last shot still hit you."*
-8. `help.spendAll`: writes the cap "6" in (rule 2). The sheet now fills `{max}`: *"You may store a maximum of {max} energy to play actions."* (The line also has a stray space before its line break.)
-9. `help.draw`: "Draw {hand} cards". The hand refills *to* {hand}: you draw only what you played. *"Draw up to {hand} cards"*.
-10. `help.danger`: "Hover over actions to see effects." Only cards show effects on hover; the ability buttons show nothing (the projection takes a card). *"Hover over cards to see effects."*, or give the abilities a projection (For main).
-11. `help.dashed`: "Different actions may change range." A dashed box marks any number your actions (or a Tractor pull) would change if the enemy holds still: the band, and a weapon's damage with a Target Lock. *"Dashed: what your actions change, if they hold still."*
-12. `help.hold`: "Some actions restrict movement." Only Tackle cards do it, and a Tractor pulls rather than restricts. *"Tackle cards hinder movement next round."*
-13. `help.destroyed`: "Forfeit loot, start a new run." What you lose is the haul (and the ship); loot is the card from a kill. *"Lose your haul, start a new run."*
-14. `ship.intro`: "Stashed cards will be added to your deck." The stash holds one card. *"Your stashed card joins your deck."*
-15. Smaller omissions, true as far as they go: `help.extract` (extracting also banks your haul); `help.escape` (disengaging also gives the enemy the win); `title.pitch` (only a kill loots, and only a destroyed ship starts a new run).
+**Your sentences: drift, and the fixes you asked for (2026-12-18).** I first listed these without editing them; you asked me to apply the fixes, after your own edits to the disengage outcome and the loot line. `NOT_YET` is empty now. Old → new:
+1. `help.incoming`: "Take 4 damage in 2 turns." wrote both numbers in (rule 2) and said turns. → "Take {damage} damage in {turns} round{s:turns}." The sheet fills both from Torpedo at Long.
+2. `help.shieldsNote`: "Certain actions (Point Defense) cancel the next attack." Point Defense shoots down the hardest *missile* landing on you that round, not the next attack of any kind (encounter.ts, step 4). → "Point Defense shoots down a missile as it lands. These effects are stackable." (Shorter than my first draft, which wrapped to three lines on the sheet.)
+3. `help.noRepair`: "When your HP reaches 0…" → "When your hull reaches 0, your run is finished."
+4. `help.loot`: "Defeat opponents to loot cards." Only a kill loots. → "Destroy enemies to loot cards."
+5. `help.fightOn`: "Opponents get stronger each encounter." Enemies toughen only at encounters 3 and 5 (`RUN.tiers`); what grows every encounter is a kill's pay. → "Enemies get stronger, and kills pay more."
+6. `tutorial.steps.disengage`: "…you escape every incoming attack." → "…you escape every shot in flight."
+7. `tutorial.steps.won`: "Both attacks resolve together…" → "Both ships fire at once, so their last shot still hit you."
+8. `help.spendAll`: wrote the cap "6" in (rule 2), with a stray space before the line break. → "You may store a maximum of {max} energy to play actions."
+9. `help.draw`: "Draw {hand} cards". The hand refills *to* {hand}. → "Draw up to {hand}"
+10. `help.danger`: "Hover over actions to see effects." Only cards show effects; the ability buttons show nothing. → "Hover over cards to see effects." (Or give the abilities a projection: For main.)
+11. `help.dashed`: "Different actions may change range." A dashed box marks any number your actions (or a Tractor pull) would change if the enemy holds still. → "Dashed: what your actions change, if they hold still."
+12. `help.hold`: "Some actions restrict movement." Only Tackle cards do. → "Tackle cards hinder movement next round."
+13. `help.destroyed`: "Forfeit loot, start a new run." You lose the haul. → "Lose your haul, start a new run."
+14. `ship.intro`: "Stashed cards will be added to your deck." The stash holds one card. → "Your stashed card joins your deck."
+15. `help.extract`: "End your run, stash a card reward." → "End your run, bank your haul, stash a card."
+16. `help.escape`: "Escaping skips the fight but damages your hull." The enemy gets the win. → "Escaping forfeits the fight and damages your hull."
+17. `title.pitch` left as it is: it is SPEC's pitch, and its drift (only a kill loots, only a destroyed ship starts a new run) is small.
+
+**Your hand edits, two mechanical fixes.** `fight.result.theyPaid` ends in its own period, so `noHaul` lost its trailing one (it read "…nothing left to loot.."). `jump.lootTaken` said "A {card}", which gives "A Autocannon"; it is now " {card} is added to your deck.", filled with `capital(aCard(card))` in flow.ts: "An Autocannon is added to your deck." One drift left as you wrote it: "You may have won" hedges, but in the rules a disengaging enemy hands you the win (`enemyRan`: streak +1, run.ts).
 
 **Also fixed (developer text, a separate commit):** the `moveDodge` comment in tuning.ts still said a move the enemy cancels, or Station Keep holds, dodges; tuning.ts's `RunDef` and run.ts said every encounter draws from a later tier, "won or run"; the dev sample jump screen hard-coded an old outcome sentence and now reads `outcomeText`. The wiki's runs section no longer says the build is random; you choose the hull class now.
 
@@ -131,6 +135,7 @@ The ask is architectural. Once the owner settles the vocabulary, it is written d
   - `--query step=11` and `step=25`: the log's `R1 … fired: 4 damage, lands R3`, `Web lands: Thrust costs +2 next round`, `shot down by Point Defense`, the ring step's "rounds until it lands", and the resolving line.
   - `npm run shots -- --watch --seed 7 --turns 1,3`: `WATCH MODE · AI vs AI · round 3`, the log and the card texts.
   - `npm run shots -- --screen jump`: the drafted next note.
+  - After the fixes to your sentences: `--screen title` (the panel; the Point Defense note on two lines), `--screen ship` (the intro), `--screen tutorial --query step=33` and `step=38` (the disengage and won steps).
 - Everything fits its room.
 - `npm run shots -- --seed 7 --turns 1,3` (play mode) fails on main too: it stops at the title's first-launch tutorial offer (For main).
 

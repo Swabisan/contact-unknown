@@ -244,13 +244,4 @@ export const KEEP: Kept[] = [
  * Hand-back lists each with a proposed fix. The test fails once a word here is gone, so the list
  * only shrinks: take the entry out with the rewrite.
  */
-export const NOT_YET: { path: string; word: string }[] = [
-  { path: 'help.incoming', word: 'turns' },
-  { path: 'help.shieldsNote', word: 'cancel' },
-  { path: 'help.shieldsNote', word: 'attack' },
-  { path: 'help.noRepair', word: 'HP' },
-  { path: 'help.loot', word: 'opponents' },
-  { path: 'help.fightOn', word: 'opponents' },
-  { path: 'tutorial.steps.disengage', word: 'attack' },
-  { path: 'tutorial.steps.won', word: 'attacks' },
-];
+export const NOT_YET: { path: string; word: string }[] = [];

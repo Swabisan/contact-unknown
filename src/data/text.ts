@@ -103,7 +103,7 @@ export const TEXT = {
 
     turnTitle: 'Each Round',
     /** Under a fan of {hand} cards and {energy} energy pips of {max}: about 15 characters a line, two lines. */
-    draw: 'Draw {hand} cards\nGain +{energy} energy',
+    draw: 'Draw up to {hand}\nGain +{energy} energy',
     /** Under your card's back and theirs, left of the buttons: about 14 characters a line, two lines. */
     commit: 'Spend energy on actions',
     /** Under both cards face-up: about 14 characters a line, two lines. */
@@ -120,7 +120,7 @@ export const TEXT = {
       hull: 'END ROUND',
     },
     /** Drawn bright, after your energy going from full to none: one line, about 60 characters. {max}: the energy cap. */
-    spendAll: 'You may store a maximum of 6 energy to play actions. \nActions are cards or abilities.',
+    spendAll: 'You may store a maximum of {max} energy to play actions.\nActions are cards or abilities.',
 
     rangeTitle: 'RANGE AND WEAPONS',
     /** The weapon kinds' table: its column heads, and its words. */
@@ -132,35 +132,35 @@ export const TEXT = {
     /** A kind's share of a card's damage at a band. */
     shares: { full: 'full', none: '—', half: '½', quarter: '¼', threeQuarters: '¾', over: '×{factor}', percent: '{percent}%' },
     /** The disengage row's words, after its toll at each band: one line, about 55 characters. */
-    escape: 'Escaping skips the fight but damages your hull.',
+    escape: 'Escaping forfeits the fight and damages your hull.',
     /** The sensors row's head, beside the eye, about 16 characters. What each band shows is TEXT.fight.reveals. */
     sensors: 'SENSORS',
     /** The shields row's head, beside a shield, about 16 characters. */
     shields: 'DEFEND',
     /** After Brace and the shield cards' names: one line, about 45 characters. */
-    shieldsNote: 'Certain actions (Point Defense) cancel the next attack. These effects are stackable.',
+    shieldsNote: 'Point Defense shoots down a missile as it lands. These effects are stackable.',
 
     screenTitle: 'LEGEND',
     /** Beside a shot in flight at you: about 32 characters a line, two lines. {damage} and {turns}: the shot's damage and rounds until it lands. */
-    incoming: 'Incoming missile. \n"Take 4 damage in 2 turns."',
+    incoming: 'Incoming missile.\n"Take {damage} damage in {turns} round{s:turns}."',
     /** Beside a solid box and a dashed one: about 32 characters a line, two lines. */
-    dashed: 'Different actions may change range.',
+    dashed: 'Dashed: what your actions change, if they hold still.',
     /** Beside a red line: about 32 characters a line, two lines. */
-    danger: 'Hover over actions to see effects.',
+    danger: 'Hover over cards to see effects.',
     /** Beside THREAT: about 32 characters a line, two lines. */
     threat: 'Max potential damage this round.',
 
     /** TACKLE's title is the card type's name (TEXT.types). Beside the hold glyph: about 32 characters a line, two lines. */
-    hold: 'Some actions restrict movement.',
+    hold: 'Tackle cards hinder movement next round.',
 
     runTitle: 'HP / HULL',
     /** Drawn bright on the head's line, beside a hull bar: about 60 characters. */
-    noRepair: 'When your HP reaches 0, your run is finished.',
+    noRepair: 'When your hull reaches 0, your run is finished.',
     /** Beside each screen's name (LOOT, FIGHT ON, EXTRACT, DESTROYED): one line, about 32 characters. */
-    loot: 'Defeat opponents to loot cards.',
-    fightOn: 'Opponents get stronger each encounter.',
-    extract: 'End your run, stash a card reward.',
-    destroyed: 'Forfeit loot, start a new run.',
+    loot: 'Destroy enemies to loot cards.',
+    fightOn: 'Enemies get stronger, and kills pay more.',
+    extract: 'End your run, bank your haul, stash a card.',
+    destroyed: 'Lose your haul, start a new run.',
   },
 
   // ── The guided first fight (src/client/tutorialFight.ts) ─────────
@@ -210,12 +210,12 @@ export const TEXT = {
       identified: 'At {band} your sensors identify the pilot and show their hand.',
       // Turn 5, at Close.
       threat: 'The threat: the most damage their hand could fire at you this round.',
-      disengage: 'If the threat is more than you can take, disengage. At the cost of some damage, you escape every incoming attack. Escaping forfeits any loot.',
+      disengage: 'If the threat is more than you can take, disengage. At the cost of some damage, you escape every shot in flight. Escaping forfeits any loot.',
       finish: 'They have {hp} hull left. Play the {card}.',
       finishToo: 'And the {card}: from Close, a kinetic shot lands at once.',
       shield: 'Raise a {card} against what they fire back.',
       // After the fight.
-      won: 'Enemy destroyed. Both attacks resolve together, so their last shot still hit you.',
+      won: 'Enemy destroyed. Both ships fire at once, so their last shot still hit you.',
       hull: 'Your hull. In a run it never repairs: what you lose stays lost, fight after fight.',
       loot: 'A kill lets you take a card from the wreck, and grows your haul. Between fights, fight on, or extract to bank your haul as your score and stash a card for your next run.',
       start: "That's the game. Start your first run.",
@@ -397,7 +397,7 @@ export const TEXT = {
       bothRan: 'BOTH DISENGAGED',
       /** {noHaul}: in a run, where only a kill pays. */
       theyPaid: 'They paid {toll} hull to get away. You may have won{noHaul}.',
-      noHaul: ', but there\'s nothing left to loot.',
+      noHaul: ', but there\'s nothing left to loot',
       youPaid: 'You got away for {toll} hull. The enemy wins.',
       bothPaid: 'Both ships leave, and nobody wins. You paid {toll} hull.',
       pilot: 'The pilot was {pilot}.',
@@ -550,7 +550,7 @@ export const TEXT = {
   /** Choosing the ship a run starts in: after START RUN, and after the destroyed screen. */
   ship: {
     title: 'CHOOSE YOUR SHIP',
-    intro: 'Pick your ship. Each ship has a different playstyle. Stashed cards will be added to your deck.',
+    intro: 'Pick your ship. Each ship has a different playstyle. Your stashed card joins your deck.',
     /** On a ship's tile, under its name: its run hull. */
     hull: 'HULL {hull}',
     /** Under the picked ship's name: its run hull and how many cards its deck holds. */
@@ -620,8 +620,8 @@ export const TEXT = {
     },
     cost: ' The fight cost you {hull} hull.',
     unhurt: ' You took no damage.',
-    /** After the outcome, once you have looted. */
-    lootTaken: ' A {card} is added to your deck.',
+    /** After the outcome, once you have looted. {card}: the card with "A" or "An". */
+    lootTaken: ' {card} is added to your deck.',
     lootLeft: ' You left its cards behind.',
   },
 
