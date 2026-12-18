@@ -396,7 +396,7 @@ export const TEXT = {
       theyRan: 'ENEMY DISENGAGED',
       bothRan: 'BOTH DISENGAGED',
       /** {noHaul}: in a run, where only a kill pays. */
-      theyPaid: 'They paid {toll} hull to get away. You may have won{noHaul}.',
+      theyPaid: 'They paid {toll} hull to get away. You won{noHaul}.',
       noHaul: ', but there\'s nothing left to loot',
       youPaid: 'You got away for {toll} hull. The enemy wins.',
       bothPaid: 'Both ships leave, and nobody wins. You paid {toll} hull.',
