@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/18-guided-first-fight
 worktree: .worktrees/18-guided-first-fight
 port: 5191
 started: 2026-12-18
+merged: 2026-12-18
 ---
 # A new player learns by playing one guided fight
 
