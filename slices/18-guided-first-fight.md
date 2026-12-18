@@ -91,7 +91,7 @@ Players learn this game by doing it, and the screen now carries a lot: range lin
   - Their Lance hits you for 3 (3 blocked).
   - You win at 10/16.
 
-**The steps, proposed for your approval.** Every step's sentence is a placeholder in `TEXT.tutorial.steps`; its words below say what it must convey. Slots any step may use: {card}, {band}, {to}, {hand}, {energy}, {max}, {toll}, {hp}.
+**The steps, proposed for your approval.** Each step's sentence is in `TEXT.tutorial.steps`; the table gives its gist. Slots any step may use: {card}, {band}, {to}, {hand}, {energy}, {max}, {toll}, {hp}.
 
 | # | Turn, moment | Points at | Waits for | Sentence (`steps.…`) |
 |---|---|---|---|---|
@@ -142,29 +142,18 @@ It covers the slice's whole first-pass list. Two choices are worth your look:
 - The disengage step only points at the button. Disengaging in the tutorial would end it without the win, so the step teaches it without asking for it.
 - The run's loot and jump screens aren't walked. The last steps say what they do, and the first real fight shows them.
 
-**Every placeholder** (`grep -n '\[write:' src/data/text.ts`):
-- `TEXT.title.tutorial`: button: play the tutorial, key T.
-- `TEXT.title.footerTutorial`: footer: T tutorial.
-- `TEXT.title.offer`:
-  - `title`: heading: first time here?
-  - `text`: one guided fight teaches the game a turn at a time; offered once, never forced, touches no run or score.
-  - `tutorial`: button, key T.
-  - `start`: skip it and start a run, key Space.
-  - `footer`: T tutorial, Space start a run, Esc back.
-- `TEXT.tutorial.steps`: the 40 sentences in the table (`commitAgain` serves four steps).
-- `TEXT.tutorial.hints`, under the sentence, saying what goes on:
-  - `next`: Space or click goes on.
-  - `hover`: point at the {card}, or reach it with the arrows.
-  - `pick`: press the {card}'s number or click it.
-  - `thrust`: E or IN.
-  - `inspect`: I or click your deck.
-  - `uninspect`: I or Esc.
-  - `commit`: Space or COMMIT.
-  - `start`: Space starts a run.
-- `TEXT.tutorial.nudge`: "that's not this step", then {hint}.
-- `TEXT.tutorial.leave`: Esc leaves the tutorial.
-- `TEXT.tutorial.startRun`: button: start a run, key Space.
-- `TEXT.tutorial.counter` is `{n}/{total}`, not prose, so it is no placeholder.
+**The words.** The slice left every sentence as a `[write: …]` placeholder. On 2026-12-18 the owner asked Claude to write them, so none are left (`grep -n '\[write:' src/data/text.ts` finds nothing). They are Claude's drafts in the game's voice, so reword any of them; no test reads their words. Where they are:
+- `TEXT.title`:
+  - `tutorial`: the TUTORIAL  T button.
+  - `footerTutorial`: "T plays the tutorial".
+  - `offer`: the first-launch box (FIRST TIME?, a two-line pitch, TUTORIAL  T and START RUN  Space, its footer).
+- `TEXT.tutorial`:
+  - `steps`: 40 sentences; `commitAgain` ("Commit.") serves four steps.
+  - `hints`: the line under each sentence that says what goes on.
+  - `nudge`: "Not yet." before the hint.
+  - `leave`: "Esc leaves".
+  - `startRun`: the last step's button.
+- Screenshots of the longest ones (steps 12, 33, 40, the offer) show they fit their boxes. The offer's shot needed its state flipped for one run, since `--screen` can't press a key.
 
 **Evidence.**
 - `npm run typecheck`: clean.
