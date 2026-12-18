@@ -358,6 +358,26 @@ export const RUN: RunDef = {
   ],
 };
 
+/**
+ * Ghosts (SPEC, Multiplayer; slice 14): a real player's build from an earlier run, flown by the AI
+ * under the callsign it was stored with. A small server (src/server/) stores the build of every run
+ * that ends and hands a few back; the client fetches them ahead of time and hands one to the run
+ * (Run.ghost in src/rules/run.ts). A build with no server address (VITE_GHOSTS_URL) meets none.
+ * First guesses from 2026-12-17, to tune.
+ */
+export const GHOSTS = {
+  from: 3, // the first encounter number whose contact may be a ghost
+  share: 0.33, // from then on, the chance a contact is a ghost, when the run has one at hand
+  timeoutMs: 3000, // the client gives up on the server after this long and plays on without it
+  server: {
+    cap: 500, // builds the server keeps; past this, the oldest goes first
+    handOut: 4, // builds it hands out at a time, those whose run reached nearest the encounter asked about first
+    maxBody: 4096, // bytes: it refuses a longer request body
+    maxCards: 40, // it refuses a longer deck
+    maxReached: 999, // and an encounter number past this
+  },
+};
+
 export const UI_TIMING = {
   resolvePauseMs: 600, // pause after each exchange resolves
   watchPauseMs: 900, // extra pause per step in ?watch mode (AI vs AI)

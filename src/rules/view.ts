@@ -7,7 +7,7 @@ import { CARD_ORDER, TUNING, type CardId } from '../data/tuning';
 import { logLines } from './describe';
 import { buildList, disengageBlock, disengageToll, revealLevel } from './encounter';
 import { threatAt } from './threat';
-import { other, type CardCount, type Encounter, type GameEvent, type PlayerView, type Shot, type ShotView, type Side } from './types';
+import { other, seenPilot, type CardCount, type Encounter, type GameEvent, type PlayerView, type Shot, type ShotView, type Side } from './types';
 
 /** A pile as counts per card, in card order: what it holds, but not in what order. */
 export function countCards(cards: readonly CardId[]): CardCount[] {
@@ -55,7 +55,7 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
     },
     enemy: {
       hullClass: level >= R.hullClass ? them.hullClass : null,
-      pilot: e.identified[side] ? { ...e.pilots[foe] } : null,
+      pilot: e.identified[side] ? seenPilot(e.pilots[foe]) : null,
       hp: them.hp,
       maxHp: them.maxHp,
       startHp: them.startHp,

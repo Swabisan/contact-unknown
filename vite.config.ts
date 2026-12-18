@@ -55,7 +55,7 @@ function devPort(): { port?: number; strictPort?: boolean } {
   return { port: 5173 + Number(slice[1]), strictPort: true };
 }
 
-export default defineConfig({
+export default defineConfig(({ isSsrBuild }) => ({
   // Relative asset paths, so the build works from an itch.io subfolder.
   base: './',
   plugins: [saveTuning()],
@@ -63,4 +63,6 @@ export default defineConfig({
   // Only this checkout's own .worktrees/: a worktree's path runs through main's, and a glob would ignore every file in it.
   server: { ...devPort(), watch: { ignored: [(path: string) => path.startsWith(resolve(root, '.worktrees') + sep)] } },
   test: { exclude: [...configDefaults.exclude, '.worktrees/**'] },
-});
+  // The ghost server (`npm run build:server`, src/server/server.ts) is one .mjs file, so Node runs it as a module wherever it is copied.
+  ...(isSsrBuild ? { build: { rolldownOptions: { output: { entryFileNames: '[name].mjs' } } } } : {}),
+}));

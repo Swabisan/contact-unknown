@@ -6,7 +6,7 @@ import { TEXT } from '../data/text';
 import { CARDS, PERSONAS, RANGE_NAMES, TUNING, type CardDef, type CardId, type RangeIndex, type WeaponKind } from '../data/tuning';
 import { bestRange, counterCard, flightByBand, flightOf, rangesOf, type CardEffect } from './cards';
 import type { Why } from './forecast';
-import { other, type GameEvent, type LogLine, type NamedCard, type Pilot, type Played, type Side } from './types';
+import { other, seenPilot, type GameEvent, type LogLine, type NamedCard, type Pilot, type Played, type Side } from './types';
 import { capital, fill, joinAnd, joinCommas, type SlotValue } from './words';
 
 /**
@@ -50,9 +50,18 @@ function tackleText(id: CardId): string {
   return fill(TEXT.log.webbed, { web: c.web ?? 0 });
 }
 
-/** Who a pilot is: an NPC persona's name, or a human. */
+/** Who a pilot is, as sensors show it (seenPilot): an NPC persona's name, a callsign, or a human. A ghost reads as its callsign. */
 export function describePilot(p: Pilot): string {
-  return p.kind === 'npc' ? fill(TEXT.pilot.npc, { name: PERSONAS[p.persona].name }) : TEXT.pilot.human;
+  const seen = seenPilot(p);
+  if (seen.kind === 'npc') return fill(TEXT.pilot.npc, { name: PERSONAS[seen.persona].name });
+  return seen.callsign ? fill(TEXT.pilot.callsign, { callsign: seen.callsign }) : TEXT.pilot.human;
+}
+
+/** A pilot's name in capitals, for the contact line and the banner when it is identified: a persona's name, a callsign, or HUMAN. */
+export function pilotTag(p: Pilot): string {
+  const seen = seenPilot(p);
+  if (seen.kind === 'npc') return PERSONAS[seen.persona].name.toUpperCase();
+  return seen.callsign ? seen.callsign.toUpperCase() : TEXT.pilot.humanTag;
 }
 
 /** The log line for an event, or null for the events the log leaves out. Its words are TEXT.log's. */

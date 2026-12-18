@@ -7,16 +7,18 @@
  *
  * The run passes from scene to scene as plain data. The best score and stash, which outlast it,
  * are saved by bankedStore.ts when you extract, and the class you launch in when you launch it.
- * No Phaser here, so tests walk the flow.
+ * With a ghost server (ghosts.ts), the title and the end of each fight fetch stored builds for the
+ * run to meet, and a run that ends sends its own. No Phaser here, so tests walk the flow.
  */
 import { TEXT } from '../data/text';
-import { CARDS, RUN, type CardId, type HullClassId } from '../data/tuning';
+import { CARDS, GHOSTS, RUN, type CardId, type HullClassId } from '../data/tuning';
 import { banked, extract, newRun, shipChoices, takeLoot, type Banked, type Run, type RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
 import { fill } from '../rules/words';
-import { loadBanked, loadLastClass, saveBanked, saveLastClass } from './bankedStore';
+import { loadBanked, loadCallsign, loadLastClass, newCallsign, saveBanked, saveLastClass } from './bankedStore';
 import type { DestroyedData } from './DestroyedScene';
 import type { EncounterData } from './EncounterScene';
+import { ghosts } from './ghosts';
 import type { JumpData } from './JumpScene';
 import type { LootData } from './LootScene';
 import { extractedText, outcomeText } from './screenText';
@@ -41,13 +43,24 @@ const best = (n: number) => (n > 0 ? n : null);
 /** The run's next fight. */
 const fight = (run: Run): Next => ({ key: 'encounter', data: { run } satisfies EncounterData });
 
-/** The title, opening the game: the saved best score and stash, and a new run to start. */
+/** Fetch stored builds for the encounter after `encounter`, ahead of time: no ghost comes before GHOSTS.from. */
+const fetchGhosts = (encounter: number) => void ghosts.prefetch(Math.max(GHOSTS.from, encounter + 1));
+
+/** A run is over: send its build, the deck with its loot, under your callsign. Nothing waits on it. */
+function sendBuild(run: Run) {
+  if (!ghosts.on) return;
+  void ghosts.upload({ callsign: loadCallsign(), hullClass: run.build.hullClass, cards: [...run.build.cards], reached: run.encounter });
+}
+
+/** The title, opening the game: the saved best score and stash, your callsign if there are ghosts, and a new run to start. */
 export function titleScreen(note?: string): Next {
   const saved = loadBanked();
+  fetchGhosts(0);
   const data: TitleData = {
     best: best(saved.best),
     stash: RUN.stash ? saved.stash : null,
     note,
+    callsign: ghosts.on ? { name: loadCallsign(), onReroll: newCallsign } : undefined,
     onStart: () => shipScreen(loadBanked()),
   };
   return { key: 'title', data };
@@ -74,6 +87,7 @@ export function shipScreen(saved: Banked): Next {
 
 /** After a fight's result box: destroyed, or loot if a pick is owed, then the jump. */
 export function afterFight(run: Run, outcome: RunOutcome, end: FightEnd): Next {
+  fetchGhosts(outcome.kind === 'destroyed' ? 0 : run.encounter);
   if (outcome.kind === 'destroyed') return destroyedScreen(run, outcome, end);
   const said = outcomeText(outcome);
   return run.loot ? lootScreen(run, said, end) : jumpScreen(run, said);
@@ -107,6 +121,7 @@ function jumpScreen(run: Run, said: string): Next {
     onExtract: (card) => {
       const done = extract(run, card ?? undefined);
       saveBanked(banked(done));
+      sendBuild(done);
       return titleScreen(extractedText(run.encounter, run.haul, run.haul > run.best));
     },
   };
@@ -115,6 +130,7 @@ function jumpScreen(run: Run, said: string): Next {
 
 /** The run is over: what destroyed you, then the ship screen for the next run. */
 function destroyedScreen(run: Run, outcome: RunOutcome, end: FightEnd): Next {
+  sendBuild(run);
   const data: DestroyedData = {
     cause: { card: end.lastHit, hullClass: end.enemy.hullClass, pilot: end.enemy.pilot, mutual: end.mutual },
     streak: run.streak,

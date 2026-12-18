@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
 import { HULLS, RUN, type CardId, type HullClassId } from '../src/data/tuning';
 import { afterFight, titleScreen, type FightEnd } from '../src/client/flow';
+import { ghosts } from '../src/client/ghosts';
 import type { DestroyedData } from '../src/client/DestroyedScene';
 import type { EncounterData } from '../src/client/EncounterScene';
 import type { JumpData } from '../src/client/JumpScene';
@@ -185,5 +186,10 @@ describe('the ship screen', () => {
 describe('the title', () => {
   it('shows no best score before the first extraction', () => {
     expect(opens<TitleData>(titleScreen(), 'title')).toMatchObject({ best: null, stash: null });
+  });
+
+  it('with no ghost server (no VITE_GHOSTS_URL), shows no callsign, and the game never calls out', () => {
+    expect(ghosts.on).toBe(false);
+    expect(opens<TitleData>(titleScreen(), 'title').callsign).toBeUndefined();
   });
 });

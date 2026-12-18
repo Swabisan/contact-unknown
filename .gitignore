@@ -5,3 +5,6 @@ release/
 .critic.diff
 shots/
 lab/
+dist-server/
+ghosts.json
+ghosts.json.tmp

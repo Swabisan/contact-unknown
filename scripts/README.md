@@ -5,6 +5,7 @@ The project's tools. An npm script in `package.json` runs each one; none of them
 | Command | Files | What it's for |
 |---|---|---|
 | `npm run package` | `package-itch.mjs` | Zip the built game for itch.io |
+| `npm run server`, `build:server` | `src/server/server.ts` | Build and run the ghost server |
 | `npm run economy` | `economy.mjs` → `economy-sim.ts` | A good and a bad player through the run loop |
 | `npm run weapons` | `weapons.mjs` → `weapons-sim.ts` | Compare weapon band layouts |
 | `npm run roster` | `roster.mjs` → `roster-sim.ts` | Score each hull class and NPC persona |
@@ -28,6 +29,7 @@ The rest stand alone:
 - `package-itch.mjs`, `slice.mjs` and `progression-mc.mjs` are plain Node. `progression-mc.mjs` uses nothing from `src/`.
 - `shots.mjs` is plain Node too. It starts Vite's dev server, which serves the game, and drives Firefox.
 - `sound-lab.mjs` bundles game code into a page with Vite's `build`, not `runnerImport`: the page runs in a browser, not in Node.
+- The ghost server isn't a script but a program of its own, in `src/server/`: Vite builds it into one file (`vite build --ssr`), and Node runs that ([The ghost server](#the-ghost-server)).
 - `slice-worktrees.py` and its test need only the system Python and its standard library.
 
 ## Simulations
@@ -136,6 +138,40 @@ A Monte Carlo of the redesigned run (SPEC, Open items: progression numbers), whi
 Writes [WIKI.md](../WIKI.md), the reference page of every ship, persona, card and weapon. `wiki-page.ts` builds it from tuning.ts and the rules code that reads it (damage at each range, card text). The captain numbers are described by their comments in tuning.ts's `CaptainDef` interface, so editing one of those comments changes the page.
 
 `tests/wiki.test.ts` imports `wiki()` and fails when WIKI.md doesn't match. After changing tuning.ts, run `npm run wiki` and commit WIKI.md with it. Don't edit WIKI.md by hand.
+
+## The ghost server
+
+`npm run server`
+
+Builds `src/server/server.ts` into one file, `dist-server/server.mjs` (`npm run build:server`), and runs it. It stores the build of every run that ends, under the player's callsign, and hands a few back, so later runs meet them as ghosts (slice 14; SPEC, Multiplayer). The fights still run in the browser: the server is no referee.
+
+To play against it, run `npm run server` in one terminal and `npm run dev` in another: the dev build looks for it at `http://localhost:8787` (`LOCAL_SERVER` in `src/client/ghosts.ts`) unless `VITE_GHOSTS_URL` says otherwise, and `VITE_GHOSTS_URL= npm run dev` turns ghosts off. Ghosts come from encounter 3 on (`GHOSTS` in tuning.ts; set `from` to 1 and `share` to 1 in the tuning panel to meet one in your first fight). With the server stopped, the game plays on against NPCs and shows no error.
+
+**Endpoints**, both at `/ghosts` (`src/server/ghostServer.ts`):
+
+- `POST /ghosts` with a JSON body `{ "callsign", "hullClass", "cards", "reached" }` stores a build: `201 {"stored":true}`. It refuses anything that doesn't fit the game: a callsign the word lists in text.ts don't make, an unknown hull class or card, a deck missing its hull class's core cards or longer than a run reaching `reached` could hold, a body over `GHOSTS.server.maxBody` bytes. A refusal is `400` or `413` with a code, such as `{"error":"callsign"}`.
+- `GET /ghosts?near=N` hands out `GHOSTS.server.handOut` builds, those whose run reached nearest encounter N first.
+
+It keeps the newest `GHOSTS.server.cap` builds in one JSON file, the oldest going first, and starts from the hand-made builds in `src/server/seeds.ts`. A build keeps only those four fields: the server never sees the caller's address, stores no personal data, and logs one line when it starts and nothing per request. Browsers may call it from the itch.io embed (`https://*.itch.zone`) and any local port; any other page gets `403`.
+
+**Settings**, by environment variable:
+
+| Variable | Default | What it sets |
+|---|---|---|
+| `PORT` | `8787` | The port it listens on. |
+| `GHOSTS_FILE` | `ghosts.json` (in the folder it runs from) | The file it keeps the builds in. It writes the file whole and moves it into place, so a crash never leaves half a file. Until the first build is stored it serves the seeds and writes nothing. It won't start over a file it can't read. |
+| `GHOSTS_ORIGINS` | none | More pages that may call it, as comma-separated origins: `https://example.com,https://www.example.com`. |
+
+### Deploying it
+
+1. `npm run build:server`. `dist-server/server.mjs` is the whole server, with tuning.ts, the rules and the callsign word lists built in. It needs only Node, no `npm install`: tried on Node 24, the project's version.
+2. Copy that one file to the host and run it: `PORT=8080 GHOSTS_FILE=/data/ghosts.json node server.mjs`. Put `GHOSTS_FILE` on storage that outlasts a restart or a redeploy: a volume on Fly.io or Railway, a disk on Render, any folder on a VPS. Have the host restart it if it stops (a systemd unit, or the platform's own).
+3. Serve it over HTTPS. itch.io serves the game over HTTPS, so the browser blocks a plain-HTTP server as mixed content. On a VPS, put Caddy in front, which gets the certificate itself; its whole Caddyfile is `ghosts.example.com { reverse_proxy localhost:8080 }`. Fly.io, Render and Railway give HTTPS on their own address.
+4. Check it: `curl https://ghosts.example.com/ghosts?near=3` lists builds.
+5. Build the game with its address: `VITE_GHOSTS_URL=https://ghosts.example.com npm run package`. A release build without it makes no network call.
+6. Play the uploaded game on itch.io with the browser's console open: no CORS errors, and a request to `/ghosts` at the title. If itch.io serves the game from an origin other than `*.itch.zone`, the console names it: add it to `GHOSTS_ORIGINS`.
+
+The server checks builds against the cards, hull classes and word lists built into it. After changing any of those, rebuild and redeploy it along with the game: a build the game sends under new words would be refused by an old server, and a new server drops the stored builds the new rules refuse when it starts.
 
 ## Screenshots
 

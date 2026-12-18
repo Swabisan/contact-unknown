@@ -3,17 +3,19 @@
  * class you choose (or a random one), and a deck rolled from it.
  * Hull lost in a fight stays lost, and nothing repairs it. A kill grows the streak and the haul
  * and owes a loot pick; a forced disengage grows the streak alone. Every encounter, won or run,
- * draws the next contact from a later tier (RUN.tiers in tuning.ts). Extracting banks the haul
- * as score and stashes a card for the next run; dying loses the haul.
+ * draws the next contact from a later tier (RUN.tiers in tuning.ts), or from encounter GHOSTS.from
+ * on, sometimes a ghost: a real player's build the client handed the run (withGhost). Extracting
+ * banks the haul as score and stashes a card for the next run; dying loses the haul.
  *
  * A Run is plain data, like Encounter: JSON.stringify saves it and JSON.parse brings it back
  * (tests/run.test.ts). Each function returns a new Run and leaves the one it was given alone.
  * No DOM here: the client keeps Banked, the part that outlasts a run, in localStorage.
  */
-import { HULLS, RUN, type CardId, type HullClassId, type TierDef } from '../data/tuning';
-import { buildList, newEncounter, rollBuild, rollNpc, type Build, type Combatant } from './encounter';
+import { GHOSTS, HULLS, PERSONAS, RUN, type CardId, type HullClassId, type TierDef } from '../data/tuning';
+import { buildList, newEncounter, rollBuild, rollNpc, type Build, type Combatant, type Hull } from './encounter';
+import { asGhost, type GhostBuild } from './ghost';
 import { mulberry32, pick, rngFrom, shuffle, type Rng, type RngState, type SeededRng } from './rng';
-import { other, type Encounter, type NpcPilot, type Side } from './types';
+import { other, type Encounter, type GhostPilot, type NpcPilot, type Side } from './types';
 
 /** What outlasts a run: the best score banked, and the card stashed for the next run. */
 export interface Banked {
@@ -48,10 +50,19 @@ export interface Run extends Banked {
   loot: CardId[] | null;
   /** The run's random stream: its contacts, and the seed of each encounter's own stream. */
   rng: RngState;
+  /**
+   * A real player's build at hand for the next contact (src/rules/ghost.ts), or null. The client
+   * fetches builds and hands one over (withGhost): the rules make no network call. From encounter
+   * GHOSTS.from on, the next contact is this ghost with chance GHOSTS.share, and meeting it uses it up.
+   */
+  ghost: GhostBuild | null;
 }
 
 /** An NPC contact: a build, its persona, and the hull it arrives with. */
-export type Contact = Combatant & { pilot: NpcPilot; hull: { hp: number; maxHp: number } };
+export type NpcContact = Combatant & { pilot: NpcPilot; hull: Hull };
+/** A ghost contact: a stored player's build, the captain flying it, and the hull it arrives with. */
+export type GhostContact = Combatant & { pilot: GhostPilot; hull: Hull };
+export type Contact = NpcContact | GhostContact;
 
 /** What one encounter did to the run, for the screen to say. */
 export interface RunOutcome {
@@ -134,24 +145,53 @@ export function newRun(banked: Banked, seed: number, hullClass?: HullClassId): R
     best: banked.best,
     stash: banked.stash,
     rng: { ...rng.state },
+    ghost: null,
   };
+}
+
+/**
+ * Hand the run a stored player's build for its next contact (null: none), in place of any it held.
+ * A build checkGhost refuses is dropped, so a run only ever holds one that fits the rules.
+ */
+export function withGhost(run: Run, ghost: GhostBuild | null): Run {
+  return { ...run, ghost: ghost && asGhost(ghost) };
+}
+
+/** The hull a contact of `hullClass` arrives with: on the run's scale, partly damaged as if mid-run. */
+function arriving(hullClass: HullClassId, rng: Rng): Hull {
+  const maxHp = Math.round(HULLS[hullClass].hull * RUN.contact.hullScale);
+  const { arriveMin, arriveMax } = RUN.contact;
+  const hp = Math.max(1, Math.min(maxHp, Math.round(maxHp * (arriveMin + (arriveMax - arriveMin) * rng()))));
+  return { hp, maxHp };
 }
 
 /**
  * The contact at encounter `n`: a hull class and persona from its tier, on the run's hull scale,
  * arriving partly damaged as if mid-run, so its hull bar does not tell an NPC from a player.
  */
-export function rollContact(n: number, rng: Rng): Contact {
+export function rollContact(n: number, rng: Rng): NpcContact {
   const tier = tierAt(n);
   const npc = rollNpc(rng, { hullClass: pick(tier.hulls, rng), persona: pick(tier.personas, rng) });
-  const maxHp = Math.round(HULLS[npc.build.hullClass].hull * RUN.contact.hullScale);
-  const { arriveMin, arriveMax } = RUN.contact;
-  const hp = Math.max(1, Math.min(maxHp, Math.round(maxHp * (arriveMin + (arriveMax - arriveMin) * rng()))));
-  return { ...npc, hull: { hp, maxHp } };
+  return { ...npc, hull: arriving(npc.build.hullClass, rng) };
 }
 
 /**
- * Fight on: the next encounter, with you on side 0 at the run's hull and its contact on side 1.
+ * A ghost as the contact at encounter `n`: the stored build as it was, flown by the captain of a
+ * persona drawn from the encounter's tier, as an NPC's is, and arriving on the same hull scale as
+ * an NPC, so neither its hull bar nor its flying tells it from one before Close names it.
+ */
+export function ghostContact(n: number, ghost: GhostBuild, rng: Rng): GhostContact {
+  const persona = pick(tierAt(n).personas, rng);
+  return {
+    build: { hullClass: ghost.hullClass, cards: [...ghost.cards] },
+    pilot: { kind: 'ghost', callsign: ghost.callsign, captain: PERSONAS[persona].captain },
+    hull: arriving(ghost.hullClass, rng),
+  };
+}
+
+/**
+ * Fight on: the next encounter, with you on side 0 at the run's hull and its contact on side 1:
+ * the run's ghost, from encounter GHOSTS.from on and with chance GHOSTS.share, else an NPC.
  * A loot pick still owed lapses. The encounter has its own random stream, seeded from the run's:
  * run it with rngFrom(encounter.rng), and give its result to applyResult.
  */
@@ -159,7 +199,9 @@ export function nextEncounter(run: Run): { run: Run; encounter: Encounter; conta
   if (run.status !== 'jump') throw new Error(`cannot start an encounter while the run is ${run.status}`);
   const { rng, state } = stream(run);
   const n = run.encounter + 1;
-  const contact = rollContact(n, rng);
+  // The roll draws from the stream only when a ghost could come, so a run without one plays as it always did.
+  const ghost = run.ghost && n >= GHOSTS.from && rng() < GHOSTS.share ? run.ghost : null;
+  const contact: Contact = ghost ? ghostContact(n, ghost, rng) : rollContact(n, rng);
   const seed = Math.floor(rng() * 2 ** 32);
   const you: Combatant = {
     build: { hullClass: run.build.hullClass, cards: [...run.build.cards] },
@@ -167,7 +209,8 @@ export function nextEncounter(run: Run): { run: Run; encounter: Encounter; conta
     hull: { hp: run.hp, maxHp: run.maxHp },
   };
   const encounter = newEncounter([you, contact], mulberry32(seed));
-  return { run: { ...run, status: 'fighting', encounter: n, loot: null, rng: state }, encounter, contact };
+  const next: Run = { ...run, status: 'fighting', encounter: n, loot: null, rng: state, ghost: ghost ? null : run.ghost };
+  return { run: next, encounter, contact };
 }
 
 /** How a finished encounter changes the run, for the ship on side `side`. */

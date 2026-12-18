@@ -42,6 +42,23 @@ export const TEXT = {
     /** Under the name after an extraction. */
     extracted: 'Extracted after {encounters} encounter{s:encounters}: {haul} banked.{newBest}',
     newBest: ' A new best score!',
+    /** Your callsign, shown only when the game has a ghost server (slice 14). */
+    callsign: 'CALLSIGN',
+    callsignNote: 'When a run ends, your ship and deck fly on under this name, and other players may meet them.',
+    /** The button that rolls another callsign: about 20 characters fit it. */
+    reroll: 'NEW CALLSIGN  C',
+  },
+
+  /**
+   * Callsigns (slice 14): the name other players meet your build under, a word from each list
+   * joined by `format`, so there is no free text and nothing to moderate. The ghost server takes
+   * only callsigns these lists make, so changing a word retires the stored builds that use it.
+   * The contact line shows a whole callsign in capitals, where about 30 characters fit.
+   */
+  callsign: {
+    format: '{first} {second}',
+    first: ['Ashen', 'Amber', 'Bitter', 'Cobalt', 'Crimson', 'Distant', 'Frost', 'Grey', 'Hollow', 'Iron', 'Pale', 'Quiet', 'Silent', 'Solar', 'Static', 'Storm'],
+    second: ['Altair', 'Anvil', 'Compass', 'Falcon', 'Heron', 'Hound', 'Kestrel', 'Lantern', 'Moth', 'Needle', 'Pike', 'Polaris', 'Raven', 'Rigel', 'Sextant', 'Vega'],
   },
 
   /** A number that isn't there yet: no best score before your first extraction. */
@@ -409,7 +426,9 @@ export const TEXT = {
   pilot: {
     npc: '{name}, an NPC',
     human: 'a human',
-    /** On the contact line and when identified. */
+    /** A pilot named by callsign: a player, as far as anyone can tell, since a ghost reads the same. */
+    callsign: '{callsign}, a player',
+    /** On the contact line and when identified, for a human with no callsign. */
     humanTag: 'HUMAN',
   },
 

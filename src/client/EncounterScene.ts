@@ -11,13 +11,12 @@
  * encounter at a time, outside any run.
  */
 import * as Phaser from 'phaser';
-import { npcCaptain } from '../ai/captain';
+import { captainFor } from '../ai/captain';
 import { TEXT } from '../data/text';
 import {
   CARDS,
   CARD_ORDER,
   HULLS,
-  PERSONAS,
   RANGE_NAMES,
   TUNING,
   UI_TIMING,
@@ -30,12 +29,12 @@ import {
   type WeaponKind,
 } from '../data/tuning';
 import { bestRange, counters, damageAt, firesAt, flightByBand, flightOf, launchDamage, rangesOf } from '../rules/cards';
-import { cardText, describePilot, pinText } from '../rules/describe';
+import { cardText, describePilot, pilotTag, pinText } from '../rules/describe';
 import { runEncounter } from '../rules/driver';
-import { EMPTY_COMMIT, commitCost, newEncounter, rollNpc, validateCommit } from '../rules/encounter';
+import { EMPTY_COMMIT, commitCost, newEncounter, rollNpc, validateCommit, type Combatant } from '../rules/encounter';
 import { asItStands, forecast, type Forecast, type Why } from '../rules/forecast';
 import { mulberry32, pick, rngFrom } from '../rules/rng';
-import { applyResult, newRun, nextEncounter, type Run, type RunOutcome } from '../rules/run';
+import { applyResult, newRun, nextEncounter, withGhost, type Run, type RunOutcome } from '../rules/run';
 import {
   other,
   type Commit,
@@ -44,7 +43,6 @@ import {
   type GameEvent,
   type Landing,
   type NamedCard,
-  type Pilot,
   type PlayerView,
   type CardCount,
   type ShotView,
@@ -56,6 +54,7 @@ import { fill, joinCommas } from '../rules/words';
 import { loadBanked } from './bankedStore';
 import { drawCardPanel } from './cardPanel';
 import { afterFight } from './flow';
+import { ghosts } from './ghosts';
 import { CARD_TEXT, HAND, cardHeight, handSlot, hoverArea } from './handLayout';
 import { LocalController, type Pending } from './LocalController';
 import { drawCardBack, drawShotMark, NEARING } from './marks';
@@ -70,8 +69,6 @@ import { sfx } from './sfx';
 const F = TEXT.fight;
 /** Why you can't disengage, under your hand. */
 const BLOCKED: Record<DisengageBlock, string> = F.refused;
-/** The pilot on the contact line: an NPC persona's name, or HUMAN. */
-const pilotTag = (p: Pilot) => (p.kind === 'npc' ? PERSONAS[p.persona].name.toUpperCase() : TEXT.pilot.humanTag);
 /** The caption on the static over what your sensors don't show yet: the farthest band that shows it, or none where only a scan does. */
 function needs(level: number): string | undefined {
   const band = ([0, 1, 2] as RangeIndex[]).find((r) => TUNING.reveal.byRange[r] >= level);
@@ -398,7 +395,7 @@ export class EncounterScene extends Phaser.Scene {
     const seed = (Math.random() * 2 ** 32) >>> 0;
     let e: Encounter;
     let npc: ReturnType<typeof rollNpc> | null = null;
-    let them: ReturnType<typeof rollNpc>;
+    let them: Combatant;
     if (this.watch) {
       const roll = mulberry32(seed);
       npc = rollNpc(roll);
@@ -406,14 +403,17 @@ export class EncounterScene extends Phaser.Scene {
       e = newEncounter([npc, them], roll);
     } else {
       if (this.run?.status !== 'jump') this.run = newRun(loadBanked(), seed);
-      const next = nextEncounter(this.run);
+      // A stored player's build the client fetched ahead of time, for the run to meet or not (src/rules/run.ts).
+      const offer = ghosts.offer();
+      const next = nextEncounter(withGhost(this.run, offer));
+      if (offer && next.contact.pilot.kind === 'ghost') ghosts.met(offer);
       this.run = next.run;
       e = next.encounter;
       them = next.contact;
     }
     const rng = rngFrom(e.rng);
-    const me = npc ? npcCaptain(npc.pilot.persona, rng) : new LocalController((p) => this.onPending(p));
-    const enemy = npcCaptain(them.pilot.persona, rng);
+    const me = npc ? captainFor(npc.pilot, rng) : new LocalController((p) => this.onPending(p));
+    const enemy = captainFor(them.pilot, rng);
 
     void runEncounter(e, [me, enemy], rng, {
       onEvent: async (step, view, events) => {

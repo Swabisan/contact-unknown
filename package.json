@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "server": "npm run build:server && node dist-server/server.mjs",
+    "build:server": "vite build --ssr src/server/server.ts --outDir dist-server",
     "package": "npm run build && node scripts/package-itch.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",

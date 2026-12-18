@@ -1,31 +1,30 @@
 /**
- * What outlasts a run, the best score and the stash (Banked in src/rules/run.ts), kept in the
- * browser under one localStorage key (SPEC, Goal), with the hull class you flew last beside them,
- * which the ship screen focuses first and which changes no rule. The run in progress is not
- * saved: a reload starts a new one (LATER.md: saving a run in progress).
+ * What outlasts a run, the best score and the stash (Banked in src/rules/run.ts), and your callsign
+ * (slice 14), kept in the browser under one localStorage key (SPEC, Goal), with the hull class you
+ * flew last beside them, which the ship screen focuses first and which changes no rule. The run in
+ * progress is not saved: a reload starts a new one (LATER.md: saving a run in progress).
  */
 import { CARDS, HULLS, type CardId, type HullClassId } from '../data/tuning';
-import { NOTHING_BANKED, type Banked } from '../rules/run';
+import { isCallsign, rollCallsign } from '../rules/ghost';
+import { mulberry32 } from '../rules/rng';
+import type { Banked } from '../rules/run';
 
 const BANKED_KEY = 'contact-unknown:banked';
 
-/** What the key holds, as read: anything may be missing or wrong. */
-type Stored = { best?: unknown; stash?: unknown; lastClass?: unknown } | null;
-
-function read(): Stored {
+/** The saved record as it was stored, or an empty one if there is none or it doesn't read as one. */
+function stored(): Record<string, unknown> {
   try {
-    return JSON.parse(localStorage.getItem(BANKED_KEY) ?? 'null') as Stored;
+    const raw: unknown = JSON.parse(localStorage.getItem(BANKED_KEY) ?? 'null');
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   } catch {
-    return null;
+    return {};
   }
 }
 
-/** Save `patch` over what the key holds, keeping the rest. */
-function write(patch: { best?: number; stash?: CardId | null; lastClass?: HullClassId }) {
+/** Store `changes` over the saved record, keeping the rest of it. */
+function store(changes: Record<string, unknown>) {
   try {
-    const raw = read();
-    const kept = raw && typeof raw === 'object' ? raw : {};
-    localStorage.setItem(BANKED_KEY, JSON.stringify({ ...kept, ...patch }));
+    localStorage.setItem(BANKED_KEY, JSON.stringify({ ...stored(), ...changes }));
   } catch {
     // Storage refused (a private window, say): it lasts until the page closes.
   }
@@ -33,26 +32,43 @@ function write(patch: { best?: number; stash?: CardId | null; lastClass?: HullCl
 
 /** The saved best score and stash, or nothing banked if there are none or they don't read as such. */
 export function loadBanked(): Banked {
-  try {
-    const raw = read();
-    const best = typeof raw?.best === 'number' && Number.isFinite(raw.best) && raw.best > 0 ? Math.floor(raw.best) : 0;
-    const stash = typeof raw?.stash === 'string' && Object.hasOwn(CARDS, raw.stash) ? (raw.stash as CardId) : null;
-    return { best, stash };
-  } catch {
-    return { ...NOTHING_BANKED };
-  }
+  const raw = stored();
+  const best = typeof raw.best === 'number' && Number.isFinite(raw.best) && raw.best > 0 ? Math.floor(raw.best) : 0;
+  const stash = typeof raw.stash === 'string' && Object.hasOwn(CARDS, raw.stash) ? (raw.stash as CardId) : null;
+  return { best, stash };
 }
 
 export function saveBanked(b: Banked) {
-  write({ best: b.best, stash: b.stash });
+  store({ best: b.best, stash: b.stash });
 }
 
 /** The hull class you last launched a run in, or null if none was saved. */
 export function loadLastClass(): HullClassId | null {
-  const raw = read();
-  return typeof raw?.lastClass === 'string' && Object.hasOwn(HULLS, raw.lastClass) ? (raw.lastClass as HullClassId) : null;
+  const raw = stored().lastClass;
+  return typeof raw === 'string' && Object.hasOwn(HULLS, raw) ? (raw as HullClassId) : null;
 }
 
 export function saveLastClass(hullClass: HullClassId) {
-  write({ lastClass: hullClass });
+  store({ lastClass: hullClass });
+}
+
+const roll = (not?: string) => rollCallsign(mulberry32((Math.random() * 2 ** 32) >>> 0), not);
+
+/**
+ * Your callsign: the saved one, or a new one from the word lists, saved, when there is none or the
+ * lists no longer make it (src/rules/ghost.ts).
+ */
+export function loadCallsign(): string {
+  const saved = stored().callsign;
+  if (isCallsign(saved)) return saved;
+  const fresh = roll();
+  store({ callsign: fresh });
+  return fresh;
+}
+
+/** Roll another callsign, save it and return it. */
+export function newCallsign(): string {
+  const fresh = roll(loadCallsign());
+  store({ callsign: fresh });
+  return fresh;
 }
