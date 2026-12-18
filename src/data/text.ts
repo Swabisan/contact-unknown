@@ -396,8 +396,8 @@ export const TEXT = {
       theyRan: 'ENEMY DISENGAGED',
       bothRan: 'BOTH DISENGAGED',
       /** {noHaul}: in a run, where only a kill pays. */
-      theyPaid: 'They paid {toll} hull to get away. You win{noHaul}.',
-      noHaul: ', but only a kill pays haul',
+      theyPaid: 'They paid {toll} hull to get away. You may have won{noHaul}.',
+      noHaul: ', but there\'s nothing left to loot.',
       youPaid: 'You got away for {toll} hull. The enemy wins.',
       bothPaid: 'Both ships leave, and nobody wins. You paid {toll} hull.',
       pilot: 'The pilot was {pilot}.',
@@ -621,7 +621,7 @@ export const TEXT = {
     cost: ' The fight cost you {hull} hull.',
     unhurt: ' You took no damage.',
     /** After the outcome, once you have looted. */
-    lootTaken: ' The {card} joins your deck.',
+    lootTaken: ' A {card} is added to your deck.',
     lootLeft: ' You left its cards behind.',
   },
 
