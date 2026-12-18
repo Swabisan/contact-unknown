@@ -1,5 +1,9 @@
 ---
-status: draft
+status: building
+branch: slice/19-cheat-sheet
+worktree: .worktrees/19-cheat-sheet
+port: 5192
+started: 2026-12-18
 ---
 # The title shows a visual cheat sheet of the core principles, and H opens it anywhere
 
