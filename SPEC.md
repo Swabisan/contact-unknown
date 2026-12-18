@@ -197,6 +197,8 @@ One AI with adjustable values, giving three captains: **reckless**, **cagey** an
 └─────────────────────────────────────────────────┴──────────┘
 ```
 
+**Tutorial** (decided 2026-12-17 by the owner, replacing the how-to-play text panel, which had fallen out of date): two prongs. A **guided first fight** walks a new player through a scripted opening encounter, a turn at a time; it moved from LATER.md into the jam at the owner's call. A **visual cheat sheet** on the title screen sets out the core principles, icons first; H opens the same sheet in a fight. **The owner writes every word** the player reads (2026-12-17); builders leave marked placeholders (CLAUDE.md rule 2).
+
 **Five screens:** title and queue, encounter, loot (pick 1 of the enemy's cards), jump (fight on or extract), and destroyed (see your new build). Built 2026-12-17 (slice 11), without the queue: the title shows your best score and stash card, and the how-to-play panel beside START RUN; **H** opens the same panel over a fight or any screen between fights. After a fight, the result box says how it ended, and CONTINUE opens the loot screen (after a kill), then the jump, or the destroyed screen. Extracting asks which card of your deck to stash. A card shown in full anywhere is slice 04's detail panel.
 
 **Assets:** ships, icons and effects drawn in code (Art direction, above), sound effects made in jsfxr, one free font, and either no music or one free loop.
@@ -264,7 +266,7 @@ Anything cut moves to LATER.md.
 
 ## Deliberately out of scope
 
-Reconnecting after a disconnect, skill-based matchmaking, accounts, chat, spectating, a global leaderboard, meta-progression beyond the stash card, ship fitting or modules, a galaxy map, story beyond flavor text, an interactive tutorial (one how-to-play panel instead), saving a run in progress, a phone portrait layout, screen-reader support, card illustrations, music beyond one loop, and settings beyond mute. See LATER.md for the estimate on each.
+Reconnecting after a disconnect, skill-based matchmaking, accounts, chat, spectating, a global leaderboard, meta-progression beyond the stash card, ship fitting or modules, a galaxy map, story beyond flavor text, an interactive tutorial (one how-to-play panel instead; changed 2026-12-17, the owner: a guided first fight and a cheat sheet, under Screen), saving a run in progress, a phone portrait layout, screen-reader support, card illustrations, music beyond one loop, and settings beyond mute. See LATER.md for the estimate on each.
 
 ## Open items
 

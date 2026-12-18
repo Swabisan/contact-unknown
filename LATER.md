@@ -22,7 +22,6 @@ These estimates use the same unit as SPEC.md: millions of tokens Claude Code pro
 | Ship fitting and modules (EVE-style) | 5M | For the jam, your deck is your build. |
 | Galaxy map, travel between systems | 4M | |
 | Story or campaign | 2M | Most of the writing can be done by hand at no token cost. |
-| Interactive tutorial | 2.5M | |
 | Saving a run in progress | 1M | Easier with the server. |
 
 ## Presentation and reach

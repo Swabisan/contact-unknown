@@ -157,6 +157,7 @@ Untracked (`.git/info/exclude`) and main-only; builders never see it. It is the 
 - `npm run dev` takes its port from its folder (vite.config.ts): Vite's default, 5173, in the main checkout, and 5173 + NN in `.worktrees/NN-slug`, where it fails rather than take another port. The owner runs it in a terminal in the worktree.
 - The critic command: `python3 /home/swabisan/dev/notes/critic-test/critic.py .critic.diff --kind diff`. It sends the diff to a local Ollama model and prints its findings; `.critic.diff` is in .gitignore. The owner's `~/.claude/settings.json` lists this exact line under `sandbox.excludedCommands`, since a sandboxed command can't reach Ollama on 127.0.0.1:11434. Until that entry exists, step 4 fails to connect.
 - Checks: `npm run typecheck` and `npm test` (slice:merge runs both), and `npm run build` at hand-back.
+- The owner writes every sentence the player reads (CLAUDE.md rule 2): a builder puts a `'[write: …]'` placeholder in src/data/text.ts for each new sentence, and lists them in Hand-back so the owner can write them.
 - WIKI.md is generated from tuning.ts. When a rebase conflicts in it, don't merge it by hand: take either side, run `npm run wiki`, and commit the result.
 - tuning.ts is the file most slices touch (CLAUDE.md rule 1); its conflicts are usually one number each.
 - `.worktrees/` is in .gitignore, and vite.config.ts keeps the dev server's file watcher and Vitest out of it.
