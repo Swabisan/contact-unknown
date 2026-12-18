@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/17-projected-numbers
 worktree: .worktrees/17-projected-numbers
 port: 5190
 started: 2026-12-17
+merged: 2026-12-18
 ---
 # Every number about this turn follows your draft, by one rule and with one mark
 
