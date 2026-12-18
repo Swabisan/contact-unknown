@@ -568,7 +568,9 @@ export const MUSIC = {
   muteFadeMs: 150, // when M turns it off or back on
   crossfadeMs: 1500, // from the theme to the battle music as a fight opens, and back as it closes
   battle: {
-    level: 0.6, // the battle music's loudness beside the theme (1: the same gain); tune by ear
+    // Its loudness beside the theme (1: the same gain). The song and the theme measure about as loud
+    // (RMS −19 dBFS), so a level above 1 plays the fights louder than the title, over the sound effects.
+    level: 1.4,
     startAt: 0, // seconds into the song where each fight starts it
     loopStart: 0, // seconds: where it loops back to after reaching loopEnd
     loopEnd: 0, // seconds: where it loops; 0 plays to the end of the file
@@ -576,7 +578,7 @@ export const MUSIC = {
   bridge: {
     // The battle song's ambient bridge (from about 2:52), looped on the screens between fights.
     // The song is 131 BPM, so a bar is 1.832 s; these guess bar 94 and eight bars after it.
-    level: 0.6, // its loudness beside the theme (1: the same gain)
+    level: 1.6, // its loudness beside the theme (1: the same gain); the bridge measures 5 dB under the song
     startAt: 172.2, // seconds into the song where it starts
     loopStart: 172.2, // seconds: where it loops back to
     loopEnd: 186.9, // seconds: where it loops
