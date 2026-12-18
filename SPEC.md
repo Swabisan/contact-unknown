@@ -67,7 +67,7 @@ A weapon's type sets where it hits hardest and when it lands (2026-12-15). Every
 |---|---|---|
 | 1 | Long | hull class |
 | 2 | Medium | deck list |
-| 3 | Close | their hand, and **the pilot's name**: a player's username, or an NPC persona |
+| 3 | Close | their hand, and **the pilot's name**: a player's callsign, or an NPC persona |
 | 4 | Close + Active Scan | their stored energy: how much they can spend this turn |
 
   A scan raises your level by one for the next turn. Jammers lower the enemy's level. Once you've identified the pilot, you keep knowing who it is, even if your level drops later. Weapons fire only at certain ranges.
@@ -146,8 +146,8 @@ Mouse or touch (Phaser pointer events), plus full keyboard control: **1–5** pi
 
 ## Multiplayer
 
-- **Queue:** if another human is waiting, it's live PvP. If no human joins within about 10 seconds, you fight a **ghost**: the AI flying a real player's saved build. Seed the ghosts with hand-made builds at launch.
-- **Hidden pilot:** nothing tells you whether a contact is a human or an NPC until Close range reveals the pilot's name. For a human, that's their username. For an NPC, it's one of a set of premade personas, whose presentation conveys that the pilot is an NPC. Ghosts imitate human lock-in timing, so the commit tell doesn't give them away. The loot and destroyed screens name the pilot only if the fight reached Close; disengage earlier and you never find out. Both sides are in the same position. The difference between an AI with readable habits and an unpredictable human is part of the risk.
+- **Queue:** if another human is waiting, it's live PvP. If no human joins within about 10 seconds, you fight a **ghost**: the AI flying a real player's saved build. Seed the ghosts with hand-made builds at launch. **Ghosts built 2026-12-17 (slice 14), without the queue:** a small HTTP server stores the build of every run that ends, extracted or destroyed (callsign, hull class, deck with its loot and stash card, the encounter it reached), and hands a few back, nearest that encounter first; it starts from 8 hand-made seed builds, stores no address, and checks every build against the rules. From encounter `GHOSTS.from` (3), a share of contacts (`GHOSTS.share`, one in three; first guesses) are such builds, flown by a captain drawn from the tier, on an NPC's hull scale. The server's address is a build setting (`VITE_GHOSTS_URL`): a build without one plays as before, so the itch build is unchanged until the owner hosts it. The client never waits on the server or shows its errors.
+- **Hidden pilot:** nothing tells you whether a contact is a human or an NPC until Close range reveals the pilot's name. For a human, that's their **callsign**, generated from word lists the owner writes (`TEXT.callsign`), with no free text, so nothing needs moderating; the title shows yours, and C rolls another. A ghost shows exactly as a human would, by the callsign of the player whose build it is (slice 14). For an NPC, it's one of a set of premade personas, whose presentation conveys that the pilot is an NPC. Ghosts imitate human lock-in timing, so the commit tell doesn't give them away. The loot and destroyed screens name the pilot only if the fight reached Close; disengage earlier and you never find out. Both sides are in the same position. The difference between an AI with readable habits and an unpredictable human is part of the risk.
 - **Turn timer** against humans, about 30 seconds. When it runs out, that ship commits nothing and stays in the fight.
 - **Disconnect:** the AI takes over the absent ship.
 - **Hosting:** a small VPS or hosting platform, not a home machine. The server needs TLS (wss://) because itch serves pages over HTTPS.
@@ -244,7 +244,7 @@ One AI with adjustable values, giving three captains: **reckless**, **cagey** an
 
 Anything cut moves to LATER.md.
 
-**Build order:** local AI, then server and ghosts, then live PvP. Every step leaves a game you can submit.
+**Build order:** local AI, then server and ghosts, then live PvP. Async ghosts are built (2026-12-17, slice 14); the WebSocket server, the queue, the turn timer, the "enemy has committed" tell and ghost lock-in timing are the live-PvP step. Every step leaves a game you can submit.
 
 **Ways to stretch the budget:**
 - Build with Sonnet.
