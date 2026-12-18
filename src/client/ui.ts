@@ -163,6 +163,9 @@ const BOB = { px: 4, rollDeg: 1.2 };
 /** 0 → 1 → 0 once every `ms`, smoothly. */
 const wave = (now: number, ms: number, phase = 0) => 0.5 - 0.5 * Math.cos(((now / ms + phase) % 1) * Math.PI * 2);
 
+/** The scenes that open over a screen, which takes no keys while one is open: the how-to-play panel and the credits. */
+const OVERLAYS = ['help', 'credits'] as const;
+
 const NAV_KEYS = [' ', 'Tab', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 const ARROWS: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
 
@@ -255,16 +258,16 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
     return this.game.loop.time - this.openedAt >= UI_TIMING.screens.inputDelayMs;
   }
 
-  /** The how-to-play overlay is open over this screen: it takes the keys. */
+  /** An overlay (the how-to-play panel, the credits) is open over this screen: it takes the keys. */
   private covered() {
-    return this.scene.key !== 'help' && this.scene.isActive('help');
+    return OVERLAYS.some((key) => key !== this.scene.key && this.scene.isActive(key));
   }
 
-  /** The how-to-play overlay. This screen redraws when it closes: the sound may have been muted meanwhile. */
-  protected openHelp() {
-    this.scene.launch('help');
-    this.scene.bringToTop('help');
-    this.scene.get('help').events.once('shutdown', () => this.render());
+  /** Open an overlay over this screen. This screen redraws when it closes: the sound may have been muted meanwhile. */
+  protected openOverlay(key: (typeof OVERLAYS)[number]) {
+    this.scene.launch(key);
+    this.scene.bringToTop(key);
+    this.scene.get(key).events.once('shutdown', () => this.render());
   }
 
   private handleKey(ev: KeyboardEvent) {
@@ -285,7 +288,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
       return this.render();
     }
     if (!this.ready()) return;
-    if (key === 'h' && this.helpKey) return this.openHelp();
+    if (key === 'h' && this.helpKey) return this.openOverlay('help');
     if (key === 'tab') return this.moveFocus(ev.shiftKey ? -1 : 1);
     if (ARROWS[key]) return this.moveFocusToward(...ARROWS[key]);
     if (key === 'enter') {

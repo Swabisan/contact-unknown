@@ -75,6 +75,24 @@ export const TEXT = {
   /** A number that isn't there yet: no best score before your first extraction. */
   none: '—',
 
+  // ── The credits: an overlay the title's CREDITS button opens ───
+  credits: {
+    /** The title's button, beside TUTORIAL: about 8 characters fit it. */
+    button: 'CREDITS',
+    title: 'CREDITS',
+    close: 'Esc or a click closes',
+    /** Each credit: what they made (in capitals), their name, a line under it, and a link a click opens ('' for none). */
+    entries: [
+      {
+        role: 'BATTLE MUSIC',
+        name: 'Carver Frazier',
+        note: 'Sandevistan Shuffle, used with permission',
+        link: 'https://soundcloud.com/carver_frazier',
+      },
+      { role: 'DESIGN, CODE, ART AND THEME MUSIC', name: 'Michael Swanson', note: '', link: '' },
+    ],
+  },
+
   // ── The how-to-play panel: a cheat sheet (on the title, and H over any screen) ───
   /**
    * The core principles, drawn with the fight's own icons and few words. Where the game already

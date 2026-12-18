@@ -3,7 +3,8 @@
  * multiplayer). The name, your best score and your stash card, the how-to-play panel beside them
  * (a cheat sheet of the core principles, cheatSheet.ts), and START RUN on Space or Enter. With a
  * ghost server, your callsign too, and C rolls another (slice 14). The guided first fight on T
- * (slice 18); on a first launch START RUN offers it first, and Space again goes on to the run. Its
+ * (slice 18); on a first launch START RUN offers it first, and Space again goes on to the run. The
+ * CREDITS button opens the credits over it (CreditsScene). Its
  * first key or click also unlocks the audio (the kit's listeners), which starts the music.
  */
 import { TEXT } from '../data/text';
@@ -35,8 +36,9 @@ export interface TitleData {
 const OFFER = { w: 560, buttonW: 250, buttonH: 50, pad: 28 };
 
 const LEFT = { x: 40, w: 420 };
-/** The TUTORIAL button's width, beside START RUN. */
-const TUTORIAL_W = 150;
+/** The TUTORIAL and CREDITS buttons' widths, beside START RUN. */
+const TUTORIAL_W = 120;
+const CREDITS_W = 86;
 const T = TEXT.title;
 
 export class TitleScene extends Screen<TitleData> {
@@ -109,9 +111,10 @@ export class TitleScene extends Screen<TitleData> {
     if (room >= 60) this.ship(null, P.enemy, x + LEFT.w / 2, y + room / 2, Math.min(1.7, room / 100));
 
     if (!this.offering) {
-      const startW = LEFT.w - TUTORIAL_W - 10;
+      const startW = LEFT.w - TUTORIAL_W - CREDITS_W - 20;
       this.button('btn:start', x, startY, startW, 50, T.start, 'main', () => this.start(), 18);
       this.button('btn:tutorial', x + startW + 10, startY, TUTORIAL_W, 50, T.tutorial, 'idle', () => this.tutorial(), 15);
+      this.button('btn:credits', x + startW + TUTORIAL_W + 20, startY, CREDITS_W, 50, TEXT.credits.button, 'idle', () => this.openOverlay('credits'), 15);
     }
     this.footer(this.offering ? T.offer.footer : [T.footer, T.footerTutorial].join('   '));
 
