@@ -3,9 +3,16 @@
  *
  *   npm run slice:list                         every slice, with its status, branch and port
  *   npm run slice:start -- 07 [--no-install]   branch slice/07-<slug> in .worktrees/07-<slug>, installed, with its own port
- *   npm run slice:merge -- 07                  only after the owner approves: checks, fast-forward main, clean up
+ *   npm run slice:merge -- 07                  only after the owner approves: checks, bring it onto main, clean up
+ *   npm run slice:merge -- 07 --continue       after resolving a merge's conflicts in .worktrees/merge-07-<slug>
+ *   npm run slice:merge -- 07 --abort          drop a merge that is waiting on conflicts
  *
  * start and merge run from the main checkout, on main. Uses only Node and git.
+ *
+ * Builders never rebase. When main has moved past a branch's start, merge combines the two off to the side,
+ * with `git merge-tree` and a throwaway index in .worktrees/merge-NN-<slug>, so main's own files (shared by
+ * every session on main) only ever see the finished, checked result. Conflicts stop it there for the
+ * session on main to resolve; --continue records the resolution.
  *
  * In a Claude Code sandbox the git folder's worktrees/ is read-only, so neither can make or remove a
  * worktree there. They check first, do every other step, and leave those to the worktree hook
@@ -13,7 +20,7 @@
  * merge that stopped halfway.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,6 +30,8 @@ const PROJECT = {
   // Vite's default port stays with main's dev server; slice NN gets basePort + NN. vite.config.ts serves on it.
   basePort: 5173,
   install: ['npm', ['ci', '--no-audit', '--no-fund']],
+  // A merge checked off to the side borrows main's installed dependencies while the lock file matches.
+  deps: { dir: 'node_modules', lock: 'package-lock.json' },
   checks: [
     ['npm', ['run', 'typecheck']],
     ['npm', ['test']],
@@ -159,6 +168,7 @@ function list() {
       const { worktree, port } = where(slice);
       line += `\n    ${worktree}  port ${port}`;
       if (!existsSync(join(root, worktree))) line += '  (worktree missing)';
+      if (existsSync(scratchOf(slice).state)) line += `\n    merging: conflicts waiting in ${scratchOf(slice).rel}`;
     }
     console.log(line);
   }
@@ -222,7 +232,116 @@ function isEmpty(path) {
   }
 }
 
-function merge(id) {
+// Where merge combines a branch with a main that has moved on: a plain folder beside the worktrees, with its
+// own index and a note of what it is merging. Never main's own files: every session on main shares those.
+function scratchOf(slice) {
+  const rel = `${worktreesDir}/merge-${slice.name}`;
+  const dir = join(root, rel);
+  return { rel, dir, index: `${dir}.index`, state: `${dir}.json` };
+}
+
+function dropScratch(scratch) {
+  // rmSync never follows the borrowed node_modules link, so main's own stays put.
+  for (const path of [scratch.dir, scratch.index, scratch.state]) rmSync(path, { recursive: true, force: true });
+}
+
+// git on the scratch folder, through its own index, so neither main's index nor its files are touched.
+function scratchGit(scratch, args) {
+  const env = {
+    ...process.env,
+    GIT_DIR: resolve(root, git(['rev-parse', '--git-common-dir'])),
+    GIT_WORK_TREE: scratch.dir,
+    GIT_INDEX_FILE: scratch.index,
+  };
+  return execFileSync('git', args, { cwd: scratch.dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+// Write a commit's or tree's files into the scratch folder, with dependencies to run the checks.
+function materialize(scratch, treeish) {
+  // The note of a waiting merge stays: --continue still needs it if what follows fails.
+  for (const path of [scratch.dir, scratch.index]) rmSync(path, { recursive: true, force: true });
+  mkdirSync(scratch.dir, { recursive: true });
+  scratchGit(scratch, ['read-tree', treeish]);
+  scratchGit(scratch, ['checkout-index', '--all', '--force', '-u']);
+  const { dir, lock } = PROJECT.deps;
+  if (existsSync(join(root, dir)) && gitOk(['diff', '--quiet', 'HEAD', treeish, '--', lock])) {
+    symlinkSync(join(root, dir), join(scratch.dir, dir), 'dir');
+  } else if (!run(PROJECT.install[0], PROJECT.install[1], scratch.dir)) {
+    fail(`installing dependencies in ${scratch.rel} failed. Nothing was merged.`);
+  }
+}
+
+function runChecks(dir, shown) {
+  for (const [command, args] of PROJECT.checks) {
+    if (!run(command, args, dir)) fail(`\`${command} ${args.join(' ')}\` failed in ${shown}. Nothing was merged.`);
+  }
+}
+
+// Bring `target` (the slice's branch, or a resolved merge of it) onto main, checked. Returns false when it
+// stopped on conflicts, which it leaves in the scratch folder.
+function integrate(slice, target, scratch, branchOid) {
+  const main = PROJECT.mainBranch;
+  const mainOid = git(['rev-parse', main]);
+  const targetOid = git(['rev-parse', target]);
+  let commit = targetOid;
+
+  if (gitOk(['merge-base', '--is-ancestor', mainOid, targetOid])) {
+    // Nothing on main to combine with: check where the target's files already are, then fast-forward.
+    const { worktree } = where(slice);
+    if (targetOid === branchOid) runChecks(join(root, worktree), worktree);
+    else runChecks(scratch.dir, scratch.rel);
+  } else {
+    const merged = spawnSync('git', ['merge-tree', '--write-tree', '--name-only', '--messages', mainOid, targetOid], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    if (merged.status !== 0 && merged.status !== 1) fail(`git merge-tree failed: ${merged.stderr.trim()}`);
+    const [tree, ...rest] = merged.stdout.split('\n');
+    const blank = rest.indexOf('');
+    const files = [...new Set((blank < 0 ? rest : rest.slice(0, blank)).filter(Boolean))];
+    const messages = (blank < 0 ? [] : rest.slice(blank + 1)).filter(Boolean);
+    materialize(scratch, tree);
+
+    if (merged.status === 1) {
+      writeFileSync(scratch.state, JSON.stringify({ main: mainOid, other: targetOid, branch: branchOid, files }, null, 2) + '\n');
+      fail(`${main} has moved since ${where(slice).branch} began, and combining them conflicts. Nothing on ${main} changed.
+The combined files, conflict markers and all, are in ${scratch.rel}. The conflicted files:
+  ${files.join('\n  ')}
+${messages.length ? `git says:\n  ${messages.join('\n  ')}\n` : ''}
+Resolve them there (that folder only; its dependencies are installed, so scripts run there too), then:
+  npm run slice:merge -- ${slice.id} --continue
+If they can't be settled without knowing what one of the slices meant, ask the owner, not the builder.
+To give up instead: npm run slice:merge -- ${slice.id} --abort`);
+    }
+    commit = git(['commit-tree', tree, '-p', mainOid, '-p', targetOid, '-m', `Merge ${where(slice).branch} into ${main}`]);
+    runChecks(scratch.dir, scratch.rel);
+  }
+
+  try {
+    git(['merge', '--quiet', '--ff-only', commit]);
+  } catch (err) {
+    fail(`the checks passed, but ${main} couldn't move to the result:\n${err.stderr ?? err.message}
+Uncommitted edits on ${main} to the same files block it: commit or set them aside, then run this again.`);
+  }
+  return commit !== targetOid || targetOid !== branchOid ? commit : null;
+}
+
+// --continue: turn the resolved scratch folder into a merge commit.
+function resolved(slice, scratch, branchOid) {
+  const state = JSON.parse(readFileSync(scratch.state, 'utf8'));
+  if (state.branch !== branchOid) {
+    fail(`${where(slice).branch} has new commits since this merge began. Run with --abort, then merge again.`);
+  }
+  const marker = /^(<{7}|>{7})( |$)/m;
+  const left = state.files.filter((f) => existsSync(join(scratch.dir, f)) && marker.test(readFileSync(join(scratch.dir, f), 'utf8')));
+  if (left.length) fail(`conflict markers remain in ${scratch.rel}:\n  ${left.join('\n  ')}`);
+  // Tracked files only, changed or deleted: the borrowed node_modules link and stray files never go in.
+  scratchGit(scratch, ['add', '--update']);
+  const tree = scratchGit(scratch, ['write-tree']);
+  return git(['commit-tree', tree, '-p', state.main, '-p', state.other, '-m', `Merge ${where(slice).branch} into ${PROJECT.mainBranch}`]);
+}
+
+function merge(id, { resume, abort }) {
   requireMainCheckout();
   const slice = findSlice(id);
   const { branch, worktree } = where(slice);
@@ -230,6 +349,14 @@ function merge(id) {
   const main = PROJECT.mainBranch;
   const local = canWriteWorktrees();
   const status = slice.meta.status ?? 'draft';
+  const scratch = scratchOf(slice);
+  const waiting = existsSync(scratch.state);
+
+  if (abort) {
+    if (!waiting) fail(`no merge of slice ${slice.id} is waiting on conflicts.`);
+    dropScratch(scratch);
+    return console.log(`Dropped the waiting merge of slice ${slice.id}. Nothing on ${main} changed.`);
+  }
 
   if (status === 'building') {
     if (!existsSync(dir)) fail(`${worktree} is missing.`);
@@ -240,20 +367,28 @@ function merge(id) {
     if (git(['status', '--porcelain', '--untracked-files=no'], dir)) {
       fail(`${worktree} has uncommitted changes. Commit or discard them there first.`);
     }
-    if (!gitOk(['merge-base', '--is-ancestor', main, branch])) {
-      fail(`${branch} does not sit on top of ${main}. Rebase it in its worktree, where conflicts are safe to sort out:
-  cd ${worktree} && git rebase ${main}
-then run this again. If the rebase changed what the owner played, tell them before merging.`);
+    if (waiting && !resume) {
+      fail(`a merge of slice ${slice.id} is waiting on conflicts in ${scratch.rel}. Resolve them there, then
+  npm run slice:merge -- ${slice.id} --continue
+or drop it with --abort.`);
     }
-    for (const [command, args] of PROJECT.checks) {
-      if (!run(command, args, dir)) fail(`\`${command} ${args.join(' ')}\` failed in ${worktree}. Nothing was merged.`);
-    }
+    if (resume && !waiting) fail(`no merge of slice ${slice.id} is waiting on conflicts; run it without --continue.`);
 
-    git(['merge', '--quiet', '--ff-only', branch]);
+    const branchOid = git(['rev-parse', branch]);
+    const target = resume ? resolved(slice, scratch, branchOid) : branchOid;
+    const mergeCommit = integrate(slice, target, scratch, branchOid);
+    dropScratch(scratch);
+
     const merged = parseSlice(readFileSync(slice.file, 'utf8'));
     writeSlice(slice.file, { ...merged.meta, status: 'merged', merged: today() }, merged.body);
     git(['commit', '--quiet', '--only', '-m', `Merge slice ${slice.id}: ${slice.title}`, '--', slice.rel]);
     console.log(`\nSlice ${slice.id} is merged into ${main}: ${slice.title}`);
+    if (mergeCommit) {
+      console.log(`${main} had moved since the branch began, so it came in as a merge commit (${mergeCommit.slice(0, 7)}).`);
+    }
+    if (resume) {
+      console.log(`Its conflicts were resolved on main's side. If that changed game code, tell the owner what changed before they push: they played the branch, not this.`);
+    }
   } else if (status === 'merged') {
     if (!existsSync(dir) && !branchExists(branch)) fail(`${slice.rel} is merged already; its worktree and branch are gone.`);
     console.log(`${slice.rel} is merged already, but its worktree or branch is still here: finishing the clean-up.`);
@@ -285,8 +420,8 @@ const [command, id, ...flags] = process.argv.slice(2);
 try {
   if (command === 'list') list();
   else if (command === 'start') start(id, { install: !flags.includes('--no-install') });
-  else if (command === 'merge') merge(id);
-  else fail('usage: slice.mjs list | start <NN> [--no-install] | merge <NN>');
+  else if (command === 'merge') merge(id, { resume: flags.includes('--continue'), abort: flags.includes('--abort') });
+  else fail('usage: slice.mjs list | start <NN> [--no-install] | merge <NN> [--continue | --abort]');
 } catch (err) {
   fail(err.stderr?.toString().trim() || err.message);
 }

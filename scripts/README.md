@@ -167,11 +167,12 @@ The pictures go to `shots/`, which git ignores: `seed-7-turn-3.png`, `watch-seed
 
 - `npm run slice:list`: every slice and its status. For a slice in progress it also shows the worktree and port, and reads the status from the slice's branch, where the builder changes it.
 - `npm run slice:start -- NN [--no-install]`: commits `slices/NN-*.md` on main as `building` (that file alone), makes branch `slice/NN-slug` in `.worktrees/NN-slug/` and runs `npm ci` there. Slice NN's dev server uses port 5173 + NN.
-- `npm run slice:merge -- NN`: only after the owner approves. It checks that the branch is handed back (`review`), clean and on top of main; runs the typecheck and tests in the worktree; fast-forwards main; commits the slice as `merged`; and removes the worktree and branch. Pushing stays with the owner.
+- `npm run slice:merge -- NN`: only after the owner approves. It checks that the branch is handed back (`review`) and clean. If main hasn't moved, it runs the typecheck and tests in the worktree and fast-forwards main. If main has moved, it combines the two with `git merge-tree` in `.worktrees/merge-NN-slug/` through a throwaway index, so main's files are untouched until the end; it runs the checks there, using main's `node_modules` through a link while `package-lock.json` matches (otherwise `npm ci`), and brings the result onto main as a merge commit. Then it commits the slice as `merged` and removes the worktree and branch. Pushing stays with the owner.
+- `npm run slice:merge -- NN --continue` / `--abort`: when combining conflicts, merge stops with the conflicted files in `.worktrees/merge-NN-slug/` and a note beside it (`merge-NN-slug.json`). `--continue` refuses while conflict markers remain, stages the tracked files there (never new ones), makes the merge commit, checks and merges it; if main moved again meanwhile, it combines once more. `--abort` drops the folder. `slice:list` shows a merge that is waiting.
 
 start and merge run from the main checkout, on main. In a Claude Code sandbox the git folder's `worktrees/` is read-only. Both commands check for that before changing anything, do every other step, and leave making or removing the worktree to the hook below. Either command, run again in a terminal, finishes a start or merge that stopped halfway.
 
-The `PROJECT` block at the top holds what is specific to this repo: the main branch, the base port, and the install and check commands. The rest is meant to work in other repos too.
+The `PROJECT` block at the top holds what is specific to this repo: the main branch, the base port, the install and check commands, and the dependency folder and lock file a merge borrows. The rest is meant to work in other repos too.
 
 ### slice-worktrees.py
 

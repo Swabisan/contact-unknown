@@ -77,16 +77,15 @@ Rules for the builder:
 
 When the Done-when holds:
 
-1. Rebase onto the latest main in your worktree (`git rebase main`) and sort out any conflicts there. Other slices will have merged meanwhile; that is expected, and the worktree is where conflicts are safe.
-2. Typecheck, tests and the build pass.
-3. Show it working: observe the Done-when and record the evidence: tests, sim output, screenshots from the shared tool ([This project](#this-project)). Look at the screenshots yourself. In **Hand-back**, give the command that took them, so the owner can take the same ones.
-4. Run the different-family critic on your diff, as two separate commands, each the whole of its Bash call:
+1. Typecheck, tests and the build pass. Don't rebase onto main, even if it has moved: bringing slices together is main's job, at merge time.
+2. Show it working: observe the Done-when and record the evidence: tests, sim output, screenshots from the shared tool ([This project](#this-project)). Look at the screenshots yourself. In **Hand-back**, give the command that took them, so the owner can take the same ones.
+3. Run the different-family critic on your diff, as two separate commands, each the whole of its Bash call:
    - `git diff main...HEAD --output=.critic.diff`
    - the critic command in [This project](#this-project), exactly as written.
 
    The second runs outside the sandbox, through an exemption in the owner's settings that matches that one command line and nothing else. Never add a pipe, `&&`, `;`, `cd` or redirect to it: the exemption would no longer match, and must not. In **Hand-back**, list every finding as fixed (with the commit) or rejected (with the reason). If the critic can't reach the model, say so and go on; don't work around it.
-5. Fill in **Hand-back** and **For main**, set the slice's status to `review`, and commit.
-6. Tell the owner it's ready to play, with the command to run in a terminal in your worktree (`npm run dev`, which serves on the slice's port) and what to look at. Don't leave a server running for them; they can't reach it.
+4. Fill in **Hand-back** and **For main**, set the slice's status to `review`, and commit.
+5. Tell the owner it's ready to play, with the command to run in a terminal in your worktree (`npm run dev`, which serves on the slice's port) and what to look at. Don't leave a server running for them; they can't reach it.
 
 ## The gate
 
@@ -96,10 +95,12 @@ The owner's explicit approval, after playing the branch on its port, is the only
 
 After the owner approves: `npm run slice:merge -- NN`, from the main checkout. It:
 
-- refuses unless the branch is handed back (`review` in its slice file), its worktree has no uncommitted changes, and it sits on top of main. If main has moved, it says to rebase in the worktree first; if that rebase changed what the owner played, tell them before merging;
-- runs the checks in the worktree;
-- fast-forwards main to the branch, so main never holds a conflict;
+- refuses unless the branch is handed back (`review` in its slice file) and its worktree has no uncommitted changes;
+- if main hasn't moved since the branch began, runs the checks in the worktree and fast-forwards main to the branch;
+- if main has moved, combines the two off to the side, in `.worktrees/merge-NN-slug/`, with its own index, and never in main's files, which every session on main shares. When they combine cleanly, it runs the checks there on the exact result, then brings it onto main as a merge commit. No builder is asked to rebase;
 - marks the slice `merged` on main, and removes the worktree and the branch: itself in a terminal, through [the worktree hook](#the-worktree-hook) in a sandboxed session.
+
+**Conflicts are main's to resolve.** When combining conflicts, slice:merge stops with nothing on main changed. It leaves the combined files, conflict markers and all, in `.worktrees/merge-NN-slug/`, and lists the conflicted files. The session on main resolves them there: it has the slice's Hand-back, main's history, and dependencies installed in that folder to run scripts. Then `npm run slice:merge -- NN --continue` checks the result and merges it; `--abort` drops it. Only when a conflict can't be settled without knowing what one of the slices meant does the session ask the owner, never the builder. The owner played the branch, not the combined result: when a resolution changes game code, tell them what changed before they push. `npm run slice:list` shows a merge waiting on conflicts.
 
 Run again in a terminal, it finishes a merge that stopped halfway: a slice `merged` on main whose worktree or branch is still there.
 
@@ -144,7 +145,7 @@ Without the hook, a sandboxed `slice:start` or `slice:merge` says what it left u
 
 ## Running in parallel
 
-Any number of slices may build at once. They will conflict, mostly in the files every change touches. That's what the worktrees are for: each conflict is sorted out in a worktree at rebase time, by the builder that knows its change, never on main.
+Any number of slices may build at once, alongside work done straight on main. They will conflict, mostly in the files every change touches. Each builder works on its own branch and never rebases; slice:merge brings each one together with main as it merges, and the session on main resolves any conflict ([Merging](#merging)). The owner never carries rebase requests between sessions.
 
 ## Statuses
 
@@ -157,10 +158,10 @@ Untracked (`.git/info/exclude`) and main-only; builders never see it. It is the 
 ## This project
 
 - `npm run dev` takes its port from its folder (vite.config.ts): Vite's default, 5173, in the main checkout, and 5173 + NN in `.worktrees/NN-slug`, where it fails rather than take another port. The owner runs it in a terminal in the worktree.
-- The critic command: `python3 /home/swabisan/dev/notes/critic-test/critic.py .critic.diff --kind diff`. It sends the diff to a local Ollama model and prints its findings; `.critic.diff` is in .gitignore. The owner's `~/.claude/settings.json` lists this exact line under `sandbox.excludedCommands`, since a sandboxed command can't reach Ollama on 127.0.0.1:11434. Until that entry exists, step 4 fails to connect.
+- The critic command: `python3 /home/swabisan/dev/notes/critic-test/critic.py .critic.diff --kind diff`. It sends the diff to a local Ollama model and prints its findings; `.critic.diff` is in .gitignore. The owner's `~/.claude/settings.json` lists this exact line under `sandbox.excludedCommands`, since a sandboxed command can't reach Ollama on 127.0.0.1:11434. Until that entry exists, the critic step fails to connect.
 - Checks: `npm run typecheck` and `npm test` (slice:merge runs both), and `npm run build` at hand-back.
 - The owner writes every sentence the player reads (CLAUDE.md rule 2): a builder puts a `'[write: …]'` placeholder in src/data/text.ts for each new sentence, and lists them in Hand-back so the owner can write them.
-- WIKI.md is generated from tuning.ts. When a rebase conflicts in it, don't merge it by hand: take either side, run `npm run wiki`, and commit the result.
+- WIKI.md is generated from tuning.ts. When a merge conflicts in it, don't resolve it by hand: settle tuning.ts first, then run `npm run wiki` in the merge folder and continue.
 - tuning.ts is the file most slices touch (CLAUDE.md rule 1); its conflicts are usually one number each.
 - `.worktrees/` is in .gitignore, and vite.config.ts keeps the dev server's file watcher and Vitest out of it.
 - Empty dotfiles in a checkout's root (.bashrc, .vscode and so on) are sandbox placeholders: never stage them. slice:merge and the worktree hook remove a worktree that holds only those.
