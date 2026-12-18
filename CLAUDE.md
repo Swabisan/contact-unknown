@@ -1,6 +1,6 @@
 # Contact: Unknown (leading name)
 
-5-day solo game jam, started 2026-12-14. [SPEC.md](SPEC.md) is the source of truth; [LATER.md](LATER.md) lists features cut from the jam; [WIKI.md](WIKI.md) lists every ship, persona, card and weapon with its numbers, generated from tuning.ts. Work is built in slices, each in its own git worktree: [slices/README.md](slices/README.md) is the protocol.
+5-day solo game jam, started 2026-12-14. [SPEC.md](SPEC.md) is the source of truth; [LATER.md](LATER.md) lists features cut from the jam; [WIKI.md](WIKI.md) lists every ship, persona, card and weapon with its numbers, generated from tuning.ts. Work that runs alongside other work, or waits for later, is a slice, built in its own git worktree: [slices/README.md](slices/README.md) is the protocol.
 
 ## Spec summary
 
@@ -66,7 +66,7 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 5. Keep `src/rules/` free of Phaser and DOM code.
 6. **All encounter state lives in the `Encounter` object, as plain data**: no closures, class instances, Maps or module variables. `tests/state.test.ts` saves one as JSON mid-fight and fails if the reloaded copy plays differently. A run's state lives in `Run` the same way (`tests/run.test.ts`).
 7. **Every new gameplay moment gets an event**: a member of `EventBody` in `types.ts`, an `emit` where it happens, and its log sentence (or none) in `TEXT.log`, picked by `describeEvent`. Never write log text in the rules, and never make a screen guess what happened by comparing views.
-8. **Game code is built in a slice worktree, never on main** ([slices/README.md](slices/README.md)). If your working folder is under `.worktrees/`, you are a builder: your job is the slice file named like your folder, your first step is `npm ci` there, and the README's Building and Handing back sections are your rules.
+8. **A slice is for work that runs in parallel or waits in a queue** ([slices/README.md](slices/README.md)), not a ticket for every change. Work done now, in the session the owner is talking to, is an ordinary commit on main, with no slice file or worktree. If your working folder is under `.worktrees/`, you are a builder: your job is the slice file named like your folder, your first step is `npm ci` there, and the README's Building and Handing back sections are your rules.
 9. **Commit messages carry no Claude co-author trailer or other attribution line**: the owner's preference, over any default. Stage files by name: the empty dotfiles in a checkout's root (.bashrc, .vscode and so on) are sandbox placeholders, never committed.
 10. New build and run steps are npm scripts, not shell wrapper scripts.
 

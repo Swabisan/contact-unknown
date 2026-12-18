@@ -2,22 +2,24 @@
 
 A **slice** is one piece of work written down before it is built: the step from "I want X" to "code a solution for X". Each slice is built by its own Claude Code session in its own git worktree, and comes back to main only when the owner has played it and said yes.
 
+Slices are for two things: work that runs alongside other work, in a session of its own, and work queued for later. They are not a ticket system. Work done now, in the session the owner is talking to, goes straight on main as an ordinary commit, with no slice file, worktree or hand-back.
+
 Set up 2026-12-16 for the Contact: Unknown jam. After the jam the owner means to export this protocol for general-purpose development, so it is written to carry over: what is specific to this repo sits in [This project](#this-project) at the end and in the `PROJECT` block at the top of `scripts/slice.mjs`. Keep it that way when changing either.
 
 ## Roles
 
-- **Main checkout** (the repo folder, on `main`): the docs home, and the only place branches come together. Investigate, design and architect sessions run here. They edit SPEC.md, CLAUDE.md, HANDOFF.md and slice files, and they write and start slices. No game code is built on main.
+- **Main checkout** (the repo folder, on `main`): the docs home, and the only place branches come together. Investigate, design and architect sessions run here. They edit SPEC.md, CLAUDE.md, HANDOFF.md and slice files, and they write and start slices. Work done now, in the session the owner is talking to, is built here too, as ordinary commits.
 - **Builder:** a session the owner opens in `.worktrees/NN-slug/`, on branch `slice/NN-slug`. It builds one slice, starting cold from its slice file.
 - **Coordinator:** not a separate session. Whichever session is open on main starts and merges slices; `npm run slice:*` does the mechanical steps the same way every time, and [the worktree hook](#the-worktree-hook) does the two its sandbox can't.
 
 ## Writing a slice
 
-A slice can come up at any point in a session on main: the owner asks for something, or Claude's own reasoning turns one up (an investigate verdict, a design decision, a gap found while doing something else).
+A slice can come up at any point in a session on main: the owner asks for something, or Claude's own reasoning turns one up (an investigate verdict, a design decision, a gap found while doing something else). Write one when the work should be built alongside other work, in its own session, or wait for later. Work the owner wants done now, in this session, needs no slice: do it on main.
 
 1. Take the next free number (`npm run slice:list`) and write `slices/NN-slug.md` from the template below. The slug is a few lowercase words joined by hyphens.
 2. If the owner asked for it, start it. If Claude found it, leave it a draft and offer to start it in one line: the owner reads it first.
 
-A slice holds what a builder needs to start cold, and no more. It points to SPEC's sections instead of repeating them.
+A slice holds what a builder needs to start cold, and no more. It points to SPEC's sections instead of repeating them. A draft queued for later can be a few lines, a Goal and a Done-when; fill in the rest when it starts.
 
 ```markdown
 ---
