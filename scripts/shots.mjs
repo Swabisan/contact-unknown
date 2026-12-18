@@ -34,8 +34,11 @@ const BOOT_LIMIT_MS = 30_000; // real time for the game to boot and a scene to l
  */
 const SETTLE_MS = 800;
 const MAX_TURNS = 60; // with --turns end: an encounter still going by then is stuck
-/** The screens between fights that ?screen= opens with sample data (src/client/sampleScreens.ts). */
-const SCREENS = ['title', 'first', 'ship', 'loot', 'jump', 'extract', 'destroyed'];
+/**
+ * The screens that ?screen= opens with sample data (src/client/sampleScreens.ts): the screens between
+ * fights, and the guided first fight at a step (--query step=N).
+ */
+const SCREENS = ['title', 'first', 'ship', 'loot', 'jump', 'extract', 'destroyed', 'tutorial'];
 
 /** WebDriver's codes for keys that aren't one character (WebDriver, "Keyboard actions"). */
 const KEY_CODES = {
@@ -61,7 +64,8 @@ const USAGE = `npm run shots -- [options]
                   --keys 1,2 plays your first two cards each turn, when you can pay for them.
                   A key that toggles (I, the inspector) flips every turn.
   --screen NAME   a screen between fights instead of a fight: title, first, ship, loot, jump, extract or destroyed,
-                  with its sample data (?screen=NAME); one shot, screen-NAME.png
+                  with its sample data (?screen=NAME); one shot, screen-NAME.png. Or tutorial: the guided
+                  first fight at the step --query step=N gives (from 0), once that step shows
   --query Q       more URL parameters: --query palette=greybox
   --settle MS     game time from reaching a turn (and pressing --keys) to its shot (default ${SETTLE_MS})
   --out DIR       where the PNGs go, from the checkout's root (default shots, which git ignores)
@@ -473,15 +477,19 @@ async function main() {
     const shoot = async (name) => {
       await inPage(`() => window.__shots.paint()`);
       const { data } = await bidi.send('browsingContext.captureScreenshot', { context, origin: 'viewport' });
-      const file = join(o.out, o.screen ? `screen-${o.screen}-seed-${o.seed}.png` : `${o.watch ? 'watch-' : ''}seed-${o.seed}-${name}.png`);
+      // --query goes in a screen's name, so a step or a palette doesn't overwrite another's picture.
+      const query = o.query ? `-${o.query.replace(/[^a-z0-9]+/gi, '-')}` : '';
+      const file = join(o.out, o.screen ? `screen-${o.screen}${query}-seed-${o.seed}.png` : `${o.watch ? 'watch-' : ''}seed-${o.seed}-${name}.png`);
       await writeFile(file, Buffer.from(data, 'base64'));
       console.log(relative(process.cwd(), file));
     };
 
     // A screen between fights: wait for it to open, let it settle, shoot it.
     if (o.screen) {
-      const scene = { first: 'title', extract: 'jump' }[o.screen] ?? o.screen;
-      const at = await inPage(`(key, limit) => window.__shots.until(() => window.__game?.scene?.isActive?.(key), limit)`, scene, TURN_LIMIT_MS);
+      const scene = { first: 'title', extract: 'jump', tutorial: 'encounter' }[o.screen] ?? o.screen;
+      // The tutorial is ready once the fight screen shows the step asked for (tutorialReady, in EncounterScene.ts).
+      const ready = o.screen === 'tutorial' ? `() => window.__game?.scene?.getScene?.('encounter')?.tutorialReady` : `() => window.__game?.scene?.isActive?.('${scene}')`;
+      const at = await inPage(`(limit) => window.__shots.until(${ready}, limit)`, TURN_LIMIT_MS);
       if (at === 'timeout') throw new Error(`the ${o.screen} screen did not open in ${TURN_LIMIT_MS / 1000} s of game time`);
       await settle();
       await shoot(o.screen);
