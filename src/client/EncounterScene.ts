@@ -60,6 +60,7 @@ import { CARD_TEXT, HAND, cardHeight, handSlot, hoverArea } from './handLayout';
 import { LocalController, type Pending } from './LocalController';
 import { drawCardBack, drawShotMark, NEARING } from './marks';
 import { drawProjection, type Play, type Rect, type Stage } from './projection';
+import { resolvingText } from './screenText';
 import { Effects, bend, fixed, lerp, toward, type Anchor, type Point, type Tint } from './fx';
 import { FONT, bandBox, bandIcon, counterIcon, kindIcon, meter, runIcon, tackleIcon, timeBadge } from './icons';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
@@ -1559,7 +1560,7 @@ export class EncounterScene extends Phaser.Scene {
     if (v.result) return this.run ? S.overContinue : S.over;
     if (!p) {
       if (v.phase === 'commit') return S.waiting;
-      return S.resolving;
+      return resolvingText();
     }
     // What lands on you this turn, and what of it your draft lets through to the hull (forecast).
     const landing = v.incoming.flatMap((s, i) => (s.landsIn === 0 ? [{ damage: s.damage, hull: this.fc?.incoming[i]?.hull ?? s.damage }] : []));

@@ -53,7 +53,7 @@ export const TEXT = {
     /** A first launch, nothing saved yet: START RUN offers the tutorial first. */
     offer: {
       title: 'FIRST TIME?',
-      text: 'One guided fight teaches the game a turn at a time. It touches no run and no score, and the title offers it any time.',
+      text: 'One guided fight teaches the game a round at a time. It touches no run and no score, and the title offers it any time.',
       tutorial: 'TUTORIAL  T',
       start: 'START RUN  Space',
       footer: 'T tutorial · Space starts a run · Esc back',
@@ -114,12 +114,12 @@ export const TEXT = {
     steps: {
       disengage: 'DISENGAGE',
       maneuvers: 'THRUST',
-      sensors: 'SCAN',
+      sensors: 'SENSORS',
       shields: 'DEFEND',
       weapons: 'ATTACK',
       hull: 'END ROUND',
     },
-    /** Drawn bright, after your energy going from full to none: one line, about 60 characters. */
+    /** Drawn bright, after your energy going from full to none: one line, about 60 characters. {max}: the energy cap. */
     spendAll: 'You may store a maximum of 6 energy to play actions. \nActions are cards or abilities.',
 
     rangeTitle: 'RANGE AND WEAPONS',
@@ -134,14 +134,14 @@ export const TEXT = {
     /** The disengage row's words, after its toll at each band: one line, about 55 characters. */
     escape: 'Escaping skips the fight but damages your hull.',
     /** The sensors row's head, beside the eye, about 16 characters. What each band shows is TEXT.fight.reveals. */
-    sensors: 'SCAN',
+    sensors: 'SENSORS',
     /** The shields row's head, beside a shield, about 16 characters. */
     shields: 'DEFEND',
     /** After Brace and the shield cards' names: one line, about 45 characters. */
     shieldsNote: 'Certain actions (Point Defense) cancel the next attack. These effects are stackable.',
 
     screenTitle: 'LEGEND',
-    /** Beside a shot in flight at you: about 32 characters a line, two lines. */
+    /** Beside a shot in flight at you: about 32 characters a line, two lines. {damage} and {turns}: the shot's damage and rounds until it lands. */
     incoming: 'Incoming missile. \n"Take 4 damage in 2 turns."',
     /** Beside a solid box and a dashed one: about 32 characters a line, two lines. */
     dashed: 'Different actions may change range.',
@@ -176,40 +176,40 @@ export const TEXT = {
       // Turn 1, at Long.
       contact: 'A contact at {band} range. Your sensors show only its hull class; the closer you get, the more they show.',
       bands: 'The range lines: Long, Medium and Close. Each weapon kind hits hardest in its own band: missiles at Long, kinetic at Medium, energy at Close.',
-      hand: 'Your hand. It refills to {hand} cards every turn.',
-      energy: 'Your energy. You gain {energy} each turn and keep up to {max}. A card costs the pips in its corner.',
+      hand: 'Your hand. It refills to {hand} cards every round.',
+      energy: 'Your energy. You gain {energy} each round and keep up to {max}. A card costs the pips in its corner.',
       hover: 'Every card explains itself. Point at the {card} to read it.',
       details: 'Its details: the damage it deals at each band, with yours boxed, and when its shot lands.',
-      projection: 'The view shows what it would do: where the shot flies, its damage, and the turns until it lands.',
+      projection: 'The view shows what it would do: where the shot flies, its damage, and the rounds until it lands.',
       pick: 'Play the {card}.',
-      spendAll: 'You may play every card your energy covers in one turn. Spend it all: play the {card} too.',
-      commit: 'Commit. Your cards go face-down, and so do theirs.',
+      spendAll: 'You may play every action your energy covers in one round. Spend it all: play the {card} too.',
+      commit: 'Commit. Your actions go face-down, and so do theirs.',
       faceOff: 'The face-off: all cards turn over at once and resolve together.',
-      inFlight: 'Shots in flight. Each shows its damage, and the ring counts the turns until it lands.',
+      inFlight: 'Shots in flight. Each shows its damage, and the ring counts the rounds until it lands.',
       // Turn 2.
-      incoming: 'Two of their shots land next turn: a missile and a kinetic slug. Each wears the icon of what stops it, lit when you hold that card.',
+      incoming: 'Two of their shots land next round: a missile and a kinetic slug. Each wears the icon of what stops it, lit when you hold that card.',
       inspect: 'Open your deck to see what is left to draw.',
       inspector: 'Your whole deck: the draw pile and the discard. Cards are grouped, so the draw order stays hidden.',
-      keepEnergy: 'Fire one more {card} from {band}, and keep the rest of your energy. It carries over, and next turn you will need it.',
+      keepEnergy: 'Fire one more {card} from {band}, and keep the rest of your energy. It carries over, and next round you will need it.',
       commitAgain: 'Commit.',
       // Turn 3: both their shots land.
-      bothLand: 'Both their shots land this turn, and your missiles land on them.',
+      bothLand: 'Both their shots land this round, and your missiles land on them.',
       pointDefense: '{card} shoots down the hardest missile landing on you. Play it.',
       dodge: 'Moving dodges the hardest kinetic shot landing on you. Thrust in.',
       dashed: 'A dashed box is a forecast: your Thrust takes the fight to {to}, if they hold still. Their moves count too.',
-      web: "Their moves dodge your kinetic shots too. A {card} holds them: next turn, their moves won't dodge. Play it.",
-      railgun: 'The {card} hits hardest at Medium and lands next turn, while the Web holds them. Play it.',
+      web: "Their moves dodge your kinetic shots too. A {card} holds them: next round, their moves won't dodge. Play it.",
+      railgun: 'The {card} hits hardest at Medium and lands next round, while the Web holds them. Play it.',
       commitAll: 'Your energy is all spent. Commit.',
       stopped: 'Point Defense shot down their missile, and your move dodged their slug.',
-      webbed: "The Web landed. Next turn their Thrust costs more, and their moves won't dodge your kinetic shots.",
+      webbed: "The Web landed. Next round their Thrust costs more, and their moves won't dodge your kinetic shots.",
       // Turn 4, at Medium.
       deckList: 'At {band} your sensors show their deck list.',
-      closeIn: 'Their slug lands this turn. Thrust in again: you dodge it, and close the range.',
+      closeIn: 'Their slug lands this round. Thrust in again: you dodge it, and close the range.',
       lance: 'Energy weapons hit hardest at Close and land at once. Play the {card}.',
       pinned: 'They moved, but the Web held them: your Railgun hit.',
       identified: 'At {band} your sensors identify the pilot and show their hand.',
       // Turn 5, at Close.
-      threat: 'The threat: the most damage their hand could launch at you this turn.',
+      threat: 'The threat: the most damage their hand could fire at you this round.',
       disengage: 'If the threat is more than you can take, disengage. At the cost of some damage, you escape every incoming attack. Escaping forfeits any loot.',
       finish: 'They have {hp} hull left. Play the {card}.',
       finishToo: 'And the {card}: from Close, a kinetic shot lands at once.',
@@ -244,8 +244,8 @@ export const TEXT = {
   /** When a shot lands, from its flight time: the how-to-play panel and the card details both say it so. */
   lands: {
     now: 'at once',
-    next: 'next turn',
-    later: 'in {turns} turns',
+    next: 'next round',
+    later: 'in {turns} rounds',
     /** Its flight from one band, for a kind whose flight differs by band. */
     from: '{when} from {band}',
   },
@@ -283,13 +283,13 @@ export const TEXT = {
     deck: 'DECK {deck} · DISCARD {discard}  I',
     noCards: 'No cards in hand.',
     run: 'ENCOUNTER {encounter} · STREAK {streak} · HAUL {haul} · BEST {best}',
-    /** On a card in your hand that is in your commit. */
-    inCommit: 'COMMIT',
+    /** On a card in your hand that you are playing this round. */
+    inCommit: 'PLAYING',
     /** The Tackle on you, under your hand. {when}: thisTurn or nextTurn. The short one when several need a third line. */
     tackleOnYou: 'Tackle on you {when}: {tackle} (a Jammer breaks it)',
     tackleOnYouShort: 'On you {when}: {tackle}',
-    thisTurn: 'this turn',
-    nextTurn: 'next turn',
+    thisTurn: 'this round',
+    nextTurn: 'next round',
     /** What Tackle holding a ship does, joined with ' · '. Under a Scrambler the Web's cost goes unsaid. */
     held: {
       web: 'Web',
@@ -303,9 +303,9 @@ export const TEXT = {
     refused: {
       range: 'You cannot disengage this close.',
       hull: 'Not enough hull to pay the disengage toll.',
-      scrambled: 'Scrambled: you cannot disengage this turn.',
+      scrambled: 'Scrambled: you cannot disengage this round.',
     },
-    redrawUsed: 'You can redraw once a turn.',
+    redrawUsed: 'You can redraw once a round.',
     redrawCost: 'A redraw costs {cost} energy.',
 
     /** The buttons. {web}: webCost while a Web makes Thrust dearer. {pips}: a pip for each energy it costs. */
@@ -327,17 +327,18 @@ export const TEXT = {
 
     /** The status line, over your hand. */
     status: {
-      turn: 'TURN {turn} · Play every card your energy covers, then Space.{landing}{waste}',
-      landing: '  {damage} damage lands this turn.',
+      turn: 'ROUND {turn} · Play every action your energy covers, then Space.{landing}{waste}',
+      landing: '  {damage} damage lands this round.',
       /** The same, when your draft stops or blocks some of it: {hull} is what reaches your hull. */
       landingTake: '  {damage} damage lands, you take {hull}.',
       waste: '  {energy} energy will be wasted.',
-      disengaging: 'TURN {turn} · DISENGAGE: you leave before anything else resolves, paying {toll} hull. Space commits; D takes it back.',
+      disengaging: 'ROUND {turn} · DISENGAGE: you leave before anything else resolves, paying {toll} hull. Space commits; D takes it back.',
       waiting: 'Waiting for the enemy to commit…',
-      resolving: 'Resolving: disengage, maneuvers, sensors, shields, weapons…',
+      /** {steps}: the how-to-play panel's names for the steps (help.steps), all but the last, joined with commas. */
+      resolving: 'Resolving: {steps}…',
       over: 'Encounter over.',
       overContinue: 'Encounter over. Space continues.',
-      watch: 'WATCH MODE · AI vs AI · turn {turn}. Reload without ?watch to play.',
+      watch: 'WATCH MODE · AI vs AI · round {turn}. Reload without ?watch to play.',
     },
 
     /** The face-off: the row labels, and the tags under a card that didn't launch a shot. */
@@ -345,8 +346,8 @@ export const TEXT = {
       you: 'YOU',
       enemy: 'ENEMY',
       noEffect: 'NO EFFECT HERE',
-      onThem: 'ON THEM next turn',
-      onYou: 'ON YOU next turn',
+      onThem: 'ON THEM next round',
+      onYou: 'ON YOU next round',
     },
     /** The plates for a commit's base actions in the face-off. */
     plates: {
@@ -360,19 +361,19 @@ export const TEXT = {
 
     /** Words that flash on the viewport as the turn resolves. */
     moments: {
-      rejected: 'COMMIT REJECTED',
+      rejected: 'ACTIONS REJECTED',
       youDisengage: 'YOU DISENGAGE',
       pullsYou: 'TRACTOR PULLS YOU IN',
       pulled: 'PULLED IN',
       tackleBroken: 'TACKLE BROKEN',
       /** {card}: the Tackle card; {effect}: tackled. */
-      tackledYou: '{card} ON YOU · next turn: {effect}',
+      tackledYou: '{card} ON YOU · next round: {effect}',
       identified: 'PILOT IDENTIFIED: {pilot}',
       hitYou: '{card} −{damage}',
       blockedYou: '{card} BLOCKED',
       hitThem: '−{damage}',
       blocked: 'BLOCKED',
-      intercepted: 'INTERCEPTED',
+      intercepted: 'SHOT DOWN',
       dodged: 'DODGED',
     },
     /** What a Tackle card that lands on you does, on its banner. */
@@ -389,7 +390,7 @@ export const TEXT = {
       lost: 'YOUR HULL IS GONE',
       win: 'You win.',
       winPaid: 'You win, and your haul grows by {paid}.',
-      bothZero: 'Both hulls hit 0 in the same exchange.',
+      bothZero: 'Both hulls hit 0 in the same round.',
       destroyed: 'You were destroyed.',
       youRan: 'YOU DISENGAGED',
       theyRan: 'ENEMY DISENGAGED',
@@ -410,7 +411,7 @@ export const TEXT = {
     /** The log column. Each line is the turn, who acted, and the line (log, below). */
     log: 'LOG',
     logKeys: 'H help   M sound {sound}',
-    logLine: 'T{turn} {who}{text}',
+    logLine: 'R{turn} {who}{text}',
     logYou: 'YOU ',
     logEnemy: 'ENEMY ',
 
@@ -429,7 +430,7 @@ export const TEXT = {
         n: 'n',
         damage: 'damage at that band',
         here: "the band you're in",
-        turns: 'turns until it lands',
+        turns: 'rounds until it lands',
         now: 'lands at once',
         tackle: 'Tackle reaches',
         missile: 'Point Defense stops missiles',
@@ -475,18 +476,18 @@ export const TEXT = {
     move: 'range {bands} band{s:bands} {way} {when}',
     closer: 'closer',
     farther: 'farther',
-    thisTurn: 'this turn',
-    nextTurn: 'next turn',
+    thisTurn: 'this round',
+    nextTurn: 'next round',
     holdBoth: 'nobody moves {when}',
     holdWeb: 'Thrust costs +{web} {when}',
     holdScramble: 'no Thrust, maneuvers or disengage {when}',
-    block: 'blocks {amount} this turn',
+    block: 'blocks {amount} this round',
     /** {shot}: stopped. */
-    stopOne: 'stops the hardest {shot} this turn',
-    stopMany: 'stops the {count} hardest {shot}s this turn',
-    see: 'sees {levels} level{s:levels} deeper next turn',
+    stopOne: 'stops the hardest {shot} this round',
+    stopMany: 'stops the {count} hardest {shot}s this round',
+    see: 'sees {levels} level{s:levels} deeper next round',
     jam: 'enemy sensors fail, then see {levels} level{s:levels} less',
-    lock: '+{amount} damage on each weapon this turn',
+    lock: '+{amount} damage on each weapon this round',
     free: 'breaks the Tackle on its own ship',
   },
   /** What a card that stops shots stops, by kind. */
@@ -500,13 +501,13 @@ export const TEXT = {
     moveTo: '{effect} · {band}',
     landsOnYou: '{effect} · {damage} lands on you',
     /** A stop card with nothing to stop. {shot}: stopped; {where}: you or them. */
-    nothingLands: 'no {shot} lands on {where} this turn',
+    nothingLands: 'no {shot} lands on {where} this round',
     /** The same, when such shots land but the rest of your draft already stops them. */
-    nothingElseLands: 'no other {shot} lands on {where} this turn',
+    nothingElseLands: 'no other {shot} lands on {where} this round',
     you: 'you',
     them: 'them',
     /** On what a scan clears. */
-    nextTurn: 'NEXT TURN',
+    nextTurn: 'NEXT ROUND',
     nothingToSee: '{effect}: nothing more to see here',
   },
 
@@ -601,7 +602,8 @@ export const TEXT = {
     bestNote: 'Your highest banked haul.',
     next: 'NEXT',
     nextValue: 'ENCOUNTER {encounter}',
-    nextNote: 'Every encounter brings a tougher contact, and pays a bigger haul.',
+    /** {tiers}: the encounters where tougher enemies join (RUN.tiers), "3 and 5". */
+    nextNote: 'Kills pay more each encounter. Enemies get tougher at encounters {tiers}.',
     fightOn: 'FIGHT ON  F',
     fightOnNote: 'jump to encounter {encounter}',
     extract: 'EXTRACT  X',
@@ -661,21 +663,21 @@ export const TEXT = {
   // ── The log ────────────────────────────────────────────────────────
   /** One line for each moment of a fight. {card}: a card's name. */
   log: {
-    commitRejected: 'commit rejected ({reason}): commits nothing',
+    commitRejected: 'actions rejected ({reason}): commits nothing',
     /** {paid}: paid, if it cost hull; {left}: leftBehind, if shots were in flight. */
     disengaged: 'disengages{paid}{left}',
     paid: ', paying {toll} hull',
     leftBehind: ' and leaving {shots} shot{s:shots} behind',
-    redraw: 'Redraw: discards the hand and draws {drawn} new cards',
+    redraw: 'Redraw: draws {drawn} new cards, then discards the old hand',
     tackleBroken: '{card} breaks the Tackle',
     pulled: 'pulled {bands} band{s:bands} closer by {card}',
     /** A shot that lands later. One that lands at once has only its hit or dodge line. */
-    launched: '{card} launched: {damage} damage, lands T{lands}',
+    launched: '{card} fired: {damage} damage, lands R{lands}',
     /** {effect}: what the Tackle card does, below. */
     tackled: '{card} lands: {effect}',
-    scrambled: 'no Thrust, maneuvers or disengage next turn',
-    tractored: 'pulled {bands} band{s:bands} closer next turn',
-    webbed: 'Thrust costs +{web} next turn',
+    scrambled: 'no Thrust, maneuvers or disengage next round',
+    tractored: 'pulled {bands} band{s:bands} closer next round',
+    webbed: 'Thrust costs +{web} next round',
     /** {played}: the commit, below, joined with commas. */
     revealed: 'reveals {played}',
     rangeHeld: '{card}: nobody changes range',

@@ -8,6 +8,7 @@ import {
   CARDS,
   CARD_ORDER,
   HULLS,
+  RUN,
   TUNING,
   WEAPON_KINDS,
   type CardId,
@@ -18,7 +19,7 @@ import {
 import { TEXT } from '../data/text';
 import { bestRange, counterCard, damageAt, flightOf } from '../rules/cards';
 import { describePilot, landsIn, pinText } from '../rules/describe';
-import { aCard, capital, fill, joinCommas } from '../rules/words';
+import { aCard, capital, fill, joinAnd, joinCommas } from '../rules/words';
 import type { RunOutcome } from '../rules/run';
 import type { Pilot, ShotView } from '../rules/types';
 
@@ -175,7 +176,7 @@ export function cheatSheet(): CheatSheet {
         fill(F.disengage, { toll: F.inspector.key.n }),
         F.commit,
       ],
-      spendAll: H.spendAll,
+      spendAll: fill(H.spendAll, { max: t.energyMax }),
     },
     kinds: kindRows(),
     sensors,
@@ -186,7 +187,7 @@ export function cheatSheet(): CheatSheet {
     },
     screen: {
       shot: { card: missile, damage: damageAt(CARDS[missile], best), landsIn: flightOf(CARDS[missile], best) },
-      incoming: H.incoming,
+      incoming: fill(H.incoming, { damage: damageAt(CARDS[missile], best), turns: flightOf(CARDS[missile], best) }),
       dashed: H.dashed,
       danger: H.danger,
       threat: H.threat,
@@ -214,6 +215,17 @@ export function cheatSheet(): CheatSheet {
       ],
     },
   };
+}
+
+/** The status line while a round resolves: the panel's names for the steps (help.steps), so both say the same. */
+export function resolvingText(): string {
+  const steps = RESOLVE_STEPS.slice(0, -1).map((step) => H.steps[step].toLowerCase());
+  return fill(F.status.resolving, { steps: joinCommas(steps) });
+}
+
+/** The jump screen's note on the next encounter: the encounters where tougher enemies join (RUN.tiers). */
+export function nextNoteText(): string {
+  return fill(TEXT.jump.nextNote, { tiers: joinAnd(RUN.tiers.slice(1).map((t) => String(t.from))) });
 }
 
 /** What destroyed you, for the destroyed screen. */

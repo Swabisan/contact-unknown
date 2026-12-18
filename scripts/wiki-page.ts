@@ -5,7 +5,8 @@
  *
  * Everything on the page comes from tuning.ts and the rules code that reads it (damage at
  * each range, card text), and the captain numbers are described by their comments in
- * tuning.ts, so nothing here repeats a number or a description.
+ * tuning.ts, so nothing here repeats a number or a description. Its prose uses the glossary's
+ * words (src/data/glossary.ts), which it prints at the end.
  */
 import {
   CAPTAINS,
@@ -27,6 +28,9 @@ import {
   type RangeIndex,
   type WeaponKind,
 } from '../src/data/tuning';
+import { GLOSSARY } from '../src/data/glossary';
+import { TEXT } from '../src/data/text';
+import { RESOLVE_STEPS } from '../src/client/screenText';
 import { bestRange, damageAt, flightOf } from '../src/rules/cards';
 import { cardText } from '../src/rules/describe';
 import { haulAt } from '../src/rules/run';
@@ -43,7 +47,7 @@ const row = (cells: (string | number)[]) => `| ${cells.join(' | ')} |`;
 const table = (head: string[], rows: (string | number)[][]) => [row(head), row(head.map(() => '---')), ...rows.map(row)].join('\n');
 
 /** When a shot lands, in words. */
-const lands = (flight: number) => (flight === 0 ? 'at once' : `${plural(flight, 'turn')} later`);
+const lands = (flight: number) => (flight === 0 ? 'at once' : `${plural(flight, 'round')} later`);
 /** When a kind's shots land: one phrase when it is the same from every band, else one per band it fires from. */
 function landsFrom(flight: readonly number[], fires: (r: RangeIndex) => boolean): string {
   const from = RANGES.filter(fires);
@@ -117,7 +121,7 @@ function runSection(): string {
   const shown = Array.from({ length: Math.max(8, tiers[tiers.length - 1].from + 3) }, (_, i) => i + 1);
   return [
     '## Runs',
-    'A run strings encounters together with one random build. Hull lost in a fight stays lost: nothing repairs it, so your hull is the run\'s clock.',
+    'A run strings encounters together with one build: the hull class you choose, its deck rolled from the class. Hull lost in a fight stays lost: nothing repairs it, so your hull is the run\'s clock.',
     [
       `- **Your hull:** ${RUN.hullScale}× your hull class's: ${HULL_IDS.map((h) => `${HULLS[h].name} ${Math.round(HULLS[h].hull * RUN.hullScale)}`).join(', ')}.`,
       `- **Contacts:** their max hull is ${contact.hullScale}× their class's, and they arrive with ${pct(contact.arriveMin)}–${pct(contact.arriveMax)} of it, as if mid-run.`,
@@ -131,11 +135,21 @@ function runSection(): string {
         : '- **Extracting** between fights banks your haul as score (your best score is the highest you have banked). No card is stashed.',
     ].join('\n'),
     '### Escalation',
-    'Every encounter, won or run, counts toward the next tier: contacts get tougher by pattern, not by hull.',
+    'Every encounter, won or disengaged, counts toward the next tier: contacts get tougher by pattern, not by hull.',
     table(['Encounters', 'Hull classes', 'Personas'], tierRows),
     '### Haul',
     `What a kill pays: ${RUN.haul.first} at encounter 1, ×${RUN.haul.growth} for each encounter after, rounded.`,
     table(['Encounter', ...shown.map(String)], [['A kill pays', ...shown.map(haulAt)]]),
+  ].join('\n\n');
+}
+
+/** The game's vocabulary (src/data/glossary.ts): each word the player reads, what it means, its name in the code, and the words it replaced. */
+function glossarySection(): string {
+  const retired = (t: (typeof GLOSSARY)[number]) => (t.retires ?? []).map((r) => (typeof r === 'string' ? r : r.shown)).join(', ');
+  return [
+    '## Glossary',
+    "The one word the game uses for each mechanic, chosen by the owner; `tests/terms.test.ts` fails on a replaced word in anything the player reads. The code keeps its own names.",
+    table(['Term', 'Means', 'In the code', 'Replaces'], GLOSSARY.map((t) => [`**${t.term}**`, t.means, t.code, retired(t)])),
   ].join('\n\n');
 }
 
@@ -186,27 +200,27 @@ export function wiki(tuningSource: string): string {
     'Every ship, persona, card and weapon in the game, with its numbers from `src/data/tuning.ts`. ' +
       'This page is generated: run `npm run wiki` after changing tuning.ts, and don\'t edit it by hand (`tests/wiki.test.ts` fails when it falls behind). ' +
       'SPEC.md has the design and the reasons behind it.',
-    '- [Rules at a glance](#rules-at-a-glance)\n- [Weapon kinds](#weapon-kinds)\n- [Cards](#cards)\n- [Hull classes](#hull-classes)\n- [NPC personas](#npc-personas)\n- [Captains](#captains)\n- [Runs](#runs)',
+    '- [Rules at a glance](#rules-at-a-glance)\n- [Weapon kinds](#weapon-kinds)\n- [Cards](#cards)\n- [Hull classes](#hull-classes)\n- [NPC personas](#npc-personas)\n- [Captains](#captains)\n- [Runs](#runs)\n- [Glossary](#glossary)',
 
     '## Rules at a glance',
     [
-      `- **Turn:** both ships draw back to ${TUNING.handSize} cards and gain ${TUNING.energyPerTurn} energy (unspent energy carries over, up to ${TUNING.energyMax}), then commit face-down; both commits resolve together: disengage, maneuvers, sensors, shields, weapons.`,
+      `- **Round:** both ships draw back to ${TUNING.handSize} cards and gain ${TUNING.energyPerTurn} energy (unspent energy carries over, up to ${TUNING.energyMax}), then commit their actions face-down; the actions reveal and resolve together, in steps: ${RESOLVE_STEPS.map((step) => TEXT.help.steps[step].toLowerCase()).join(', ')}. An action is a card or an ability.`,
       `- **Decks:** ${TUNING.deckSize} cards, no more than ${TUNING.maxCopies} of one card: the hull class's core, the rest drawn from its pool.`,
       `- **Range:** ${RANGE_NAMES.join(', ')}. Encounters start at ${RANGE_NAMES[TUNING.startRange]}. Both ships' moves add up.`,
       ...(TUNING.moveDodge > 0
         ? [
-            `- **Moving dodges kinetic shots:** a ship whose own commit would move it from where the turn started (Thrust, or a maneuver card that moves) dodges the ${TUNING.moveDodge === 1 ? 'hardest kinetic shot' : `${TUNING.moveDodge} hardest kinetic shots`} landing on it that turn, after any Evasive Roll's. A move that can't go anywhere (in at Close, out at Long) dodges nothing, nor does one the enemy's move cancels or Station Keep holds: the range must change. A Tractor pull is not a move, and a ship held by any Tackle dodges nothing by moving, unless a Jammer breaks the Tackle. Moving never dodges missiles or energy shots.`,
+            `- **Moving dodges kinetic shots:** a ship whose own actions would move it from where the round started (Thrust, or a maneuver card that moves) dodges the ${TUNING.moveDodge === 1 ? 'hardest kinetic shot' : `${TUNING.moveDodge} hardest kinetic shots`} landing on it that round, after any Evasive Roll's. A move that can't go anywhere (in at Close, out at Long) dodges nothing, nor does one the enemy's move cancels or Station Keep holds: the range must change. A Tractor pull is not a move, and a ship held by any Tackle dodges nothing by moving, unless a Jammer breaks the Tackle. Moving never dodges missiles or energy shots.`,
           ]
         : []),
     ].join('\n'),
-    '### Base actions',
-    'Always available, whatever the hand holds.',
+    '### Abilities',
+    'Actions with no card: always available, whatever the hand holds.',
     table(
-      ['Action', 'Cost', 'Effect'],
+      ['Ability', 'Cost', 'Effect'],
       [
         ['**Thrust**', `${TUNING.thrust.cost} energy`, `Move ${plural(TUNING.thrust.move, 'range band')} in or out.`],
-        ['**Brace**', `${TUNING.brace.cost} energy`, `Block ${TUNING.brace.shield} damage this turn.`],
-        ['**Redraw**', `${TUNING.redraw.cost} energy`, 'Draw a whole new hand, then discard the old one. Once a turn, while committing.'],
+        ['**Brace**', `${TUNING.brace.cost} energy`, `Block ${TUNING.brace.shield} damage this round.`],
+        ['**Redraw**', `${TUNING.redraw.cost} energy`, 'Draw a whole new hand, then discard the old one. Once a round, before you commit.'],
         [
           '**Disengage**',
           `${RANGES.map((r) => `${TUNING.disengage.toll[r]} hull at ${RANGE_NAMES[r]}`).join(', ')}`,
@@ -215,7 +229,7 @@ export function wiki(tuningSource: string): string {
       ],
     ),
     '### Sensors',
-    'Range sets how deep your sensors see; an Active Scan sees one level deeper next turn, and an enemy Jammer one level less.',
+    'Range sets how deep your sensors see; an Active Scan sees one level deeper next round, and an enemy Jammer one level less.',
     table(['Level', 'Reached at', 'Shows'], levelRows),
 
     '## Weapon kinds',
@@ -234,8 +248,8 @@ export function wiki(tuningSource: string): string {
     weaponSection(),
     cardSection('maneuver', 'Maneuvers', 'Resolve first, so they set the range the weapons fire at.'),
     cardSection('sensor', 'Sensors', 'Resolve second.'),
-    cardSection('shield', 'Shields', 'Resolve third, against the shots that land this turn.'),
-    cardSection('tackle', 'Tackle', `Fire with the weapons, at ${TUNING.tackle.ranges.map((r) => RANGE_NAMES[r]).join(' and ')}, and land at once; the effect holds the enemy next turn.${TUNING.moveDodge > 0 ? " While any of them holds a ship, its own moves don't dodge kinetic shots." : ''} A Jammer breaks it.`),
+    cardSection('shield', 'Shields', 'Resolve third, against the shots that land this round.'),
+    cardSection('tackle', 'Tackle', `Fire with the weapons, at ${TUNING.tackle.ranges.map((r) => RANGE_NAMES[r]).join(' and ')}, and land at once; the effect holds the enemy next round.${TUNING.moveDodge > 0 ? " While any of them holds a ship, its own moves don't dodge kinetic shots." : ''} A Jammer breaks it.`),
 
     '## Hull classes',
     `Each contact's hull class is drawn at random from its encounter's tier ([Runs](#runs)). ${HULL_IDS.map((h) => `[${HULLS[h].name}](#${anchor(HULLS[h].name)})`).join(', ')}.`,
@@ -256,6 +270,7 @@ export function wiki(tuningSource: string): string {
     ),
 
     runSection(),
+    glossarySection(),
   ];
   return sections.join('\n\n') + '\n';
 }

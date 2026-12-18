@@ -43,18 +43,18 @@ const CARD_TABLE = {
   // Maneuvers resolve first, so they set the range the weapons fire at.
   afterburner: { name: 'Afterburner', type: 'maneuver', cost: 1, move: 2, text: 'Close {move} range band{s:move}.' },
   reverse: { name: 'Hard Reverse', type: 'maneuver', cost: 1, move: -2, text: 'Open {move} range band{s:move}.' },
-  evasive: { name: 'Evasive Roll', type: 'maneuver', cost: 1, dodge: 1, text: 'Dodge the {dodge} hardest kinetic shot{s:dodge} landing on you this turn.' },
-  stationKeep: { name: 'Station Keep', type: 'maneuver', cost: 1, anchor: true, text: 'Nobody changes range this turn, even by Tractor.' },
+  evasive: { name: 'Evasive Roll', type: 'maneuver', cost: 1, dodge: 1, text: 'Dodge the {dodge} hardest kinetic shot{s:dodge} landing on you this round.' },
+  stationKeep: { name: 'Station Keep', type: 'maneuver', cost: 1, anchor: true, text: 'Nobody changes range this round, even by Tractor.' },
 
   // Sensors resolve second.
-  scan: { name: 'Active Scan', type: 'sensor', cost: 1, scan: 1, text: 'Next turn, see {scan} reveal level{s:scan} deeper.' },
-  lock: { name: 'Target Lock', type: 'sensor', cost: 1, lock: 1, text: 'Each weapon you fire this turn deals +{lock} damage.' },
-  jammer: { name: 'Jammer', type: 'sensor', cost: 1, jam: 1, text: 'Breaks the Tackle on you. Enemy sensors fail this turn and see {jam} level{s:jam} less next turn.' },
+  scan: { name: 'Active Scan', type: 'sensor', cost: 1, scan: 1, text: 'Next round, see {scan} reveal level{s:scan} deeper.' },
+  lock: { name: 'Target Lock', type: 'sensor', cost: 1, lock: 1, text: 'Each weapon you fire this round deals +{lock} damage.' },
+  jammer: { name: 'Jammer', type: 'sensor', cost: 1, jam: 1, text: 'Breaks the Tackle on you. Enemy sensors fail this round and see {jam} level{s:jam} less next round.' },
 
   // Shields resolve third, against the shots that land this turn.
-  deflector: { name: 'Deflector', type: 'shield', cost: 1, shield: 3, text: 'Block {shield} damage this turn.' },
-  aegis: { name: 'Aegis Screen', type: 'shield', cost: 2, shield: 6, text: 'Block {shield} damage this turn.' },
-  pointDefense: { name: 'Point Defense', type: 'shield', cost: 1, intercept: 1, text: 'Destroy the {intercept} hardest missile{s:intercept} landing on you this turn.' },
+  deflector: { name: 'Deflector', type: 'shield', cost: 1, shield: 3, text: 'Block {shield} damage this round.' },
+  aegis: { name: 'Aegis Screen', type: 'shield', cost: 2, shield: 6, text: 'Block {shield} damage this round.' },
+  pointDefense: { name: 'Point Defense', type: 'shield', cost: 1, intercept: 1, text: 'Shoot down the {intercept} hardest missile{s:intercept} landing on you this round.' },
 
   // Weapons fire last, at the range left after maneuvers, hardest in their kind's own band, and land when their kind's flight time from that band is up.
   // The slower the kind, the more damage per energy: the target sees it coming.
@@ -66,9 +66,9 @@ const CARD_TABLE = {
   lance: { name: 'Siege Lance', type: 'weapon', kind: 'energy', cost: 2, damage: 6, text: '{damage} damage at {best}, less elsewhere.' },
 
   // Tackle fires with the weapons and lands at once; its effect holds the enemy next turn.
-  web: { name: 'Web', type: 'tackle', cost: 1, web: 2, text: "Next turn the enemy's Thrust costs {web} more energy.{pin}" },
-  tractor: { name: 'Tractor', type: 'tackle', cost: 1, tractor: 1, text: 'Next turn the enemy is pulled {tractor} range band{s:tractor} closer.{pin}' },
-  scrambler: { name: 'Scrambler', type: 'tackle', cost: 2, scramble: true, text: 'Next turn: no enemy Thrust, maneuvers or disengage.' },
+  web: { name: 'Web', type: 'tackle', cost: 1, web: 2, text: "Next round the enemy's Thrust costs {web} more energy.{pin}" },
+  tractor: { name: 'Tractor', type: 'tackle', cost: 1, tractor: 1, text: 'Next round the enemy is pulled {tractor} range band{s:tractor} closer.{pin}' },
+  scrambler: { name: 'Scrambler', type: 'tackle', cost: 2, scramble: true, text: 'Next round: no enemy Thrust, maneuvers or disengage.' },
 } satisfies Record<string, CardDef>;
 
 export type CardId = keyof typeof CARD_TABLE;
@@ -91,7 +91,7 @@ export interface HullDef {
 export const HULLS: Record<HullClassId, HullDef> = {
   corvette: {
     name: 'Corvette',
-    about: 'A brawler: rushes to Close, pins the enemy there, and burns it.',
+    about: 'A brawler: rushes to Close, holds the enemy there, and burns it.',
     hull: 12,
     core: ['laser', 'laser', 'lance', 'afterburner', 'tractor', 'evasive'],
     pool: { laser: 2, lance: 2, scrambler: 1, web: 1, evasive: 1, afterburner: 1, lock: 2, deflector: 1, autocannon: 1, jammer: 1, pointDefense: 1 },
@@ -105,14 +105,14 @@ export const HULLS: Record<HullClassId, HullDef> = {
   },
   monitor: {
     name: 'Monitor',
-    about: 'A missile boat: stays at Long and lands its volleys two turns out. It holds Long with Thrust, so a brawler with an Afterburner can still reach it.',
+    about: 'A missile boat: stays at Long and lands its volleys two rounds out. It holds Long with Thrust, so a brawler with an Afterburner can still reach it.',
     hull: 13,
     core: ['torpedo', 'torpedo', 'swarm', 'swarm', 'pointDefense', 'deflector'],
     pool: { torpedo: 1, swarm: 1, aegis: 2, deflector: 1, pointDefense: 1, reverse: 1, stationKeep: 1, scan: 1, jammer: 1, railgun: 1 },
   },
   interdictor: {
     name: 'Interdictor',
-    about: 'A tackle ship: Webs and Scramblers keep the enemy from running, and kinetic guns grind it down at Medium.',
+    about: 'A Tackle ship: Webs and Scramblers hold the enemy, and kinetic guns grind it down at Medium.',
     hull: 17,
     core: ['railgun', 'railgun', 'autocannon', 'laser', 'web', 'scrambler'],
     pool: { railgun: 1, autocannon: 1, laser: 2, lance: 1, web: 1, scrambler: 1, tractor: 1, stationKeep: 1, lock: 1, deflector: 2, jammer: 1, evasive: 1, pointDefense: 3 },
@@ -308,8 +308,8 @@ export interface PersonaDef {
 export type PersonaId = 'marrow' | 'quorne' | 'rook';
 
 export const PERSONAS: Record<PersonaId, PersonaDef> = {
-  marrow: { name: 'Kesh Marrow', captain: 'reckless', blurb: 'Pushes in, fires everything, and seldom shields or runs.' },
-  quorne: { name: 'Ilse Quorne', captain: 'cagey', blurb: 'Rarely moves, fires from any range, and runs early when hurt.' },
+  marrow: { name: 'Kesh Marrow', captain: 'reckless', blurb: 'Pushes in, fires everything, and seldom shields or disengages.' },
+  quorne: { name: 'Ilse Quorne', captain: 'cagey', blurb: 'Rarely moves, fires from any range, and disengages early when hurt.' },
   rook: { name: 'Tamsin Rook', captain: 'patient', blurb: 'Saves weapons for the range where they hit hardest, and shields until then.' },
 };
 
