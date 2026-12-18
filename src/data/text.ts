@@ -84,7 +84,7 @@ export const TEXT = {
     /** Each credit: the words before the name, the name (large), a line under it, and a link a click opens ('' for none). */
     entries: [
       { lead: 'Game developed by', name: 'Michael Swanson', note: '', link: 'https://github.com/Swabisan' },
-      { lead: 'Battle music produced by', name: 'Carver Frazier', note: 'Sandevistan Shuffle', link: 'https://soundcloud.com/carver_frazier' },
+      { lead: 'With music courtesy of', name: 'Carver Frazier', note: 'Sandevistan Shuffle', link: 'https://soundcloud.com/carver_frazier' },
     ],
   },
 

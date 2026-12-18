@@ -203,7 +203,7 @@ One AI with adjustable values, giving three captains: **reckless**, **cagey** an
 
 **Assets:** ships, icons and effects drawn in code (Art direction, above), sound effects made in jsfxr, one free font, and two pieces of music: the theme loop on the title, and in fights a song by a friend of the owner's, used with their permission (2026-12-18), whose ambient bridge plays between fights and as a fight opens, until the first hull damage, a shot fired at you, or a revealed hand that threatens a share of your hull (`MUSIC.heat`) turns it to the song itself.
 
-**Credits:** the title's CREDITS button opens them over the title: game developed by Michael Swanson (a link to his GitHub), and battle music produced by Carver Frazier (the track's title, Sandevistan Shuffle, and a link to his SoundCloud). The build ships the bundled libraries' licenses (Phaser's MIT notice) as licenses.md.
+**Credits:** the title's CREDITS button opens them over the title: game developed by Michael Swanson (a link to his GitHub), and music courtesy of Carver Frazier (the track's title, Sandevistan Shuffle, and a link to his SoundCloud). The build ships the bundled libraries' licenses (Phaser's MIT notice) as licenses.md.
 
 ## Token budget
 
