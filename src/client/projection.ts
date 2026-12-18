@@ -226,7 +226,8 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
         g.arc(k.x, k.y, k.r, k.from, k.to);
         g.strokePath();
       }
-      const landing = st.view.incoming.filter((s) => s.landsIn === 0).reduce((n, s) => n + s.damage, 0);
+      // What the shields meet: the shots landing on you that the rest of your draft doesn't stop (the forecast).
+      const landing = st.view.incoming.reduce((n, s, i) => (x.play.with.incoming[i] && !x.play.with.incoming[i]!.stop ? n + s.damage : n), 0);
       x.tags.add(x.youTag, e, landing ? fill(TEXT.projection.landsOnYou, { effect: effectLabel(e), damage: landing }) : effectLabel(e), x.side);
       return;
     }
