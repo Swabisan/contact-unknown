@@ -1,5 +1,5 @@
 ---
-status: building
+status: review
 branch: slice/20-choose-your-ship
 worktree: .worktrees/20-choose-your-ship
 port: 5193
@@ -36,7 +36,38 @@ Today a new run rolls a random hull class and deck (SPEC, Run, step 1: "Roll a r
 - **SPEC, for main after merge:** Run, step 1, Goal ("one randomly rolled build") and How you lose ("you roll a new random build") become a chosen class with a rolled deck.
 
 ## Hand-back
-<Builder: what changed, how to see it (port, seed, what to look at), the evidence, the critic's findings.>
+**Layout:** the owner chose "Row of five, deck below" from two sketches on 2026-12-17 (the other was five full columns).
+
+**What changed**
+- Rules (src/rules/run.ts): `newRun(banked, seed, hullClass?)` starts in the class given, or a random one as before. `shipChoices(banked, seed)` rolls every class's deck, stash card included, from that seed. Both go through one helper (`startBuild`), so the deck offered for a class is the deck its run gets. With no class, `newRun` is unchanged: same class, deck and stream as before, so `simulateRuns`, `?watch` and the sims don't move.
+- Screen (src/client/ShipScene.ts): the five classes in a row (number, silhouette, name, run hull), the picked one in your color. Below: its name, run hull and card count, its `about` line, and its deck as a line per different card, the stash card marked. Hovering or focusing a deck line docks that card's panel (cardPanel.ts) at the right and outlines the line. 1–5 or the arrows pick a ship; down goes into its deck; Enter or Space launches; Escape goes back to the title. A click picks a ship, and a second click (or LAUNCH) launches it. A click on a deck line keeps its panel up. The class you launched last is picked first.
+- Flow (src/client/flow.ts): title → ship → fight; destroyed → ship → fight; ship → Escape → title. `shipScreen(banked)` rolls one seed for the offer and the run.
+- Destroyed screen: no longer rolls or shows the next build. NEXT RUN opens the ship screen. Its divider went too, since it only separated the stats from that block.
+- bankedStore.ts keeps `lastClass` under the same localStorage key. Saving the best score and stash now keeps the other fields instead of overwriting them.
+- Kit (ui.ts): `clickable` takes an optional `click` action apart from Enter's, so Enter on a deck line launches but a click only shows its card.
+- `?screen=ship` (sampleScreens.ts; the title sample's START and the destroyed sample's NEXT RUN now lead to it) and `npm run shots -- --screen ship` (shots.mjs, scripts/README.md). CLAUDE.md names the scene and the new flow.
+
+**How to see it:** `npm run dev` in this worktree (port 5193). START RUN opens the ship screen; `?screen=ship` opens it with sample data (the stash is a Railgun, and the Monitor is picked as the class flown last). Try 1–5, the arrows (down into the deck, up back to the ships), hovering deck lines, Enter or Space to launch, and Escape. Die in a run: the destroyed screen's NEXT RUN opens the ship screen with your last class picked.
+
+**Evidence**
+- `npm run typecheck`, `npm test` (206 passed) and `npm run build` pass.
+- tests/run.test.ts, "a run in the ship you choose": a chosen class gives that class at its run hull. The offer equals each class's run build and is the same every time from the same seed. The deck is core then pool. The stash card is added to the offer and the run. No class still rolls as before (class, deck and stream). A run in each chosen class saved as JSON, both before its first fight and between fights, plays on the same.
+- tests/flow.test.ts, "the ship screen": START opens it with every class, and each launch's run has that choice's build and hull. Launching the same class twice gives the same run. The stash card is in every deck. The last class is picked first and survives an extraction. Escape goes to the title. The destroyed test now goes destroyed → ship → fight.
+- Screenshots: `npm run shots -- --screen ship` (and `--query seed=3` for another roll of the decks), and `npm run shots -- --screen destroyed`. I looked at them. The tool can't hover or focus, so to see the details panel I shot with a temporary, uncommitted override of the focus. The tallest panels (Tackle cards) end near y=535, clear of the buttons.
+
+**Words for the owner** (src/data/text.ts, `TEXT.ship`, all `[write: …]` placeholders): `title`, `intro`, `hull` ({hull}: on a tile), `stats` ({hull}, {cards}: under the picked ship's name), `fromStash` (after the stash card's line), `panelHeader` ({count}, {hull}: over a card's details), `pointAt` (where the details show before a card is pointed at), `back`, `launch` ({hull}), `footer`.
+**Sentences nothing uses any more** (left in place, the owner decides): `TEXT.destroyed.newBuild`, `TEXT.destroyed.build`, `TEXT.destroyed.fromStash`.
+
+**Critic's findings** (my own review of the diff; no separate critic session ran):
+- Hover can stick in one edge case. A redraw (M, or the H overlay closing) while the pointer rests on a deck line replaces that line. If the pointer then leaves in a single move event, Phaser never saw it enter the new line, so no pointerout fires, and the panel keeps that card until the next hover. Harmless: it shows a card of the picked deck.
+- Hovering a deck line ignores the input delay. It only shows details and takes no action.
+- A quick double-click on a ship that isn't picked picks it, then launches it, as the loot picker's second click takes a card.
+- Space launches wherever the focus is, BACK included, as Space does on the title and the loot screen.
+- The destroyed screen now ends at its stats, with empty room below (For main).
 
 ## For main
-<Builder: SPEC changes you want, follow-up slices, anything you noticed outside this slice.>
+- **SPEC** (as the slice said): Run, step 1, Goal ("one randomly rolled build") and How you lose ("you roll a new random build") become a chosen hull class with a deck rolled from it, on the ship screen. Screen: the destroyed screen's "see your new build" moves to the ship screen, which every run now starts from.
+- **The destroyed screen** has a lot of empty room below its stats now. A follow-up could show the wreck of the ship you flew there (its data would need your hull class), or lay the screen out again. Your call.
+- **Shots tool** (main's tooling): `--query` keeps only its last value, so `--query seed=3 --query f=…` can't pass both. Its file name comes from `--seed`, not `?seed=`, so two `--screen ship --query seed=N` runs write the same file. It can't hover or focus on a screen between fights. Something like `--keys` for screens would let a builder shoot a focused card's panel without a temporary override.
+- **At merge with 18:** the guided first fight flies a set ship and starts no run, so its path in flow.ts should skip the ship screen. With 14: a chosen class changes nothing in a ghost's uploaded build.
+- EncounterScene still rolls a run with a random class when it is opened without one (the sample screens' fight and `npm run shots -- --seed`). That is dev-only, and left as is.
