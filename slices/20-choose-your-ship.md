@@ -27,7 +27,8 @@ Today a new run rolls a random hull class and deck (SPEC, Run, step 1: "Roll a r
 - `rollBuild(rng, hullClass?)` in src/rules/encounter.ts already takes a class; `newRun(banked, seed)` in src/rules/run.ts calls it with none. Rolling every class's deck from the same seed and class, the way `newRun` will, keeps the offer and the run in step; the offer is rules code with no Phaser, so tests can read it.
 - src/client/flow.ts: `titleScreen`'s `onStart` and `destroyedScreen`'s `onNext` are the two places a run starts. src/client/picker.ts picks one card for the loot and stash screens; its pattern (a row, a focused item, its panel) may carry over.
 - Remembering the last class: src/client/bankedStore.ts keeps the best score and stash under one localStorage key; the last class can join them. It changes no rule.
-- **Built alongside 14, 18 and 19**, which all change the title, and 18 adds a path to flow.ts: build on main as it is; slice:merge brings the branches together. The guided first fight (18) flies a set ship and doesn't start a run, so it skips the ship screen. 14's ghosts upload a run's build: a chosen class changes nothing there.
+- A new screen is a `Screen` (src/client/ui.ts; `SceneKey` lists the scenes), which gives it the input delay, keyboard focus and H for the cheat sheet (slice 19, merged) with no work of its own.
+- **Built alongside 14 and 18**, which both change the title, and 18 adds a path to flow.ts: build on main as it is; slice:merge brings the branches together. The guided first fight (18) flies a set ship and doesn't start a run, so it skips the ship screen. 14's ghosts upload a run's build: a chosen class changes nothing there.
 - **SPEC, for main after merge:** Run, step 1, Goal ("one randomly rolled build") and How you lose ("you roll a new random build") become a chosen class with a rolled deck.
 
 ## Hand-back
