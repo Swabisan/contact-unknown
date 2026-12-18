@@ -1,5 +1,9 @@
 ---
-status: draft
+status: building
+branch: slice/22-live-pvp
+worktree: .worktrees/22-live-pvp
+port: 5195
+started: 2026-12-18
 ---
 # Two players in runs at the same time can meet in a fight, if their runs are within 3 encounters
 
