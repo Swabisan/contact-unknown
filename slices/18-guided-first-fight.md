@@ -66,10 +66,11 @@ Players learn this game by doing it, and the screen now carries a lot: range lin
   - A pinned card's details stay up.
   - It plays with no run, so the result's CONTINUE does nothing and the last step's START A RUN goes on.
   - Brace, Redraw, Disengage and Thrust out are never asked for, so they always nudge. H, M and P still work.
-- Title: a TUTORIAL button under START RUN, and T. On a first launch (nothing saved under the banked key), Space or START RUN first shows an offer box: TUTORIAL (T), START RUN (Space), Esc back.
-  - `bankedStore` saves `tutorial: 'offered'` when a run or the tutorial starts, and `'done'` when it is finished. Done stays done.
+- Title: a TUTORIAL button beside START RUN, and T. On a first launch, Space or START RUN first shows an offer box: TUTORIAL (T), START RUN (Space), Esc back.
+  - A first launch: the tutorial was never offered, and no run has left a record (a best score, a stash, a class launched in). The callsign doesn't count, since main's title saves one the first time it opens.
+  - `bankedStore` saves `tutorial: 'offered'` when START RUN is pressed or the tutorial opens, and `'done'` when it is finished. Done stays done.
   - The tutorial never touches the run, streak, haul or best score.
-  - Finishing goes to a new run's first fight. Esc goes back to the title (flow.ts, `tutorialScreen`).
+  - Finishing goes to the ship screen (slice 20), where the first run starts. Esc goes back to the title (flow.ts, `tutorialScreen`).
 - `scripts/shots.mjs`: `--screen tutorial --query step=N`, and screen file names carry their query.
 
 **The fight, proposed for your approval.** You: frigate, hull 16. Enemy: frigate, Kesh Marrow (the reckless captain; the script flies it, not the AI), hull 30. Its hull is above the run's range, so the fight lasts five turns. The rules' log:
@@ -157,7 +158,7 @@ It covers the slice's whole first-pass list. Two choices are worth your look:
 
 **Evidence.**
 - `npm run typecheck`: clean.
-- `npm test`: 16 files, 200 tests.
+- `npm test`: 19 files, 252 tests (after the rebase on main).
 - `npm run build`: passes.
 - `npm run wiki`: WIKI.md unchanged.
 - `tests/tutorial.test.ts` (8 tests) walks all 42 steps with the scripted enemy and a simulated player, and checks:
@@ -168,7 +169,7 @@ It covers the slice's whole first-pass list. Two choices are worth your look:
   - no shuffle happens;
   - `tutorialAt(N)` survives a JSON round-trip and matches a replay for every step;
   - every step has a sentence.
-- `tests/flow.test.ts` adds three tests: the first-launch offer, the tutorial touching no run and Esc going back to the title, and finishing saving done and starting a run with the best score kept.
+- `tests/flow.test.ts` adds four tests: the first-launch offer (a saved callsign alone still offers it), no offer once a class was launched, the tutorial touching no run and Esc going back to the title, and finishing saving done and opening the ship screen, whose run keeps the best score.
 - `tests/state.test.ts` is untouched and passes.
 - Screenshots, all text 12px or more:
   - `npm run shots -- --screen tutorial --query step=0`: the contact.
@@ -183,15 +184,20 @@ It covers the slice's whole first-pass list. Two choices are worth your look:
 
 **Known limits.**
 - Tuning a card or hull TUTORIAL uses can break the script. `tests/tutorial.test.ts` says which step or turn fails. TUTORIAL stays out of the dev panel's roots, since its numbers are a script, not balance.
-- A returning player whose browser has nothing saved (who never extracted) gets the offer once.
+- A returning player who never extracted and never launched since slice 20 (so nothing of a run is saved) gets the offer once.
 - `--screen first` shoots the title before the offer opens. The offer needs a key press, and `--screen` refuses `--keys`.
 
 ## For main
 
-- **SPEC, Screen, Tutorial:** add the offer semantics. A first launch with nothing saved offers it before the first run. Starting a run or the tutorial marks it offered, and finishing marks it done. The title's TUTORIAL (T) opens it any time, and it touches no run. It ends by starting a run.
+- **SPEC, Screen, Tutorial:** add the offer semantics. A first launch, with no record of a run, offers it before the first run. Pressing START RUN or opening the tutorial marks it offered, and finishing marks it done. The title's TUTORIAL (T) opens it any time, and it touches no run. It ends at the ship screen.
 - **SPEC, Controls:** T opens the tutorial from the title. Esc leaves it.
 - **scripts/shots.mjs** is main's tooling, and a builder changed it: `--screen tutorial` waits on the fight scene's `tutorialReady`, and screen file names now carry `--query` (`screen-tutorial-step-20-seed-1.png`). Worth a look.
-- **Slice 19 and the title:** this slice puts TUTORIAL under START RUN (y 634) and adds `footerTutorial` to the footer. Whichever merges second fits its cheat-sheet button around them.
+- **Rebased on main** (2026-12-18, at the owner's request, after slices 19, 20 and 14 merged):
+  - The tutorial ends at the ship screen.
+  - TUTORIAL moved beside START RUN, because under it the title had no room for the callsign.
+  - The first-launch test no longer counts the callsign.
+  - The tutorial's script still plays on main's tuning.
+  - The old branch is kept as `slice/18-pre-rebase`; delete it once you're happy.
 - **Follow-ups, if you want them:**
   - Let `--screen` open the title's offer (a `?offer` sample, or `--keys` with `--screen`).
   - Have the loot screen's first visit point at the loot pick, after the tutorial.
