@@ -28,7 +28,7 @@ export const TEXT = {
   title: {
     name: 'CONTACT: UNKNOWN',
     pitch:
-      'Two warships make contact in uncharted space. The more you commit, the more you learn about your enemy. Winners loot, and losers start a new run.',
+      'Two warships make contact in uncharted space. Destroy them and take a card from their deck. Extract to bank your haul, or fight on and risk it.',
     stash: 'STASH',
     /** Over the stash card's details. */
     stashHeader: 'STARTS YOUR NEXT RUN',
