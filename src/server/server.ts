@@ -52,7 +52,16 @@ const server = createServer((req, res) => {
   req.on('error', () => res.destroy());
   req.on('end', () => {
     const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
-    const out = handle({ method: req.method ?? 'GET', url: req.url ?? '/', origin, body, tooBig }, store, { origins, rng: Math.random });
+    let out: ReturnType<typeof handle>;
+    try {
+      out = handle({ method: req.method ?? 'GET', url: req.url ?? '/', origin, body, tooBig }, store, { origins, rng: Math.random });
+    } catch (err) {
+      // No request may stop the server: answer this one with an error and serve the next.
+      console.error(`ghost server: ${(err as Error).message}`);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end('{"error":"server"}');
+      return;
+    }
     if (out.store) {
       store = out.store;
       try {

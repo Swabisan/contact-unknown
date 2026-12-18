@@ -104,8 +104,8 @@ export function handle(req: GhostRequest, store: GhostStore, options: ServerOpti
 
   // A page the server doesn't know: a browser sends Origin, and a script that sends none isn't a page.
   if (req.origin !== undefined && !allowed) return answer(403, { error: 'origin' });
-  const url = new URL(req.url, 'http://ghosts.invalid');
-  if (url.pathname !== '/ghosts') return answer(404, { error: 'notFound' });
+  const url = URL.canParse(req.url, 'http://ghosts.invalid') ? new URL(req.url, 'http://ghosts.invalid') : null;
+  if (url?.pathname !== '/ghosts') return answer(404, { error: 'notFound' });
 
   switch (req.method) {
     case 'OPTIONS':

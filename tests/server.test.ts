@@ -149,6 +149,10 @@ describe('who may call', () => {
     expect(call({ method: 'DELETE' }).response.status).toBe(405);
     expect(call({ method: 'PUT', body: JSON.stringify(build(1)) }).store).toBeNull();
   });
+
+  it('answers a request target it cannot parse, and keeps serving', () => {
+    for (const url of ['http://[', '//[::1', 'http://ghosts:99999/ghosts']) expect(call({ url }).response.status, url).toBe(404);
+  });
 });
 
 describe('the store', () => {
