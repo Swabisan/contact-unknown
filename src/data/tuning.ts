@@ -366,8 +366,8 @@ export const RUN: RunDef = {
  * First guesses from 2026-12-17, to tune.
  */
 export const GHOSTS = {
-  from: 3, // the first encounter number whose contact may be a ghost
-  share: 0.33, // from then on, the chance a contact is a ghost, when the run has one at hand
+  from: 2, // the first encounter number whose contact may be a ghost
+  share: 0.5, // from then on, the chance a contact is a ghost, when the run has one at hand
   timeoutMs: 3000, // the client gives up on the server after this long and plays on without it
   server: {
     cap: 500, // builds the server keeps; past this, the oldest goes first
