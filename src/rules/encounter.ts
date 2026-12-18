@@ -261,12 +261,13 @@ export function validateCommit(ship: CommitShip, c: Commit, block: DisengageBloc
 }
 
 /**
- * Kinetic shots a ship dodges by moving (TUNING.moveDodge): when its own commit, Thrust and maneuver
- * cards together, would move it from `from`, the range the turn started at. A move that can't go
- * anywhere dodges nothing: Thrust in at Close or out at Long, or moves that cancel each other. A move
- * the enemy's cancels, or that Station Keep holds, still dodges: the ship tried. A Tractor pull is
- * not a move. Any Tackle holding the ship (`tackle`) stops its moves from dodging, unless one of its
- * cards is a Jammer, which breaks the Tackle.
+ * Kinetic shots a ship's own commit would dodge by moving (TUNING.moveDodge): when its Thrust and
+ * maneuver cards together would move it from `from`, the range the turn started at. A move that can't
+ * go anywhere dodges nothing: Thrust in at Close or out at Long, or moves that cancel each other. A
+ * Tractor pull is not a move. Any Tackle holding the ship (`tackle`) stops its moves from dodging,
+ * unless one of its cards is a Jammer, which breaks the Tackle. The turn also needs the range to have
+ * changed (shieldPhase): a move the enemy's cancels, or that Station Keep holds, dodges nothing. This
+ * alone is what the commit promises if the enemy holds still, as the AI reads it.
  */
 export function dodgesByMove(thrust: number, cards: readonly CardDef[], from: RangeIndex, tackle: TackleEffect): number {
   if (isHeld(tackle) && !freesShip(cards)) return 0;
@@ -362,7 +363,8 @@ export type Landed = Landing & { shot: Shot };
  *    add to every weapon their ship fires this turn; scans and jams set next turn's reveal levels.
  * 3. Shields, set before any shot lands: Brace and shield cards add up; Point Defense and Evasive
  *    Roll count the shots they stop; a ship whose own move goes somewhere from where the turn
- *    started dodges TUNING.moveDodge kinetic shots, unless Tackle still holds it (dodgesByMove).
+ *    started dodges TUNING.moveDodge kinetic shots, if the range changed (a move the enemy's cancels,
+ *    or Station Keep holds, dodges nothing) and Tackle no longer holds it (dodgesByMove).
  * 4. Weapons. Every weapon and Tackle card fires at the band the maneuvers left, both ships at once.
  *    Tackle lands now and holds next turn. A shot carries its damage at that band plus its Target
  *    Locks, and lands after its kind's flight from that band. Then every shot due this turn lands,
@@ -473,14 +475,17 @@ function sensorPhase(e: Encounter, p: Plays): number[] {
 function shieldPhase(e: Encounter, p: Plays, from: RangeIndex): Guard[] {
   return SIDES.map((s) => {
     const d = p.defs[s];
-    const byMove = (tackle: TackleEffect) => dodgesByMove(p.played[s].thrust, d, from, tackle);
-    const moveDodge = byMove(e.ships[s].tackle);
+    // A move dodges only if the range changed: one the enemy's move cancels, or Station Keep holds, dodges nothing.
+    const moveDodge = e.range === from ? 0 : dodgesByMove(p.played[s].thrust, d, from, e.ships[s].tackle);
+    // What it would have dodged with no Tackle on it, a Tractor's pull gone too: the shots Tackle pins.
+    const movers = SIDES.map((m) => ({ thrust: p.played[m].thrust, cards: p.defs[m], tackle: m === s ? NO_TACKLE : e.ships[m].tackle }));
+    const free = maneuver(from, movers).to === from ? 0 : dodgesByMove(p.played[s].thrust, d, from, NO_TACKLE);
     const g: Guard = {
       shield: (p.played[s].brace ? TUNING.brace.shield : 0) + sum(d.map((c) => c.shield ?? 0)),
       intercept: sum(d.map((c) => c.intercept ?? 0)),
       dodge: sum(d.map((c) => c.dodge ?? 0)),
       moveDodge,
-      pinned: byMove(NO_TACKLE) - moveDodge,
+      pinned: free - moveDodge,
     };
     if (g.shield > 0) emit(e, { type: 'shieldsUp', side: s, shield: g.shield });
     return g;

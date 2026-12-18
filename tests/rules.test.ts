@@ -302,7 +302,7 @@ describe('weapon timing', () => {
     }
   });
 
-  it('a kinetic shot fired at Close can be dodged the turn it fires, by Evasive Roll or a move, as a guess', () => {
+  it('a kinetic shot fired at Close can be dodged the turn it fires only by Evasive Roll, as a guess', () => {
     W.kinetic.bands = [1, 1, 1];
     const fire = (them: Partial<Commit>, hand: CardId[] = []) => {
       const e = encounter(2, { hand: ['railgun'] }, { hand });
@@ -310,14 +310,15 @@ describe('weapon timing', () => {
       return e;
     };
     const rolled = fire({ cards: [0] }, ['evasive']);
-    // A Thrust out that the shooter's Thrust in cancels: the range stays at Close, and the move dodges.
-    const juked = encounter(2, { hand: ['railgun'] }, {});
-    exchange(juked, { cards: [0], thrust: 1 }, { thrust: -1 });
-    for (const [e, by] of [[rolled, 'card'], [juked, 'move']] as const) {
-      expect(e.range).toBe(2);
-      expect(e.ships[1].hp).toBe(18);
-      expect(e.events).toContainEqual(expect.objectContaining({ type: 'dodged', card: 'railgun', by }));
-    }
+    expect(rolled.range).toBe(2);
+    expect(rolled.ships[1].hp).toBe(18);
+    expect(rolled.events).toContainEqual(expect.objectContaining({ type: 'dodged', card: 'railgun', by: 'card' }));
+    // A Thrust out that the shooter's Thrust in cancels: the range stays at Close, so the move dodges nothing.
+    const chased = encounter(2, { hand: ['railgun'] }, {});
+    exchange(chased, { cards: [0], thrust: 1 }, { thrust: -1 });
+    expect(chased.range).toBe(2);
+    expect(chased.ships[1].hp).toBe(18 - dmg('railgun'));
+    expect(chased.events.some((ev) => ev.type === 'dodged')).toBe(false);
     // A Thrust in at Close goes nowhere, so it dodges nothing.
     expect(fire({ thrust: 1 }).ships[1].hp).toBe(18 - dmg('railgun'));
     // Moving out of Close puts the shot at Medium: it flies a turn instead, and lands unless the target moves again.
@@ -327,15 +328,12 @@ describe('weapon timing', () => {
     expect(out.shots).toMatchObject([{ card: 'railgun', lands: 2 }]);
   });
 
-  it('a move dodges one kinetic shot, and stacks with Evasive Roll: two fired at Close, both dodged', () => {
+  it('two kinetic shots fired at Close, a shooter keeping pace: Evasive Roll dodges one, the cancelled move neither', () => {
     W.kinetic.bands = [1, 1, 1];
     const e = encounter(2, { hand: ['railgun', 'autocannon'], energy: 9 }, { hand: ['evasive'] });
     exchange(e, { cards: [0, 1], thrust: 1 }, { cards: [0], thrust: -1 }); // their Thrust in holds the range at Close
-    expect(e.ships[1].hp).toBe(18);
-    expect(e.events.filter((ev) => ev.type === 'dodged')).toMatchObject([
-      { card: 'railgun', by: 'card' },
-      { card: 'autocannon', by: 'move' },
-    ]);
+    expect(e.ships[1].hp).toBe(18 - dmg('autocannon'));
+    expect(e.events.filter((ev) => ev.type === 'dodged')).toMatchObject([{ card: 'railgun', by: 'card' }]);
   });
 
   it('Target Lock is counted at launch', () => {
@@ -480,7 +478,7 @@ describe('moving dodges kinetic shots (TUNING.moveDodge)', () => {
     for (const e of [outAtClose, inAtLong, pastTheEdge]) expect(dodges(e)).toEqual([['railgun', 'move']]);
   });
 
-  it('a move still dodges when the enemy’s move cancels it or Station Keep holds the range: the ship tried', () => {
+  it('a move dodges nothing when the enemy’s move cancels it or Station Keep holds the range: the range must change', () => {
     const cancelled = landing(encounter(1), 'railgun');
     exchange(cancelled, { thrust: 1 }, { thrust: -1 });
     const held = landing(encounter(1, { hand: ['stationKeep'] }), 'railgun');
@@ -489,8 +487,8 @@ describe('moving dodges kinetic shots (TUNING.moveDodge)', () => {
     exchange(heldAtClose, { thrust: 1 }, { thrust: -1 });
     expect([cancelled.range, held.range, heldAtClose.range]).toEqual([1, 1, 2]);
     for (const e of [cancelled, held, heldAtClose]) {
-      expect(hp(e)).toBe(18);
-      expect(dodges(e)).toEqual([['railgun', 'move']]);
+      expect(hp(e)).toBe(18 - dmg('railgun'));
+      expect(dodges(e)).toEqual([]);
     }
   });
 
@@ -596,29 +594,35 @@ describe('moving dodges kinetic shots (TUNING.moveDodge)', () => {
   });
 
   it('Web plus Railgun at Medium: the Web holds the target the turn the Railgun lands, and no longer', () => {
-    const e = encounter(1, { hand: ['web', 'railgun', 'railgun'], energy: 9 });
+    const e = encounter(1, { hand: ['web', 'railgun'], energy: 9 });
     exchange(e, { cards: [0, 1] }, {});
     nextTurn(e);
-    exchange(e, { cards: [0], thrust: -1 }, { thrust: 1 }); // the moves cancel, so the second Railgun fires at Medium too
-    expect(e.range).toBe(1);
+    exchange(e, {}, { thrust: 1 }); // the target runs in, and the Web holds it: the Railgun hits
+    expect(e.range).toBe(2);
     expect(pinnedHits(e)).toEqual(['railgun']);
     expect(hp(e)).toBe(18 - dmg('railgun'));
     nextTurn(e);
-    exchange(e, {}, { thrust: 1 });
+    landing(e, 'railgun');
+    exchange(e, {}, { thrust: -1 }); // a turn later the Web is gone, and moving dodges again
     expect(dodges(e)).toEqual([['railgun', 'move']]);
     expect(hp(e)).toBe(18 - dmg('railgun'));
   });
 
-  it('a kinetic shot fired at Close lands at once, so only a Tackle that landed the turn before pins its target', () => {
+  it('a hit is pinned when Tackle kept the move from dodging (a Tractor pull too), not when the shooter kept pace', () => {
     TUNING.weapons.kinetic.bands = [1, 1, 1];
-    const e = encounter(2, { hand: ['web', 'railgun', 'railgun'], energy: 9 }, { energy: 9 });
-    exchange(e, { cards: [0, 1], thrust: 1 }, { thrust: -1 });
-    expect(e.range).toBe(2);
-    expect(dodges(e)).toEqual([['railgun', 'move']]);
-    nextTurn(e);
-    exchange(e, { cards: [0], thrust: 1 }, { thrust: -1 });
-    expect(pinnedHits(e)).toEqual(['railgun']);
-    expect(hp(e)).toBe(18 - dmg('railgun'));
+    // At Close, a Webbed ship's Thrust out that the shooter's Thrust in cancels: the chase lands the Railgun, not the Web.
+    const chased = encounter(2, { hand: ['railgun'], energy: 9 }, { tackle: WEB, energy: 9 });
+    exchange(chased, { cards: [0], thrust: 1 }, { thrust: -1 });
+    // A Tractored ship's Thrust out that the pull cancels: the Tractor lands it.
+    const pulled = encounter(2, { hand: ['railgun'] }, { tackle: TRACTOR });
+    exchange(pulled, { cards: [0] }, { thrust: -1 });
+    for (const e of [chased, pulled]) {
+      expect(e.events.some((ev) => ev.type === 'commitRejected')).toBe(false);
+      expect(e.range).toBe(2);
+      expect(hp(e)).toBe(18 - dmg('railgun'));
+    }
+    expect(pinnedHits(chased)).toEqual([]);
+    expect(pinnedHits(pulled)).toEqual(['railgun']);
   });
 });
 

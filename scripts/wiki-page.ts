@@ -195,7 +195,7 @@ export function wiki(tuningSource: string): string {
       `- **Range:** ${RANGE_NAMES.join(', ')}. Encounters start at ${RANGE_NAMES[TUNING.startRange]}. Both ships' moves add up.`,
       ...(TUNING.moveDodge > 0
         ? [
-            `- **Moving dodges kinetic shots:** a ship whose own commit would move it from where the turn started (Thrust, or a maneuver card that moves) dodges the ${TUNING.moveDodge === 1 ? 'hardest kinetic shot' : `${TUNING.moveDodge} hardest kinetic shots`} landing on it that turn, after any Evasive Roll's. A move that can't go anywhere (in at Close, out at Long) dodges nothing; one the enemy's move cancels, or Station Keep holds, still dodges. A Tractor pull is not a move, and a ship held by any Tackle dodges nothing by moving, unless a Jammer breaks the Tackle. Moving never dodges missiles or energy shots.`,
+            `- **Moving dodges kinetic shots:** a ship whose own commit would move it from where the turn started (Thrust, or a maneuver card that moves) dodges the ${TUNING.moveDodge === 1 ? 'hardest kinetic shot' : `${TUNING.moveDodge} hardest kinetic shots`} landing on it that turn, after any Evasive Roll's. A move that can't go anywhere (in at Close, out at Long) dodges nothing, nor does one the enemy's move cancels or Station Keep holds: the range must change. A Tractor pull is not a move, and a ship held by any Tackle dodges nothing by moving, unless a Jammer breaks the Tackle. Moving never dodges missiles or energy shots.`,
           ]
         : []),
     ].join('\n'),

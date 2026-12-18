@@ -15,7 +15,7 @@ Every ship, persona, card and weapon in the game, with its numbers from `src/dat
 - **Turn:** both ships draw back to 5 cards and gain 3 energy (unspent energy carries over, up to 6), then commit face-down; both commits resolve together: disengage, maneuvers, sensors, shields, weapons.
 - **Decks:** 12 cards, no more than 3 of one card: the hull class's core, the rest drawn from its pool.
 - **Range:** Long, Medium, Close. Encounters start at Long. Both ships' moves add up.
-- **Moving dodges kinetic shots:** a ship whose own commit would move it from where the turn started (Thrust, or a maneuver card that moves) dodges the hardest kinetic shot landing on it that turn, after any Evasive Roll's. A move that can't go anywhere (in at Close, out at Long) dodges nothing; one the enemy's move cancels, or Station Keep holds, still dodges. A Tractor pull is not a move, and a ship held by any Tackle dodges nothing by moving, unless a Jammer breaks the Tackle. Moving never dodges missiles or energy shots.
+- **Moving dodges kinetic shots:** a ship whose own commit would move it from where the turn started (Thrust, or a maneuver card that moves) dodges the hardest kinetic shot landing on it that turn, after any Evasive Roll's. A move that can't go anywhere (in at Close, out at Long) dodges nothing, nor does one the enemy's move cancels or Station Keep holds: the range must change. A Tractor pull is not a move, and a ship held by any Tackle dodges nothing by moving, unless a Jammer breaks the Tackle. Moving never dodges missiles or energy shots.
 
 ### Base actions
 
