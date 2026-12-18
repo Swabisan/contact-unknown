@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/14-async-ghosts
 worktree: .worktrees/14-async-ghosts
 port: 5187
 started: 2026-12-18
+merged: 2026-12-18
 ---
 # Some contacts are ghosts: a real player's build from an earlier run, flown by the AI under their callsign
 
