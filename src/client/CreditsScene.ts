@@ -40,6 +40,11 @@ export class CreditsScene extends Screen {
       const name = this.label(0, 0, entry.name, 24, P.you, inner);
       placed.push([name, y]);
       y += name.height;
+      if (entry.note) {
+        const note = this.label(0, 0, entry.note, 14, P.text, inner);
+        placed.push([note, y + 4]);
+        y += 4 + note.height;
+      }
       if (entry.link) {
         const link = this.label(0, 0, entry.link.replace(/^https?:\/\//, ''), 14, P.intel, inner);
         placed.push([link, y + 4]);
