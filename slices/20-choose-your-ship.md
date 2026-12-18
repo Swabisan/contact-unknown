@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/20-choose-your-ship
 worktree: .worktrees/20-choose-your-ship
 port: 5193
 started: 2026-12-18
+merged: 2026-12-18
 ---
 # A run starts with the ship you choose, seeing the deck it brings
 
