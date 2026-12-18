@@ -470,7 +470,7 @@ export class EncounterScene extends Phaser.Scene {
         if (step === 'turnStart') this.redrew.clear();
         if (step === 'committed') this.sent = null; // the view now holds the commit, as the rules took it
         this.view = view(0);
-        if (step === 'turnStart' && this.threatened(this.view)) this.heatUp();
+        if (step === 'turnStart' && this.underThreat(this.view)) this.heatUp();
         for (const ev of events(0)) if (ev.type === 'hit' && ev.target === 0 && ev.damage > ev.blocked) this.lastHit = ev.card;
         if (step === 'over') {
           if (this.run?.status === 'fighting') ({ run: this.run, outcome: this.outcome } = applyResult(this.run, e, 0));
@@ -2335,8 +2335,13 @@ export class EncounterScene extends Phaser.Scene {
 
   // ── Effects, from the events of a resolved turn ───────────────────
 
-  /** Their revealed hand could take MUSIC.heat.threatShare of your hull this turn. */
-  private threatened(view: PlayerView): boolean {
+  /**
+   * Shots in flight at you worth MUSIC.heat.incomingShare of your hull, or their revealed hand able to
+   * take MUSIC.heat.threatShare of it this turn.
+   */
+  private underThreat(view: PlayerView): boolean {
+    const incoming = view.incoming.reduce((sum, shot) => sum + shot.damage, 0);
+    if (view.incoming.length > 0 && incoming >= MUSIC.heat.incomingShare * view.me.hp) return true;
     return view.enemy.threat !== null && view.enemy.threat >= MUSIC.heat.threatShare * view.me.hp;
   }
 
@@ -2397,6 +2402,7 @@ export class EncounterScene extends Phaser.Scene {
         return beat;
       case 'launched':
         this.sfx.play('launch');
+        if (ev.target === me && this.view && this.underThreat(this.view)) this.heatUp(); // a shot flies at you
         if (ev.side === me) this.launchOut(ev.card);
         else this.launchIn(ev.card);
         return beat;

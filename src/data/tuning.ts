@@ -568,8 +568,9 @@ export const MUSIC = {
   muteFadeMs: 150, // when M turns it off or back on
   crossfadeMs: 1500, // from one screen's music to the next
   // A fight opens on the bridge and turns to the battle song once it heats up: the first hull damage
-  // on either ship, or their revealed hand able to take this share of your hull in one turn.
-  heat: { threatShare: 0.25, fadeMs: 400 },
+  // on either ship, shots in flight at you worth incomingShare of your hull (0: any shot), or their
+  // revealed hand able to take threatShare of it in one turn.
+  heat: { incomingShare: 0, threatShare: 0.25, fadeMs: 400 },
   battle: {
     // Its loudness beside the theme (1: the same gain). The song and the theme measure about as loud
     // (RMS −19 dBFS), so a level above 1 plays the fights louder than the title, over the sound effects.
