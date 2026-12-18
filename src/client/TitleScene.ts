@@ -1,8 +1,9 @@
 /**
  * The title: the game opens here (SPEC, Screen: title and queue, the queue waiting for
  * multiplayer). The name, your best score and your stash card, the how-to-play panel beside them
- * for players who have never seen the game, and START RUN on Space or Enter. Its first key or
- * click also unlocks the audio (the kit's listeners), which starts the music.
+ * for players who have never seen the game, and START RUN on Space or Enter. With a ghost server,
+ * your callsign too, and C rolls another (slice 14). Its first key or click also unlocks the audio
+ * (the kit's listeners), which starts the music.
  */
 import { TEXT } from '../data/text';
 import { type CardId } from '../data/tuning';
@@ -19,6 +20,8 @@ export interface TitleData {
   stash: CardId | null;
   /** What just happened, such as an extraction, under the name. */
   note?: string;
+  /** Your callsign, and rolling another (it returns the new one); left out when the game has no ghost server. */
+  callsign?: { name: string; onReroll: () => string };
   /** START RUN. */
   onStart: () => Next;
 }
@@ -34,8 +37,12 @@ export class TitleScene extends Screen<TitleData> {
     super('title');
   }
 
+  /** Your callsign as shown: the one the screen opened with, or the last one rolled. */
+  private callsign: string | null = null;
+
   protected reset() {
     this.focusId = 'btn:start';
+    this.callsign = this.props.callsign?.name ?? null;
   }
 
   protected draw() {
@@ -68,8 +75,23 @@ export class TitleScene extends Screen<TitleData> {
     const caption = d.best === null ? T.bestNone : T.bestNote;
     this.label(x + 190, bestY + 26, caption, 12, P.dim, LEFT.w - 190);
 
+    // Your callsign above your best score, when there are ghosts: the name others meet your build under.
+    let shipBottom = bestY;
+    if (this.callsign !== null) {
+      const btn = { w: 170, h: 34 };
+      const name = this.label(x, 0, this.callsign, 22, P.you, LEFT.w - btn.w - 16);
+      const note = this.label(x, 0, T.callsignNote, 12, P.dim, LEFT.w);
+      const nameH = Math.max(name.height, btn.h);
+      const callY = bestY - 20 - (18 + nameH + 6 + note.height);
+      this.label(x, callY, T.callsign, 13, P.dim);
+      name.setY(callY + 18 + (nameH - name.height) / 2);
+      note.setY(callY + 18 + nameH + 6);
+      this.button('btn:callsign', x + LEFT.w - btn.w, callY + 18 + (nameH - btn.h) / 2, btn.w, btn.h, T.reroll, 'idle', () => this.reroll(), 13);
+      shipBottom = callY;
+    }
+
     // A contact, unidentified, in the enemy's color, as large as the room between allows.
-    const room = bestY - 16 - y;
+    const room = shipBottom - 16 - y;
     if (room >= 60) this.ship(null, P.enemy, x + LEFT.w / 2, y + room / 2, Math.min(1.7, room / 100));
 
     this.button('btn:start', x, startY, LEFT.w, 50, T.start, 'main', () => this.start(), 18);
@@ -80,6 +102,13 @@ export class TitleScene extends Screen<TitleData> {
 
   protected onKey(key: string) {
     if (key === ' ') this.start();
+    if (key === 'c') this.reroll();
+  }
+
+  private reroll() {
+    if (!this.props.callsign) return;
+    this.callsign = this.props.callsign.onReroll();
+    this.render();
   }
 
   private start() {

@@ -25,7 +25,7 @@ import type { CommitAnswer, Controller } from '../rules/driver';
 import { EMPTY_COMMIT, commitCost, dodgesByMove, isHeld, validateCommit } from '../rules/encounter';
 import type { Rng } from '../rules/rng';
 import { maxVolley } from '../rules/threat';
-import type { Commit, Played, PlayerView, ShotView } from '../rules/types';
+import type { Commit, Pilot, Played, PlayerView, ShotView } from '../rules/types';
 
 const RANGES: readonly RangeIndex[] = [0, 1, 2];
 const clampRange = (r: number): RangeIndex => Math.max(0, Math.min(2, r)) as RangeIndex;
@@ -170,6 +170,13 @@ function* allCommits(handSize: number): Generator<Commit> {
 /** The AI flying an NPC: the captain its persona flies by. */
 export function npcCaptain(persona: PersonaId, rng: Rng): Captain {
   return new Captain(CAPTAINS[PERSONAS[persona].captain], rng);
+}
+
+/** The AI flying a pilot that isn't a person: an NPC's persona's captain, or the captain a ghost was given. */
+export function captainFor(pilot: Pilot, rng: Rng): Captain {
+  if (pilot.kind === 'npc') return npcCaptain(pilot.persona, rng);
+  if (pilot.kind === 'ghost') return new Captain(CAPTAINS[pilot.captain], rng);
+  throw new Error('a human pilot has no captain');
 }
 
 export class Captain implements Controller {

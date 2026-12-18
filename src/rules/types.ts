@@ -1,4 +1,4 @@
-import type { CardId, HullClassId, PersonaId, RangeIndex } from '../data/tuning';
+import type { CaptainId, CardId, HullClassId, PersonaId, RangeIndex } from '../data/tuning';
 import type { RngState } from './rng';
 
 /** The two ships. The rules never act on which one is a human; they only carry the pilot label for sensors to reveal. */
@@ -17,10 +17,28 @@ export interface Commit {
 
 /**
  * Who flies a ship, hidden from the enemy until their sensors identify it (SPEC: hidden pilot):
- * a person, or the AI flying as one of the NPC personas in tuning.ts.
+ * a person, the AI flying as one of the NPC personas in tuning.ts, or a ghost.
  */
-export type Pilot = { kind: 'human' } | NpcPilot;
+export type Pilot = HumanPilot | NpcPilot | GhostPilot;
+/** A person, named by callsign once there is one to show. */
+export type HumanPilot = { kind: 'human'; callsign?: string };
 export type NpcPilot = { kind: 'npc'; persona: PersonaId };
+/**
+ * A ghost (SPEC, Multiplayer): the AI flying a real player's build from an earlier run
+ * (src/rules/ghost.ts) by `captain`, under the callsign the build was stored with.
+ */
+export type GhostPilot = { kind: 'ghost'; callsign: string; captain: CaptainId };
+/** A pilot as the enemy's sensors show it: a ghost shows as the player it stands for. */
+export type SeenPilot = HumanPilot | NpcPilot;
+
+/**
+ * What sensors show of a pilot. A ghost shows as a human under its callsign, and its captain stays
+ * hidden, so nothing on the screen tells a ghost from a person (SPEC, Multiplayer: hidden pilot).
+ */
+export function seenPilot(p: Pilot): SeenPilot {
+  if (p.kind === 'ghost') return { kind: 'human', callsign: p.callsign };
+  return { ...p };
+}
 
 /**
  * Tackle holding a ship: what landed on it last resolution, in effect for the turn after. Any of
@@ -173,8 +191,8 @@ export type EventBody =
   | { type: 'hit'; side: Side; target: Side; card: CardId; damage: number; blocked: number; pinned: boolean }
   /** A ship's sensors now see deeper or shallower (TUNING.reveal) for next turn. */
   | { type: 'revealLevelChanged'; side: Side; from: number; to: number }
-  /** Side `side` has identified the enemy pilot, `pilot`. Happens once per side. */
-  | { type: 'identified'; side: Side; pilot: Pilot }
+  /** Side `side` has identified the enemy pilot, `pilot`, as its sensors show it (seenPilot). Happens once per side. */
+  | { type: 'identified'; side: Side; pilot: SeenPilot }
   /** Hull at 0. */
   | { type: 'destroyed'; side: Side }
   | { type: 'encounterOver'; result: Result };
@@ -255,7 +273,8 @@ export interface PlayerView {
   };
   enemy: {
     hullClass: HullClassId | null;
-    pilot: Pilot | null;
+    /** Their pilot once your sensors identify it, as sensors show it: a ghost shows as a human (seenPilot). */
+    pilot: SeenPilot | null;
     hp: number;
     maxHp: number;
     /** Hull at the start of this encounter: public, like their hull. */

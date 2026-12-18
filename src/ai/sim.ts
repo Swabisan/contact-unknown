@@ -10,7 +10,7 @@ import { newEncounter, rollNpc, type Combatant } from '../rules/encounter';
 import { mulberry32, pick, rngFrom, type Rng } from '../rules/rng';
 import { NOTHING_BANKED, applyResult, newRun, nextEncounter, takeLoot, type Run, type RunOutcome } from '../rules/run';
 import { SIDES, type Encounter, type Result } from '../rules/types';
-import { npcCaptain, type Captain } from './captain';
+import { captainFor, npcCaptain, type Captain } from './captain';
 
 export interface WinCount {
   fights: number;
@@ -70,8 +70,8 @@ export async function simulate(options: SimOptions = {}): Promise<SimTally> {
     const rng = mulberry32(seed);
     const e = newEncounter(combatants(rng), rng);
     const sides = e.pilots.map((p) => {
-      if (p.kind !== 'npc') throw new Error('simulate: both pilots must be NPCs');
-      return npcCaptain(p.persona, rng);
+      if (p.kind === 'human') throw new Error('simulate: both pilots must be NPCs or ghosts');
+      return captainFor(p, rng);
     }) as [Captain, Captain];
     const result = await runEncounter(e, sides, rng, { maxTurns });
     onEncounter?.(e, result);
@@ -127,7 +127,7 @@ export async function fightOn(
   const next = nextEncounter(run);
   const e = next.encounter;
   const rng = rngFrom(e.rng);
-  const result = await runEncounter(e, [npcCaptain(pilot, rng), npcCaptain(next.contact.pilot.persona, rng)], rng, { maxTurns });
+  const result = await runEncounter(e, [npcCaptain(pilot, rng), captainFor(next.contact.pilot, rng)], rng, { maxTurns });
   if (!result) return { run: next.run, encounter: e, outcome: null };
   const after = applyResult(next.run, e, 0);
   const looted = after.run.loot ? takeLoot(after.run, pickLoot(after.run.loot, after.run)) : after.run;

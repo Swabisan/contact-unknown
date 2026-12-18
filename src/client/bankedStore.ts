@@ -1,29 +1,63 @@
 /**
- * What outlasts a run, the best score and the stash (Banked in src/rules/run.ts), kept in the
- * browser under one localStorage key (SPEC, Goal). The run in progress is not saved: a reload
- * starts a new one (LATER.md: saving a run in progress).
+ * What outlasts a run, the best score and the stash (Banked in src/rules/run.ts), and your callsign
+ * (slice 14), kept in the browser under one localStorage key (SPEC, Goal). The run in progress is
+ * not saved: a reload starts a new one (LATER.md: saving a run in progress).
  */
 import { CARDS, type CardId } from '../data/tuning';
-import { NOTHING_BANKED, type Banked } from '../rules/run';
+import { isCallsign, rollCallsign } from '../rules/ghost';
+import { mulberry32 } from '../rules/rng';
+import type { Banked } from '../rules/run';
 
 const BANKED_KEY = 'contact-unknown:banked';
 
-/** The saved best score and stash, or nothing banked if there are none or they don't read as such. */
-export function loadBanked(): Banked {
+/** The saved record as it was stored, or an empty one if there is none or it doesn't read as one. */
+function stored(): Record<string, unknown> {
   try {
-    const raw = JSON.parse(localStorage.getItem(BANKED_KEY) ?? 'null') as { best?: unknown; stash?: unknown } | null;
-    const best = typeof raw?.best === 'number' && Number.isFinite(raw.best) && raw.best > 0 ? Math.floor(raw.best) : 0;
-    const stash = typeof raw?.stash === 'string' && Object.hasOwn(CARDS, raw.stash) ? (raw.stash as CardId) : null;
-    return { best, stash };
+    const raw: unknown = JSON.parse(localStorage.getItem(BANKED_KEY) ?? 'null');
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   } catch {
-    return { ...NOTHING_BANKED };
+    return {};
   }
 }
 
-export function saveBanked(b: Banked) {
+/** Store `changes` over the saved record, keeping the rest of it. */
+function store(changes: Record<string, unknown>) {
   try {
-    localStorage.setItem(BANKED_KEY, JSON.stringify({ best: b.best, stash: b.stash }));
+    localStorage.setItem(BANKED_KEY, JSON.stringify({ ...stored(), ...changes }));
   } catch {
-    // Storage refused (a private window, say): the score lasts until the page closes.
+    // Storage refused (a private window, say): it lasts until the page closes.
   }
+}
+
+/** The saved best score and stash, or nothing banked if there are none or they don't read as such. */
+export function loadBanked(): Banked {
+  const raw = stored();
+  const best = typeof raw.best === 'number' && Number.isFinite(raw.best) && raw.best > 0 ? Math.floor(raw.best) : 0;
+  const stash = typeof raw.stash === 'string' && Object.hasOwn(CARDS, raw.stash) ? (raw.stash as CardId) : null;
+  return { best, stash };
+}
+
+export function saveBanked(b: Banked) {
+  store({ best: b.best, stash: b.stash });
+}
+
+const roll = (not?: string) => rollCallsign(mulberry32((Math.random() * 2 ** 32) >>> 0), not);
+
+/**
+ * Your callsign: the saved one, or a new one from the word lists, saved, when there is none or the
+ * lists no longer make it (src/rules/ghost.ts).
+ */
+export function loadCallsign(): string {
+  const saved = stored().callsign;
+  if (isCallsign(saved)) return saved;
+  const fresh = roll();
+  store({ callsign: fresh });
+  return fresh;
+}
+
+/** Roll another callsign, save it and return it. */
+export function newCallsign(): string {
+  const fresh = roll(loadCallsign());
+  store({ callsign: fresh });
+  return fresh;
 }

@@ -11,6 +11,7 @@ import {
   CAPTAINS,
   CARDS,
   CARD_ORDER,
+  GHOSTS,
   HULLS,
   PERSONAS,
   RANGE_NAMES,
@@ -120,6 +121,7 @@ function runSection(): string {
     [
       `- **Your hull:** ${RUN.hullScale}× your hull class's: ${HULL_IDS.map((h) => `${HULLS[h].name} ${Math.round(HULLS[h].hull * RUN.hullScale)}`).join(', ')}.`,
       `- **Contacts:** their max hull is ${contact.hullScale}× their class's, and they arrive with ${pct(contact.arriveMin)}–${pct(contact.arriveMax)} of it, as if mid-run.`,
+      `- **Ghosts:** when the game has a ghost server, from encounter ${GHOSTS.from} on, ${pct(GHOSTS.share)} of contacts are a real player's build from a run that ended, flown by the AI with a captain drawn as an NPC's is, on the same hull scale. Close names the pilot by callsign, as it would a person.`,
       `- **A kill:** your streak goes up by 1, your haul grows by what the encounter pays, and you may take one of ${RUN.lootChoices} different cards drawn at random from their deck into yours. A pick not taken lapses at the next jump.`,
       '- **They disengage:** your streak goes up by 1. No haul, no loot.',
       '- **You disengage, or both do:** nothing changes but your hull.',

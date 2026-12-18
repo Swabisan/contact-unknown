@@ -8,9 +8,11 @@
  */
 import { CARDS, type CardId } from '../data/tuning';
 import { rollBuild, rollNpc } from '../rules/encounter';
+import { rollCallsign } from '../rules/ghost';
 import { mulberry32 } from '../rules/rng';
 import { lootOffer } from '../rules/run';
 import type { DestroyedData } from './DestroyedScene';
+import { ghosts } from './ghosts';
 import type { JumpData } from './JumpScene';
 import type { LootData } from './LootScene';
 import { amount } from './screenText';
@@ -28,7 +30,10 @@ export function sampleScreen(name: string): Next | null {
   const haul = 1469;
   const fight = (): Next => ({ key: 'encounter' });
 
-  const title = (data: Omit<TitleData, 'onStart'>): Next => ({ key: 'title', data: { ...data, onStart: fight } satisfies TitleData });
+  // A callsign as the title shows it when the build has a ghost server; C rolls another.
+  let sign = rollCallsign(mulberry32(seed)); // its own stream, so the decks below roll as before
+  const callsign = ghosts.on ? { name: sign, onReroll: () => (sign = rollCallsign(Math.random, sign)) } : undefined;
+  const title = (data: Omit<TitleData, 'onStart'>): Next => ({ key: 'title', data: { ...data, callsign, onStart: fight } satisfies TitleData });
 
   const destroyed = (): Next => {
     const data: DestroyedData = {

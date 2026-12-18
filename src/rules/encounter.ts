@@ -20,6 +20,7 @@ import { pick, shuffle, type Rng, type SeededRng } from './rng';
 import {
   SIDES,
   other,
+  seenPilot,
   type Commit,
   type CommitError,
   type DisengageBlock,
@@ -577,6 +578,6 @@ export function noteIdentification(e: Encounter) {
   for (const s of SIDES) {
     if (e.identified[s] || revealLevel(e, s) < TUNING.reveal.pilot) continue;
     e.identified[s] = true;
-    emit(e, { type: 'identified', side: s, pilot: { ...e.pilots[other(s)] } });
+    emit(e, { type: 'identified', side: s, pilot: seenPilot(e.pilots[other(s)]) });
   }
 }
