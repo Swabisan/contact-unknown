@@ -1,10 +1,12 @@
 /**
  * Sample data for the screens between fights, so each opens on its own under `npm run dev`
- * before the run loop feeds them (slice 10): ?screen=title, first (a title with no record yet),
- * ship, loot, jump, extract (the jump's stash step) or destroyed. Their choices lead on through
- * the other samples, so the whole loop can be clicked through by mouse or keys: title → ship → a
- * real fight, loot → jump → fight on → destroyed → ship, or jump → extract → stash → title.
- * ?seed=<n> rolls different decks. Dev only: the release build never loads this file.
+ * before the run loop feeds them (slice 10): ?screen=title, first (a first launch, nothing saved:
+ * START RUN offers the tutorial), ship, loot, jump, extract (the jump's stash step) or destroyed.
+ * Their choices lead on through the other samples, so the whole loop can be clicked through by
+ * mouse or keys: title → ship → a real fight, loot → jump → fight on → destroyed → ship, or jump →
+ * extract → stash → title. ?seed=<n> rolls different decks. ?screen=tutorial&step=N opens the
+ * guided first fight at step N (from 0), the steps before it played by themselves; leaving it goes
+ * to the title, finishing it to the ship screen. Dev only: the release build never loads this file.
  */
 import { CARDS, type CardId } from '../data/tuning';
 import { rollBuild, rollNpc } from '../rules/encounter';
@@ -12,6 +14,7 @@ import { rollCallsign } from '../rules/ghost';
 import { mulberry32 } from '../rules/rng';
 import { lootOffer, shipChoices } from '../rules/run';
 import type { DestroyedData } from './DestroyedScene';
+import type { EncounterData } from './EncounterScene';
 import { ghosts } from './ghosts';
 import type { JumpData } from './JumpScene';
 import type { ShipData } from './ShipScene';
@@ -33,7 +36,10 @@ export function sampleScreen(name: string): Next | null {
   // A callsign as the title shows it when the build has a ghost server; C rolls another.
   let sign = rollCallsign(mulberry32(seed)); // its own stream, so the decks below roll as before
   const callsign = ghosts.on ? { name: sign, onReroll: () => (sign = rollCallsign(Math.random, sign)) } : undefined;
-  const title = (data: Omit<TitleData, 'onStart'>): Next => ({ key: 'title', data: { ...data, callsign, onStart: ship } satisfies TitleData });
+  const title = (data: Omit<TitleData, 'onStart' | 'onTutorial' | 'offerTutorial'>, offerTutorial = false): Next => ({
+    key: 'title',
+    data: { ...data, callsign, offerTutorial, onStart: ship, onTutorial: () => tutorial(0) } satisfies TitleData,
+  });
 
   // The run's ship, with the stash in every deck; the Monitor as the class flown last.
   function ship(): Next {
@@ -45,6 +51,12 @@ export function sampleScreen(name: string): Next | null {
       onBack: () => title({ best, stash }),
     };
     return { key: 'ship', data };
+  }
+
+  // The guided first fight at a step: leaving it goes to the title, finishing it to the ship screen.
+  function tutorial(step: number): Next {
+    const data: EncounterData = { tutorial: { step, onLeave: () => title({ best, stash }), onDone: ship } };
+    return { key: 'encounter', data };
   }
 
   const destroyed = (): Next => {
@@ -95,9 +107,11 @@ export function sampleScreen(name: string): Next | null {
     case 'title':
       return title({ best, stash });
     case 'first':
-      return title({ best: null, stash: null });
+      return title({ best: null, stash: null }, true);
     case 'ship':
       return ship();
+    case 'tutorial':
+      return tutorial(Number(new URLSearchParams(location.search).get('step') ?? 0));
     case 'loot':
       return loot();
     case 'jump':

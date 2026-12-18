@@ -7,7 +7,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
 import { HULLS, RUN, type CardId, type HullClassId } from '../src/data/tuning';
-import { afterFight, titleScreen, type FightEnd } from '../src/client/flow';
+import { loadBanked, loadCallsign, loadTutorial, saveBanked, saveLastClass } from '../src/client/bankedStore';
+import { afterFight, titleScreen, tutorialScreen, type FightEnd } from '../src/client/flow';
 import { ghosts } from '../src/client/ghosts';
 import type { DestroyedData } from '../src/client/DestroyedScene';
 import type { EncounterData } from '../src/client/EncounterScene';
@@ -191,5 +192,44 @@ describe('the title', () => {
   it('with no ghost server (no VITE_GHOSTS_URL), shows no callsign, and the game never calls out', () => {
     expect(ghosts.on).toBe(false);
     expect(opens<TitleData>(titleScreen(), 'title').callsign).toBeUndefined();
+  });
+
+  it('offers the tutorial before the first run of a first launch, and not once a run has started', () => {
+    loadCallsign(); // a callsign alone is no record: the title saves one the first time it opens
+    const first = opens<TitleData>(titleScreen(), 'title');
+    expect(first.offerTutorial).toBe(true);
+    opens<ShipData>(first.onStart(), 'ship');
+    expect(opens<TitleData>(titleScreen(), 'title').offerTutorial).toBe(false);
+  });
+
+  it("doesn't offer the tutorial to a player who has launched a run before", () => {
+    saveLastClass('corvette');
+    expect(opens<TitleData>(titleScreen(), 'title').offerTutorial).toBe(false);
+  });
+
+  it('opens the guided first fight, which touches no run, and Esc leaves it for the title', () => {
+    const banked = { best: 700, stash: 'web' as const };
+    saveBanked(banked);
+    const fight = opens<EncounterData>(opens<TitleData>(titleScreen(), 'title').onTutorial(), 'encounter');
+    expect(fight.run).toBeUndefined();
+    const title = opens<TitleData>(fight.tutorial!.onLeave(), 'title');
+    expect(title).toMatchObject({ best: 700, offerTutorial: false });
+    expect(loadBanked()).toEqual(banked);
+    expect(loadTutorial()).toBe('offered');
+  });
+
+  it('saves the tutorial done, with the best score, and goes on to the ship screen when it ends', () => {
+    saveBanked({ best: 900, stash: null });
+    const { tutorial } = opens<EncounterData>(tutorialScreen(), 'encounter');
+    const ship = opens<ShipData>(tutorial!.onDone(), 'ship');
+    const fight = opens<EncounterData>(ship.onLaunch('frigate'), 'encounter');
+    expect(fight.run).toMatchObject({ status: 'jump', encounter: 0, best: 900 });
+    expect(loadTutorial()).toBe('done');
+    expect(loadBanked()).toEqual({ best: 900, stash: null });
+    // Done stays done, whatever starts next; banking a score keeps it.
+    opens<TitleData>(titleScreen(), 'title').onStart();
+    saveBanked({ best: 1200, stash: 'laser' });
+    expect(loadTutorial()).toBe('done');
+    expect(opens<TitleData>(titleScreen(), 'title').offerTutorial).toBe(false);
   });
 });

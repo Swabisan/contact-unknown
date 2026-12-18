@@ -2,8 +2,9 @@
  * The title: the game opens here (SPEC, Screen: title and queue, the queue waiting for
  * multiplayer). The name, your best score and your stash card, the how-to-play panel beside them
  * (a cheat sheet of the core principles, cheatSheet.ts), and START RUN on Space or Enter. With a
- * ghost server, your callsign too, and C rolls another (slice 14). Its first key or click also
- * unlocks the audio (the kit's listeners), which starts the music.
+ * ghost server, your callsign too, and C rolls another (slice 14). The guided first fight on T
+ * (slice 18); on a first launch START RUN offers it first, and Space again goes on to the run. Its
+ * first key or click also unlocks the audio (the kit's listeners), which starts the music.
  */
 import { TEXT } from '../data/text';
 import { type CardId } from '../data/tuning';
@@ -22,9 +23,16 @@ export interface TitleData {
   note?: string;
   /** Your callsign, and rolling another (it returns the new one); left out when the game has no ghost server. */
   callsign?: { name: string; onReroll: () => string };
+  /** A first launch: START RUN offers the tutorial before the run. */
+  offerTutorial: boolean;
   /** START RUN. */
   onStart: () => Next;
+  /** The guided first fight. */
+  onTutorial: () => Next;
 }
+
+/** The offer of the tutorial on a first launch: a box `w` wide over the title, its buttons `buttonH` high. */
+const OFFER = { w: 560, buttonW: 250, buttonH: 50, pad: 28 };
 
 const LEFT = { x: 40, w: 420 };
 const T = TEXT.title;
@@ -39,10 +47,13 @@ export class TitleScene extends Screen<TitleData> {
 
   /** Your callsign as shown: the one the screen opened with, or the last one rolled. */
   private callsign: string | null = null;
+  /** START RUN on a first launch has asked: the tutorial first, or the run? */
+  private offering = false;
 
   protected reset() {
     this.focusId = 'btn:start';
     this.callsign = this.props.callsign?.name ?? null;
+    this.offering = false;
   }
 
   protected draw() {
@@ -56,9 +67,10 @@ export class TitleScene extends Screen<TitleData> {
       y = note.y + note.height;
     }
 
-    // Laid out from the bottom, since the stash card's panel is as tall as its card needs:
-    // START RUN, the stash above it, your best score above that, and the ship in the room left.
-    const startY = 624;
+    // Laid out from the bottom, since the stash card's panel is as tall as its card needs: the
+    // tutorial, START RUN above it, the stash above that, your best score, and the ship in the room left.
+    const tutorialY = 634;
+    const startY = tutorialY - 10 - 50;
     const stashH = d.stash ? cardPanelHeight(this, d.stash, LEFT.w) : 84;
     const stashY = startY - 14 - stashH;
     this.label(x, stashY - 20, T.stash, 13, P.dim);
@@ -94,15 +106,46 @@ export class TitleScene extends Screen<TitleData> {
     const room = shipBottom - 16 - y;
     if (room >= 60) this.ship(null, P.enemy, x + LEFT.w / 2, y + room / 2, Math.min(1.7, room / 100));
 
-    this.button('btn:start', x, startY, LEFT.w, 50, T.start, 'main', () => this.start(), 18);
-    this.footer(T.footer);
+    if (!this.offering) {
+      this.button('btn:start', x, startY, LEFT.w, 50, T.start, 'main', () => this.start(), 18);
+      this.button('btn:tutorial', x, tutorialY, LEFT.w, 40, T.tutorial, 'idle', () => this.tutorial(), 15);
+    }
+    this.footer(this.offering ? T.offer.footer : [T.footer, T.footerTutorial].join('   '));
 
     drawCheatSheet(this, this.layer, SCREEN.w - 20 - CHEAT_SHEET.w, (SCREEN.h - CHEAT_SHEET.h) / 2);
+    if (this.offering) this.drawOffer();
+  }
+
+  /** The offer, over the dimmed title: the tutorial first (T), or the run (Space). */
+  private drawOffer() {
+    const O = OFFER;
+    const dim = this.rect(0, 0, SCREEN.w, SCREEN.h, hex(P.page), undefined, 1, 0.8);
+    dim.setInteractive();
+    const x = (SCREEN.w - O.w) / 2;
+    const inner = O.w - 2 * O.pad;
+    const title = this.label(0, 0, T.offer.title, 22, P.bright, inner);
+    const text = this.label(0, 0, T.offer.text, 15, P.text, inner);
+    const h = O.pad + title.height + 14 + text.height + 24 + O.buttonH + O.pad;
+    const y = (SCREEN.h - h) / 2;
+    this.rect(x, y, O.w, h, hex(P.overlay), hex(P.you), 2);
+    this.layer.bringToTop(title);
+    this.layer.bringToTop(text);
+    title.setPosition(x + O.pad, y + O.pad);
+    text.setPosition(x + O.pad, title.y + title.height + 14);
+    const by = text.y + text.height + 24;
+    this.button('btn:offerTutorial', x + O.pad, by, O.buttonW, O.buttonH, T.offer.tutorial, 'main', () => this.tutorial(), 15);
+    this.button('btn:offerStart', x + O.w - O.pad - O.buttonW, by, O.buttonW, O.buttonH, T.offer.start, 'idle', () => this.start(), 15);
   }
 
   protected onKey(key: string) {
     if (key === ' ') this.start();
-    if (key === 'c') this.reroll();
+    if (key === 't') this.tutorial();
+    if (key === 'c' && !this.offering) this.reroll();
+    if (key === 'escape' && this.offering) {
+      this.offering = false;
+      this.focusId = 'btn:start';
+      this.render();
+    }
   }
 
   private reroll() {
@@ -111,7 +154,17 @@ export class TitleScene extends Screen<TitleData> {
     this.render();
   }
 
+  /** START RUN: on a first launch, the offer first; from the offer, the run. */
   private start() {
+    if (this.props.offerTutorial && !this.offering) {
+      this.offering = true;
+      this.focusId = 'btn:offerTutorial';
+      return this.render();
+    }
     this.go(this.props.onStart());
+  }
+
+  private tutorial() {
+    this.go(this.props.onTutorial());
   }
 }

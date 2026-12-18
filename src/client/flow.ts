@@ -1,9 +1,10 @@
 /**
  * Where the game goes between scenes: title → ship → fight → loot (after a kill) → jump → fight
  * ..., until you extract (back to the title) or are destroyed (the destroyed screen, then the ship
- * screen for the next run). The ship screen's Escape goes back to the title. The screens never
- * decide it: each one's data carries callbacks that return the next screen (`Next`), and those
- * are written here, from the run (src/rules/run.ts).
+ * screen for the next run). The ship screen's Escape goes back to the title. The title also opens
+ * the guided first fight, which ends at the ship screen, or back at the title if you leave it. The
+ * screens never decide it: each one's data carries callbacks that return the next screen
+ * (`Next`), and those are written here, from the run (src/rules/run.ts).
  *
  * The run passes from scene to scene as plain data. The best score and stash, which outlast it,
  * are saved by bankedStore.ts when you extract, and the class you launch in when you launch it.
@@ -15,9 +16,9 @@ import { CARDS, GHOSTS, RUN, type CardId, type HullClassId } from '../data/tunin
 import { banked, extract, newRun, shipChoices, takeLoot, type Banked, type Run, type RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
 import { fill } from '../rules/words';
-import { loadBanked, loadCallsign, loadLastClass, newCallsign, saveBanked, saveLastClass } from './bankedStore';
+import { firstLaunch, loadBanked, loadCallsign, loadLastClass, newCallsign, saveBanked, saveLastClass, saveTutorial } from './bankedStore';
 import type { DestroyedData } from './DestroyedScene';
-import type { EncounterData } from './EncounterScene';
+import type { EncounterData, TutorialData } from './EncounterScene';
 import { ghosts } from './ghosts';
 import type { JumpData } from './JumpScene';
 import type { LootData } from './LootScene';
@@ -52,7 +53,11 @@ function sendBuild(run: Run) {
   void ghosts.upload({ callsign: loadCallsign(), hullClass: run.build.hullClass, cards: [...run.build.cards], reached: run.encounter });
 }
 
-/** The title, opening the game: the saved best score and stash, your callsign if there are ghosts, and a new run to start. */
+/**
+ * The title, opening the game: the saved best score and stash, your callsign if there are ghosts,
+ * a new run to start, and the guided first fight. A first launch offers the tutorial before the
+ * run; once you have started a run, it no longer does.
+ */
 export function titleScreen(note?: string): Next {
   const saved = loadBanked();
   fetchGhosts(0);
@@ -61,9 +66,30 @@ export function titleScreen(note?: string): Next {
     stash: RUN.stash ? saved.stash : null,
     note,
     callsign: ghosts.on ? { name: loadCallsign(), onReroll: newCallsign } : undefined,
-    onStart: () => shipScreen(loadBanked()),
+    offerTutorial: firstLaunch(),
+    onStart: () => {
+      saveTutorial('offered');
+      return shipScreen(loadBanked());
+    },
+    onTutorial: tutorialScreen,
   };
   return { key: 'title', data };
+}
+
+/**
+ * The guided first fight (src/client/tutorialFight.ts): it touches no run, streak, haul or best
+ * score. Leaving it goes back to the title; finishing it is saved, and goes on to the ship screen.
+ */
+export function tutorialScreen(): Next {
+  saveTutorial('offered');
+  const tutorial: TutorialData = {
+    onLeave: () => titleScreen(),
+    onDone: () => {
+      saveTutorial('done');
+      return shipScreen(loadBanked());
+    },
+  };
+  return { key: 'encounter', data: { tutorial } satisfies EncounterData };
 }
 
 /**
