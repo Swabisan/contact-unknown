@@ -376,6 +376,7 @@ export const UI_TIMING = {
     bobMs: 3600, // one bob of the enemy ship, up and back down
     pulseMs: 1800, // one pulse running out along the active band's line
     landingMs: 520, // one beat of the pulse on a shot that lands on you this turn
+    landingTicks: 3, // the first beats of it each turn tick (the incoming sound); the rest beat silently
     staticStepMs: 90, // sensor static moves on a step this often
     staticCrawl: 36, // pixels a second sensor static crawls sideways
     blinkMs: 1500, // the enemy's running lights blink, one side then the other
@@ -455,6 +456,7 @@ const SOUND_TABLE = {
   hitEnergy: { from: 1800, to: 220, ms: 260, noise: 0.35, volume: 0.3, wave: 'sawtooth', bright: 6, click: 0.3, body: 0.2, hold: 20, drive: 0.6, echo: 0.2, vary: 0.05, weight: 1, duck: 0.4 }, // an energy weapon reaching your hull: a sizzle
   hitEnemy: { from: 260, to: 120, ms: 180, noise: 0.5, volume: 0.3 }, // your shot reaching their hull
   deflect: { from: 1500, to: 1250, ms: 280, noise: 0.1, volume: 0.2, wave: 'triangle', click: 0.5, echo: 0.4, vary: 0.05 }, // a shot the shield stops all of, on either ship
+  incoming: { from: 880, to: 860, ms: 70, noise: 0, volume: 0.12, wave: 'triangle', click: 0.2, echo: 0.2 }, // a beat of the pulse on a shot landing on you this turn
   shield: { from: 1200, to: 900, ms: 140, noise: 0, volume: 0.18 },
   intercept: { from: 900, to: 300, ms: 120, noise: 0.6, volume: 0.3 },
   dodge: { from: 400, to: 700, ms: 200, noise: 0.4, volume: 0.2 },

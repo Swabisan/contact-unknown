@@ -272,6 +272,9 @@ export class EncounterScene extends Phaser.Scene {
   private bandRows: { band: RangeIndex; row: Phaser.GameObjects.Container; x: number; y: number; w: number; h: number }[] = []; // each band label's details and the area that shows them, set by each render
   private bandShown = [BAND_GHOST, BAND_GHOST, BAND_GHOST]; // each band label's details' alpha now, kept across renders
   private staticStep = -1;
+  private landingBeat = -1; // the beat of the landing pulse update() last saw
+  private tickTurn = -1; // the turn whose landing beats are being counted
+  private ticks = 0; // how many of them have ticked
   private ship!: Phaser.GameObjects.Container; // the enemy: kept, so it can slide between bands
   private shipBody!: Phaser.GameObjects.Container; // inside `ship`: the ship's art, bobbing on its own
   private shipArt: ShipArt | null = null;
@@ -780,6 +783,25 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
+   * The first beats each turn of the pulse round a shot landing on you tick (UI_TIMING.ambient
+   * landingTicks); the rest beat silently, so it warns without nagging while you think.
+   */
+  private tickLanding(now: number) {
+    const a = UI_TIMING.ambient;
+    const turn = this.view?.turn ?? -1;
+    if (turn !== this.tickTurn) {
+      this.tickTurn = turn;
+      this.ticks = 0;
+    }
+    const n = Math.floor(now / a.landingMs);
+    if (n === this.landingBeat) return;
+    this.landingBeat = n;
+    if (this.ticks >= a.landingTicks || ![...this.shots.values()].some((m) => m.halo)) return;
+    this.ticks++;
+    this.sfx.play('incoming');
+  }
+
+  /**
    * Every frame: the combat effects, and motion that never stops: drifting stars, the bobbing
    * ship, the active band's pulse, crawling static, and the beat round a shot landing on you.
    * Also the band labels' details, shown while the pointer is over them, the details of the card
@@ -802,6 +824,7 @@ export class EncounterScene extends Phaser.Scene {
     const beat = (now % a.landingMs) / a.landingMs;
     for (const m of [...this.shots.values(), ...this.landing]) m.halo?.setScale(1 + 0.7 * beat).setAlpha(0.9 * (1 - beat));
     for (const h of this.tagHalos) h.setScale(1 + 0.7 * beat).setAlpha(0.9 * (1 - beat));
+    this.tickLanding(now);
     const step = Math.floor(now / a.staticStepMs);
     if (step !== this.staticStep) {
       this.staticStep = step;
