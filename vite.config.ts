@@ -64,5 +64,6 @@ export default defineConfig(({ isSsrBuild }) => ({
   server: { ...devPort(), watch: { ignored: [(path: string) => path.startsWith(resolve(root, '.worktrees') + sep)] } },
   test: { exclude: [...configDefaults.exclude, '.worktrees/**'] },
   // The ghost server (`npm run build:server`, src/server/server.ts) is one .mjs file, so Node runs it as a module wherever it is copied.
-  ...(isSsrBuild ? { build: { rolldownOptions: { output: { entryFileNames: '[name].mjs' } } } } : {}),
+  // The game ships its bundled libraries' licenses (Phaser's MIT notice) beside it, as licenses.md.
+  ...(isSsrBuild ? { build: { rolldownOptions: { output: { entryFileNames: '[name].mjs' } } } } : { build: { license: { fileName: 'licenses.md' } } }),
 }));
