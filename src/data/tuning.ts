@@ -142,8 +142,8 @@ export const TUNING = {
    * Moving dodges kinetic shots (a prototype, slice 08): a ship whose own commit would move it from where
    * the turn started (Thrust, Afterburner, Hard Reverse) dodges this many of the hardest kinetic shots
    * landing on it that turn, after any Evasive Roll's. A move that can't go anywhere (in at Close, out at
-   * Long) dodges nothing; one the enemy's move cancels, or Station Keep holds, still dodges. A Tractor pull
-   * is not a move. Moving never dodges missiles or energy shots. 0 turns the rule off.
+   * Long) dodges nothing, nor does one the enemy's move cancels or Station Keep holds: the range must
+   * change (2026-12-18). A Tractor pull is not a move. Moving never dodges missiles or energy shots. 0 turns the rule off.
    * Tackle pins a ship (slice 15): while a Web, Tractor or Scrambler holds it, its moves dodge nothing,
    * unless it plays a Jammer, which breaks the Tackle. Evasive Roll dodges as ever.
    */
@@ -322,8 +322,8 @@ export interface TierDef {
 
 /**
  * A run (SPEC, Run, Goal and Progression; src/rules/run.ts): encounters strung together with one
- * build. Hull lost stays lost. Every encounter, won or run, draws the next contact from a later
- * tier: new patterns, not more hull. First guesses from 2026-12-16 (slice 10), to tune on day 5.
+ * build. Hull lost stays lost. The encounter number, won or disengaged, sets the tier the contact is
+ * drawn from: new patterns at each tier's first encounter, not more hull. A kill pays more every encounter. First guesses from 2026-12-16 (slice 10), to tune on day 5.
  */
 export interface RunDef {
   hullScale: number; // your max hull: this times your hull class's

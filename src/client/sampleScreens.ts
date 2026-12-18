@@ -19,7 +19,7 @@ import { ghosts } from './ghosts';
 import type { JumpData } from './JumpScene';
 import type { ShipData } from './ShipScene';
 import type { LootData } from './LootScene';
-import { amount } from './screenText';
+import { amount, outcomeText } from './screenText';
 import type { TitleData } from './TitleScene';
 import type { Next } from './ui';
 
@@ -103,6 +103,8 @@ export function sampleScreen(name: string): Next | null {
     return { key: 'loot', data };
   };
 
+  // The jump's sample outcome: the enemy disengaged and the fight cost 3 hull, in the jump screen's own words.
+  const ranOff = outcomeText({ kind: 'enemyRan', hullLost: 3, paid: 0, lost: 0 });
   switch (name) {
     case 'title':
       return title({ best, stash });
@@ -115,9 +117,9 @@ export function sampleScreen(name: string): Next | null {
     case 'loot':
       return loot();
     case 'jump':
-      return jump(you.cards, 'The enemy disengaged: your streak grows, with no loot and no haul.');
+      return jump(you.cards, ranOff);
     case 'extract':
-      return jump([...you.cards, stash], 'The enemy disengaged: your streak grows, with no loot and no haul.', true);
+      return jump([...you.cards, stash], ranOff, true);
     case 'destroyed':
       return destroyed();
     default:
