@@ -40,6 +40,7 @@ export interface JumpData {
 }
 
 export class JumpScene extends PickScreen<JumpData> {
+  protected readonly music = 'bridge';
   /** 'stash': extracting, choosing the card to stash. */
   private step: 'choose' | 'stash' = 'choose';
 

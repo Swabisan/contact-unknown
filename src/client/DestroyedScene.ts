@@ -22,6 +22,7 @@ export interface DestroyedData {
 }
 
 export class DestroyedScene extends Screen<DestroyedData> {
+  protected readonly music = 'bridge';
   constructor() {
     super('destroyed');
   }

@@ -2,13 +2,13 @@
  * Sound effects synthesized with Web Audio, so there are no files to load yet: each one is
  * built by synth.ts from SOUNDS in the data file, a tone sliding between two pitches with
  * noise mixed in and the layers the sound adds, scaled by SYNTH.juice. Real jsfxr sounds can
- * replace these later behind the same play(id). It also starts the music loop (music.ts) on the
- * same audio context, so one unlock and one mute cover both, and a sound with `duck` dips it.
+ * replace these later behind the same play(id). It also starts the music (music.ts) on the
+ * same audio context, each screen asking for its track (playMusic), so one unlock and one mute cover both, and a sound with `duck` dips it.
  * Every screen shares the one `sfx`, so the title's first key or click unlocks the audio the
  * fights play on.
  */
 import { SOUNDS, SYNTH, type SoundId } from '../data/tuning';
-import { Music } from './music';
+import { Music, type Track } from './music';
 import { voice } from './synth';
 
 const MUTE_KEY = 'contact-unknown:muted';
@@ -34,6 +34,11 @@ export class Sfx {
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     this.music.start(this.ctx, this.muted);
+  }
+
+  /** The music the screen opening wants: the battle music in a fight, the theme around them. */
+  playMusic(track: Track) {
+    this.music.play(track);
   }
 
   /** Play a sound now. `damage`: a hit's, which moves a sound with `weight`. */

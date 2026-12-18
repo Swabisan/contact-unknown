@@ -29,6 +29,7 @@ export interface LootData {
 }
 
 export class LootScene extends PickScreen<LootData> {
+  protected readonly music = 'bridge';
   constructor() {
     super('loot');
   }

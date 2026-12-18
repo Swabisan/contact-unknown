@@ -404,6 +404,7 @@ export class EncounterScene extends Phaser.Scene {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', unlock);
     });
+    this.sfx.playMusic('battle');
     this.startEncounter();
   }
 

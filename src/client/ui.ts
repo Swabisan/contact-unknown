@@ -15,6 +15,7 @@ import { mulberry32, pick } from '../rules/rng';
 import { fill } from '../rules/words';
 import { FONT } from './icons';
 import { cyclePalette, hex, mix, P } from './palette';
+import type { Track } from './music';
 import { sfx } from './sfx';
 import { ShipArt } from './ships';
 
@@ -184,6 +185,8 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
   protected readonly overlay: boolean = false;
   /** Whether H opens the how-to-play overlay here. */
   protected readonly helpKey: boolean = true;
+  /** The music this screen plays (music.ts): the theme, or the battle song's bridge between fights. */
+  protected readonly music: Track = 'theme';
 
   init(data: D) {
     this.props = data;
@@ -216,6 +219,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
       window.removeEventListener('pointerdown', unlock);
     });
     if (!this.overlay) {
+      sfx.playMusic(this.music);
       const page = hex(P.page);
       this.cameras.main.fadeIn(UI_TIMING.screens.fadeMs, (page >> 16) & 255, (page >> 8) & 255, page & 255);
     }

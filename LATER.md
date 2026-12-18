@@ -32,7 +32,6 @@ These estimates use the same unit as SPEC.md: millions of tokens Claude Code pro
 | Screen-reader support | 4M | Needs a hidden HTML copy of the game state, because canvas is invisible to screen readers. |
 | Settings beyond mute | 1M | |
 | Card illustrations | 0 | Art time, not tokens. |
-| Music beyond one loop | 0 | Asset time, not tokens. |
 
 ## Considered and rejected
 
