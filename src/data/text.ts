@@ -47,61 +47,79 @@ export const TEXT = {
   /** A number that isn't there yet: no best score before your first extraction. */
   none: '—',
 
-  // ── The how-to-play panel (on the title, and H over any screen) ───
+  // ── The how-to-play panel: a cheat sheet (on the title, and H over any screen) ───
+  /**
+   * The core principles, drawn with the fight's own icons and few words. Where the game already
+   * has words for an idea (the inspector's key, the buttons, the screens' titles, a card's name),
+   * the sheet shows those. Each entry here says how much room it has: a label wraps past that,
+   * and the rows below it move down. Entries marked [write: …] are the owner's to write.
+   */
   help: {
     title: 'HOW TO PLAY',
     /** Top right, over a fight or a screen between fights. */
     close: 'H or Esc closes',
-    turnTitle: 'THE TURN',
-    refill: '1. Your hand refills to {hand} cards and you gain {energy} energy; unspent energy carries over, up to {max}.',
-    commit:
-      '2. Commit face-down: cards (1–{hand} or click), plus Thrust out or in (Q, E), Brace to block {brace} (B), or Redraw a new hand for {redraw} energy (R). Space commits.',
-    /** Drawn bright: the point the first outside playtest missed. */
-    spendAll: 'You may spend all your energy in one turn: play every card it covers.',
-    resolve: '3. Both commits flip at once and resolve: disengage, maneuvers, sensors, shields, weapons.',
-    rangeTitle: 'RANGE AND WEAPONS',
-    /** {ranges}: the range names, "Long, Medium or Close". The weapon kinds' table follows it. */
-    range: "Range is {ranges}; both ships' Thrusts add up. Weapons hit hardest in their own band:",
-    /** For a kind whose flight differs by band (kinetic). {from}: the lands.from pieces, joined. */
-    distance: '{kind} shots land {from}.',
-    shields: "Shields block any kind, the turn they're up.",
-    /** {parts}: a sensorsAt for each band, joined with commas. */
-    sensors: 'Closer, your sensors show more: {parts}.{scan}',
-    sensorsAt: 'at {band} {what}',
-    /** What a sensors level shows. */
-    shows: {
-      hullClass: 'the hull class',
-      deckList: 'their deck list',
-      hand: 'their hand',
-      pilot: 'the pilot',
-      energy: 'their stored energy',
-    },
-    /** The levels no band reaches without a scan. */
-    scan: ' An Active Scan sees a level deeper, as far as {what}.',
-    /** {cards}: the Tackle cards' names; {bands}: where Tackle fires. */
-    tackle: "Tackle ({cards}) fires at {bands} and hinders the enemy's movement next turn{pin}. A Jammer breaks it.",
-    /** While moves dodge kinetic shots (TUNING.moveDodge). {pin}: tackle.pin. */
-    tacklePin: ', and {pin}',
-    disengageTitle: 'DISENGAGING',
-    disengage: 'Disengage (D) resolves first: you escape every shot in flight, but give up the win. {toll}',
-    /** {tolls}: a tollAt for each band where you may disengage. */
-    toll: 'It costs hull: {tolls}.{barred}',
-    tollAt: '{toll} at {band}',
-    barred: " You can't disengage at {bands}.",
-    runTitle: 'THE RUN',
-    /** Drawn bright. */
-    noRepair: 'Your hull never repairs: damage stays for the whole run.',
-    loot: 'Destroy an enemy to take a card from its deck, raise your streak and grow your haul. Every encounter, won or run from, brings a tougher enemy.',
-    extract:
-      'Between fights, fight on or extract: extracting banks your haul as your score and stashes one card for your next run. Destroyed, you lose the haul.',
     keys: 'I deck inspector · M sound · H this panel',
+
+    turnTitle: 'THE TURN',
+    /** Under a fan of {hand} cards and {energy} energy pips of {max}: about 15 characters a line, two lines. */
+    draw: '[write: draw {hand}, +{energy} energy]',
+    /** Under your card's back and theirs, left of the buttons: about 14 characters a line, two lines. */
+    commit: '[write: commit face-down]',
+    /** Under both cards face-up: about 14 characters a line, two lines. */
+    reveal: '[write: both flip at once]',
+    /** Left of the six steps a turn resolves in: about 15 characters a line, two lines. */
+    resolve: '[write: resolve, in order]',
+    /** Beside each step's glyph, in resolveTurn's order (src/rules/encounter.ts): about 10 characters a line, two lines. */
+    steps: {
+      disengage: '[write: disengage]',
+      maneuvers: '[write: maneuvers]',
+      sensors: '[write: sensors]',
+      shields: '[write: shields]',
+      weapons: '[write: weapons]',
+      hull: '[write: hull]',
+    },
+    /** Drawn bright, after your energy going from full to none: one line, about 60 characters. */
+    spendAll: '[write: spend all your energy each turn: play every card it covers]',
+
+    rangeTitle: 'RANGE AND WEAPONS',
     /** The weapon kinds' table: its column heads, and its words. */
     lands: 'LANDS',
     stoppedBy: 'STOPPED BY',
-    byDistance: 'by distance',
     shieldsOnly: 'only shields',
+    /** After the card that stops kinetic shots, beside a move's glyph, while moving dodges them: about 14 characters. */
+    orMove: '[write: or a move]',
     /** A kind's share of a card's damage at a band. */
     shares: { full: 'full', none: '—', half: '½', quarter: '¼', threeQuarters: '¾', over: '×{factor}', percent: '{percent}%' },
+    /** The disengage row's words, after its toll at each band: one line, about 55 characters. */
+    escape: '[write: first: escape shots in flight, lose the win]',
+    /** The sensors row's head, beside the eye, about 16 characters. What each band shows is TEXT.fight.reveals. */
+    sensors: '[write: sensors]',
+    /** The shields row's head, beside a shield, about 16 characters. */
+    shields: '[write: shields]',
+    /** After Brace and the shield cards' names: one line, about 45 characters. */
+    shieldsNote: '[write: block any kind, the turn they are up]',
+
+    screenTitle: '[write: reading the screen]',
+    /** Beside a shot in flight at you: about 32 characters a line, two lines. */
+    incoming: '[write: a shot at you: damage, turns until it lands]',
+    /** Beside a solid box and a dashed one: about 32 characters a line, two lines. */
+    dashed: '[write: dashed: what your commit does, if they hold still]',
+    /** Beside a red line: about 32 characters a line, two lines. */
+    danger: '[write: red: what their card would do to you]',
+    /** Beside THREAT: about 32 characters a line, two lines. */
+    threat: '[write: the most their hand can fire at you now]',
+
+    /** TACKLE's title is the card type's name (TEXT.types). Beside the hold glyph: about 32 characters a line, two lines. */
+    hold: '[write: hinders their movement next turn]',
+
+    runTitle: 'THE RUN',
+    /** Drawn bright on the head's line, beside a hull bar: about 60 characters. */
+    noRepair: '[write: your hull never repairs]',
+    /** Beside each screen's name (LOOT, FIGHT ON, EXTRACT, DESTROYED): one line, about 32 characters. */
+    loot: '[write: kill: a card, more haul]',
+    fightOn: '[write: tougher, pays more]',
+    extract: '[write: bank haul, stash a card]',
+    destroyed: '[write: haul lost, a new run]',
   },
 
   /** When a shot lands, from its flight time: the how-to-play panel and the card details both say it so. */

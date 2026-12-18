@@ -1,10 +1,10 @@
 /**
- * The how-to-play panel as an overlay: H opens it over a fight or a screen between fights, and
- * H, Esc or a click anywhere closes it. While it is open it takes every key and click, and the
+ * The how-to-play panel, a cheat sheet (cheatSheet.ts), as an overlay: H opens it over a fight or a
+ * screen between fights, and H, Esc or a click anywhere closes it. While it is open it takes every key and click, and the
  * scene under it waits.
  */
 import { TEXT } from '../data/text';
-import { HELP_PANEL, helpPanel } from './helpPanel';
+import { CHEAT_SHEET, drawCheatSheet } from './cheatSheet';
 import { hex, P } from './palette';
 import { Screen, SCREEN } from './ui';
 
@@ -22,7 +22,7 @@ export class HelpScene extends Screen {
     dim.on('pointerdown', () => {
       if (this.ready()) queueMicrotask(() => this.close());
     });
-    helpPanel(this, this.layer, (SCREEN.w - HELP_PANEL.w) / 2, (SCREEN.h - HELP_PANEL.h) / 2, TEXT.help.close);
+    drawCheatSheet(this, this.layer, (SCREEN.w - CHEAT_SHEET.w) / 2, (SCREEN.h - CHEAT_SHEET.h) / 2, TEXT.help.close);
   }
 
   protected onKey(key: string) {

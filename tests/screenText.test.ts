@@ -1,21 +1,19 @@
 /**
  * The words on the run's screens: their sentences are src/data/text.ts's, and their numbers come
- * from tuning.ts, as card text's do: change a number and the how-to-play panel says the new one.
- * The expected sentences are filled from the text file, so rewording one breaks no test.
+ * from tuning.ts, as card text's do: change a number and the how-to-play panel, a cheat sheet,
+ * shows the new one. The expected sentences are filled from the text file, so rewording one breaks
+ * no test.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
-import { CARDS, CARD_ORDER, HULLS, PERSONAS, RANGE_NAMES, TUNING } from '../src/data/tuning';
+import { CARDS, CARD_ORDER, HULLS, PERSONAS, TUNING, type RangeIndex } from '../src/data/tuning';
 import { getAt, setAt } from '../src/dev/tunables';
-import { aCard, capital, fill, joinAnd } from '../src/rules/words';
-import { causeText, distanceText, extractedText, helpSections, kindRows, outcomeText, share } from '../src/client/screenText';
-import { landsIn } from '../src/rules/describe';
+import { bestRange, damageAt, flightOf } from '../src/rules/cards';
+import { aCard, capital, fill, joinCommas } from '../src/rules/words';
+import { causeText, cheatSheet, extractedText, kindRows, outcomeText, RESOLVE_STEPS, share } from '../src/client/screenText';
 
 const H = TEXT.help;
-const helpText = () =>
-  helpSections()
-    .flatMap((s) => [s.title, ...s.lines.map((l) => l.text)])
-    .join('\n');
+const F = TEXT.fight;
 
 /** Change config numbers for one test; afterEach puts them back. */
 const changed: [string, number][] = [];
@@ -28,56 +26,54 @@ afterEach(() => {
   changed.length = 0;
 });
 
-/** The help's line on Tackle, as it reads with the pin rule on or off. */
-const tackleLine = (pinned: boolean) =>
-  fill(H.tackle, {
-    cards: CARD_ORDER.filter((id) => CARDS[id].type === 'tackle').map((id) => CARDS[id].name).join(TEXT.list.comma),
-    bands: joinAnd(TUNING.tackle.ranges.map((r) => RANGE_NAMES[r])),
-    pin: pinned ? fill(H.tacklePin, { pin: fill(TEXT.tackle.pin, { whose: TEXT.tackle.its }) }) : '',
+/** The disengage toll at each band, as the sheet's band table shows it. */
+const tolls = () => cheatSheet().disengage.tolls.map((t) => t.toll);
+
+describe('how to play: the cheat sheet', () => {
+  it('sets out the turn: draw, commit, reveal, then the steps it resolves in, in order', () => {
+    const t = cheatSheet().turn;
+    expect([t.commit, t.reveal, t.resolve, t.spendAll]).toEqual([H.commit, H.reveal, H.resolve, H.spendAll]);
+    expect(t.steps.map((s) => s.step)).toEqual(['disengage', 'maneuvers', 'sensors', 'shields', 'weapons', 'hull']);
+    expect(t.steps.map((s) => s.label)).toEqual(RESOLVE_STEPS.map((s) => H.steps[s]));
   });
 
-describe('how to play', () => {
-  it('covers the turn, energy, range and weapons, disengaging and the run', () => {
-    const titles = helpSections().map((s) => s.title);
-    expect(titles).toEqual([H.turnTitle, H.rangeTitle, H.disengageTitle, H.runTitle]);
-    const text = helpText();
-    for (const line of [H.spendAll, H.resolve, H.shields, H.noRepair, H.loot, H.extract]) expect(text).toContain(line);
-    // The point the first outside playtest missed is drawn bright.
-    expect(helpSections()[0].lines.find((l) => l.text === H.spendAll)?.strong).toBe(true);
+  it("draws a hand, a turn's energy and the most you hold from tuning.ts, and fills the draw step's words with them", () => {
+    const t = cheatSheet().turn;
+    expect([t.hand, t.energy, t.max]).toEqual([TUNING.handSize, TUNING.energyPerTurn, TUNING.energyMax]);
+    expect(t.draw).toBe(fill(H.draw, { hand: TUNING.handSize, energy: TUNING.energyPerTurn, max: TUNING.energyMax }));
   });
 
-  it('says the numbers tuning.ts holds', () => {
-    const t = TUNING;
-    const text = helpText();
-    expect(text).toContain(fill(H.refill, { hand: t.handSize, energy: t.energyPerTurn, max: t.energyMax }));
-    expect(text).toContain(fill(H.commit, { hand: t.handSize, brace: t.brace.shield, redraw: t.redraw.cost }));
-    const tolls = [0, 1, 2].map((r) => fill(H.tollAt, { toll: t.disengage.toll[r], band: RANGE_NAMES[r] }));
-    expect(text).toContain(fill(H.toll, { tolls: joinAnd(tolls), barred: '' }));
+  it("shows what else a commit holds as the fight's buttons, with their numbers", () => {
+    const pips = F.pip.repeat(TUNING.redraw.cost);
+    expect(cheatSheet().turn.buttons).toEqual([
+      fill(F.out, { web: '' }),
+      fill(F.in, { web: '' }),
+      fill(F.brace, { shield: TUNING.brace.shield }),
+      fill(F.redraw, { pips }),
+      fill(F.disengage, { toll: F.inspector.key.n }),
+      F.commit,
+    ]);
   });
 
   it('follows a change to the numbers', () => {
     tune('TUNING.energyMax', 9);
-    tune('TUNING.disengage.toll.2', 5);
+    tune('TUNING.handSize', 6);
+    tune('TUNING.brace.shield', 3);
     tune('TUNING.redraw.cost', 4);
-    const text = helpText();
-    expect(text).toContain(fill(H.refill, { hand: TUNING.handSize, energy: TUNING.energyPerTurn, max: 9 }));
-    expect(text).toContain(fill(H.tollAt, { toll: 5, band: RANGE_NAMES[2] }));
-    expect(text).toContain(fill(H.commit, { hand: TUNING.handSize, brace: TUNING.brace.shield, redraw: 4 }));
+    tune('TUNING.disengage.toll.2', 5);
+    const s = cheatSheet();
+    expect([s.turn.hand, s.turn.max]).toEqual([6, 9]);
+    expect(s.turn.draw).toBe(fill(H.draw, { hand: 6, energy: TUNING.energyPerTurn, max: 9 }));
+    expect(s.turn.buttons).toContain(fill(F.brace, { shield: 3 }));
+    expect(s.turn.buttons).toContain(fill(F.redraw, { pips: F.pip.repeat(4) }));
+    expect(tolls()[2]).toBe(fill(F.toll, { toll: 5 }));
   });
 
-  it('says where you cannot disengage when the rule bars a band', () => {
-    const barred = fill(H.barred, { bands: RANGE_NAMES[2] });
-    expect(helpText()).not.toContain(barred);
+  it('shows the disengage toll at each band, as a band label does, and none where the rule bars it', () => {
+    expect(tolls()).toEqual(TUNING.disengage.toll.map((toll) => fill(F.toll, { toll })));
+    expect(cheatSheet().disengage.escape).toBe(H.escape);
     tune('TUNING.disengage.closest', 1);
-    const tolls = [0, 1].map((r) => fill(H.tollAt, { toll: TUNING.disengage.toll[r], band: RANGE_NAMES[r] }));
-    expect(helpText()).toContain(fill(H.toll, { tolls: joinAnd(tolls), barred }));
-  });
-
-  it('says Tackle stops moves from dodging, while that rule is on', () => {
-    tune('TUNING.moveDodge', 1);
-    expect(helpText()).toContain(tackleLine(true));
-    tune('TUNING.moveDodge', 0);
-    expect(helpText()).toContain(tackleLine(false));
+    expect(tolls()).toEqual([fill(F.toll, { toll: TUNING.disengage.toll[0] }), fill(F.toll, { toll: TUNING.disengage.toll[1] }), null]);
   });
 
   it("tables each weapon kind's bands and flight from TUNING.weapons", () => {
@@ -93,19 +89,76 @@ describe('how to play', () => {
     expect(rows[2].stoppedBy).toBe(H.shieldsOnly);
     tune('TUNING.weapons.missile.bands.2', 0);
     expect(kindRows()[0].shares[2]).toBe(H.shares.none);
+    tune('TUNING.weapons.energy.bands.1', 1);
+    expect(kindRows()[2].full).toEqual([1, 2]);
   });
 
-  it('says when a kind whose flight differs by band lands from each, and tables the rest in one phrase', () => {
+  it('shows a kind whose flight differs by band from each band, and the rest in one phrase', () => {
     for (const [r, n] of [2, 1, 0].entries()) tune(`TUNING.weapons.kinetic.flight.${r}`, n);
     for (const r of [0, 1, 2]) tune(`TUNING.weapons.missile.flight.${r}`, 2);
     const [missile, kinetic] = kindRows();
     expect([missile.byBand, missile.lands]).toEqual([false, fill(TEXT.lands.later, { turns: 2 })]);
-    expect([kinetic.byBand, kinetic.lands]).toEqual([true, H.byDistance]);
-    const from = [2, 1, 0].map((n, r) => fill(TEXT.lands.from, { when: landsIn(n), band: RANGE_NAMES[r] }));
-    expect(helpText()).toContain(fill(H.distance, { kind: capital(TEXT.kinds.kinetic), from: joinAnd(from) }));
+    expect([kinetic.byBand, kinetic.flight]).toEqual([true, [2, 1, 0]]);
     for (const r of [0, 1, 2]) tune(`TUNING.weapons.kinetic.flight.${r}`, 1);
-    expect(kindRows()[1].lands).toBe(TEXT.lands.next);
-    expect(distanceText()).toBe('');
+    expect([kindRows()[1].byBand, kindRows()[1].lands]).toEqual([false, TEXT.lands.next]);
+  });
+
+  it('says a move dodges kinetic shots and Tackle pins it, while that rule is on', () => {
+    tune('TUNING.moveDodge', 1);
+    expect(kindRows()[1].orMove).toBe(H.orMove);
+    expect(cheatSheet().tackle.pin).toBe(capital(fill(TEXT.tackle.pin, { whose: TEXT.tackle.their })));
+    tune('TUNING.moveDodge', 0);
+    expect(kindRows()[1].orMove).toBeNull();
+    expect(cheatSheet().tackle.pin).toBeNull();
+    expect(kindRows().filter((r) => r.orMove)).toEqual([]);
+  });
+
+  it('names the Tackle cards, where they fire, and the card that breaks it', () => {
+    const t = cheatSheet().tackle;
+    expect(t.cards).toBe(joinCommas(CARD_ORDER.filter((id) => CARDS[id].type === 'tackle').map((id) => CARDS[id].name)));
+    expect(t.bands).toEqual(TUNING.tackle.ranges);
+    expect([t.hold, t.breaker, t.breaks]).toEqual([H.hold, CARDS.jammer.name, TEXT.effects.free]);
+    tune('TUNING.tackle.ranges.0', 0);
+    expect(cheatSheet().tackle.bands[0]).toBe(0);
+  });
+
+  it("says what your sensors show at each band, in the fight's words, and what a scan adds", () => {
+    const [hullClass, deckList, hand, energy] = F.reveals;
+    expect(cheatSheet().sensors).toEqual([
+      { band: 0, seen: hullClass },
+      { band: 1, seen: deckList },
+      { band: 2, seen: hand },
+    ]);
+    expect(cheatSheet().scan).toEqual({ card: CARDS.scan.name, seen: energy });
+    // A band that shows nothing more than the one before it gets no entry; one that shows two levels names both.
+    tune('TUNING.reveal.byRange.1', 1);
+    expect(cheatSheet().sensors).toEqual([
+      { band: 0, seen: hullClass },
+      { band: 2, seen: joinCommas([deckList, hand]) },
+    ]);
+  });
+
+  it('names what raises a shield', () => {
+    const shields = CARD_ORDER.filter((id) => CARDS[id].type === 'shield' && (CARDS[id].shield ?? 0) > 0).map((id) => CARDS[id].name);
+    expect(cheatSheet().shields).toEqual({ cards: joinCommas([TEXT.played.brace, ...shields]), note: H.shieldsNote });
+  });
+
+  it("draws a real shot at you: the first missile card's, at the band where it hits hardest", () => {
+    const missile = CARD_ORDER.find((id) => CARDS[id].kind === 'missile')!;
+    const best = bestRange(CARDS[missile]) as RangeIndex;
+    expect(cheatSheet().screen.shot).toEqual({ card: missile, damage: damageAt(CARDS[missile], best), landsIn: flightOf(CARDS[missile], best) });
+    tune('TUNING.weapons.missile.flight.0', 3);
+    expect(cheatSheet().screen.shot.landsIn).toBe(flightOf(CARDS[missile], best));
+  });
+
+  it("names each screen between fights by the screen's own words", () => {
+    expect(cheatSheet().run.steps).toEqual([
+      { name: TEXT.loot.title, text: H.loot },
+      { name: TEXT.jump.fightOn, text: H.fightOn },
+      { name: TEXT.jump.extract, text: H.extract },
+      { name: TEXT.destroyed.title, text: H.destroyed },
+    ]);
+    expect(cheatSheet().run.noRepair).toBe(H.noRepair);
   });
 });
 
