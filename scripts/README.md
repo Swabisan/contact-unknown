@@ -12,6 +12,7 @@ The project's tools. An npm script in `package.json` runs each one; none of them
 | `npm run progression` | `progression-mc.mjs` | Monte Carlo of the redesigned run progression |
 | `npm run wiki` | `wiki.mjs` → `wiki-page.ts` | Write WIKI.md from tuning.ts |
 | `npm run shots` | `shots.mjs` | Screenshots of a seeded encounter at chosen turns |
+| `npm run sound-lab` | `sound-lab.mjs` → `sound-lab-game.ts`, `sound-lab.html` | Build the sound lab, a page for designing the sound effects |
 | `npm run slice:list`, `slice:start`, `slice:merge` | `slice.mjs` | The slice protocol's git steps |
 | none (a Claude Code hook) | `slice-worktrees.py` | Make and remove slice worktrees for sandboxed sessions |
 | `npm run slice:test` | `slice_worktrees_test.py` | Test that hook |
@@ -26,6 +27,7 @@ The rest stand alone:
 
 - `package-itch.mjs`, `slice.mjs` and `progression-mc.mjs` are plain Node. `progression-mc.mjs` uses nothing from `src/`.
 - `shots.mjs` is plain Node too. It starts Vite's dev server, which serves the game, and drives Firefox.
+- `sound-lab.mjs` bundles game code into a page with Vite's `build`, not `runnerImport`: the page runs in a browser, not in Node.
 - `slice-worktrees.py` and its test need only the system Python and its standard library.
 
 ## Simulations
@@ -158,6 +160,14 @@ The pictures go to `shots/`, which git ignores: `seed-7-turn-3.png`, `watch-seed
 **How it reads the screen.** Under `npm run dev` only, `src/client/main.ts` puts the Phaser game on `window.__game`. The script's `probe` reads the `encounter` scene's `view` (turn, phase, result), `pending` (your prompt is up) and `resultReady`. If the scene changes those, change `probe`. The release build has no `__game`.
 
 **Firefox.** It runs `firefox`, or the path in the `FIREFOX` environment variable, with a throwaway HOME and profile in `$TMPDIR`, removed afterwards. `MOZ_DISABLE_CONTENT_SANDBOX=1` is set because Firefox's own sandbox can't start inside Claude Code's. The script drives Firefox over WebDriver BiDi with Node's built-in WebSocket, so it needs no npm dependency. It prints the page's errors. Ctrl-C stops Firefox and the dev server.
+
+## Sound lab
+
+`npm run sound-lab`
+
+Writes `lab/index.html` (git ignores `lab/`), a page for designing the sound effects. It plays every sound in `SOUNDS` as the game has it (Game) next to a copy you change (Draft): sliders for the tone and each layer (click, body, hold, drive, echo, pitch variation, damage weight, duck), a juice knob for the draft, a waveform of the two, and sequences that play a turn's sounds on the game's timings, with a switch for a proposed timing (hit sounds on the strike, hit-stop). It copies out the line of each sound you changed, to paste over that sound's line in tuning.ts. Edits are kept in the browser.
+
+The page needs no server. `sound-lab.mjs` bundles `sound-lab-game.ts` (tuning.ts's `SOUNDS` and `SYNTH`, the timings the sequences use, and `voice` from `src/client/synth.ts`) with Vite into one script inside `sound-lab.html`, so the lab plays exactly what the game plays. Each sound's description is the comment on its line in `SOUND_TABLE`, and the page says which commit it was built from. Rebuild after changing a sound, `SYNTH`, the synth or those timings. Which sound a hit plays in a sequence mirrors `hitSound` in EncounterScene.ts; change both together. The proposed hit-stop numbers are design candidates and stay in the page.
 
 ## Slices
 

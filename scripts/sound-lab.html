@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact Unknown sound lab</title>
+<meta name="claude:search" content="A sound lab for a space card-duel game: play each synthesized sound effect as the game has it next to a draft you change, side by side. Sliders shape the tone and add a click transient, body, hold, drive, echo, pitch variation, damage weight and ducking, and one juice knob from 0 to 2 scales them all. Waveforms compare the two, timed sequences show a turn's hits and the card face-off on a timeline, and changed sounds copy out as config lines. Like an sfxr or jsfxr sound designer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07060c;--panel:#13111b;--card:#1d1a27;--btn:#26222f;--edge:#2e2a3a;--edge2:#4d4560;--ink:#efe6d2;--dim:#a39a88;--you:#ff8a3d;--was:#cfc4ad;--intel:#ff4f8f;--enemy:#9b7bff;--mis:#ffcf6b;--kin:#efe6d2;--en:#5fdcff;--danger:#ff3b3b;--dark:#140f0c}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;line-height:1.05;margin:0;font-weight:700}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:clamp(24px,3vw,30px)}
+h3{font-size:19px}
+p{margin:.4em 0 0}
+small,.hint{font-size:13px;color:var(--dim);line-height:1.4}
+code{font:500 .92em "JetBrains Mono",ui-monospace,monospace}
+kbd{font:600 13px "JetBrains Mono",monospace;border:1px solid currentColor;border-radius:4px;padding:0 5px;margin-left:8px;opacity:.75}
+.band{padding-block:clamp(22px,3vw,40px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--panel);border-bottom:1px solid var(--edge)}
+header .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:20px 40px;align-items:end}
+header p{color:var(--dim);max-width:62ch}
+.ctl{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center}
+.knob{display:grid;grid-template-columns:auto minmax(140px,220px) auto;gap:0 12px;align-items:center}
+.knob label{font:700 18px "JetBrains Mono",monospace;color:var(--you)}
+.knob output{font:700 26px "JetBrains Mono",monospace;color:var(--you);min-width:3.2ch}
+.knob small{grid-column:2/-1;margin-top:-6px}
+.presets{display:flex;gap:6px}
+.presets button{min-width:44px}
+.small{display:flex;gap:10px;align-items:center;color:var(--dim)}
+.small input[type=range]{width:110px}
+button,select{font:600 15px Inter,system-ui,sans-serif;color:var(--ink);background:var(--btn);border:1px solid var(--edge2);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--dim)}
+button:disabled{opacity:.35;cursor:default}
+button.pri{background:var(--you);border-color:var(--you);color:var(--dark)}
+button[aria-pressed=true]{background:var(--you);border-color:var(--you);color:var(--dark)}
+select{font-size:16px}
+:focus-visible{outline:2px solid var(--you);outline-offset:2px}
+input[type=range]{accent-color:var(--you);height:44px;width:100%;margin:0;cursor:pointer}
+main .wrap{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:24px}
+.list{background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:8px;align-self:start;max-height:900px;overflow:auto}
+.list h3{font-size:14px;color:var(--dim);font-family:Inter,sans-serif;font-weight:600;display:flex;justify-content:space-between;padding:10px 8px 6px}
+.list h3 span{display:flex;gap:6px}.list h3 span i{width:44px;text-align:center;font-style:normal}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;gap:6px;align-items:center;border-radius:8px;padding:2px}
+.row.on{background:var(--card)}
+.row .pick{background:none;border:0;text-align:left;padding:6px 8px;display:block;width:100%;min-height:52px}
+.row .pick b{display:block;font:600 15px "JetBrains Mono",monospace}
+.row .pick small{display:block;font-weight:400}
+.row.on .pick b{color:var(--you)}
+.row .pick i{font-style:normal;color:var(--you)}
+.tri{padding:0;width:44px;display:grid;place-items:center}
+.tri svg{width:14px;height:16px}
+.tri.b svg{fill:var(--was)}.tri.a svg{fill:var(--you)}
+#insp{background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:clamp(14px,2vw,24px);display:grid;gap:16px;align-content:start}
+.ihead{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:end}
+.ihead p{color:var(--dim)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+canvas{width:100%;height:260px;display:block;background:var(--bg);border:1px solid var(--edge);border-radius:8px}
+.dmg{display:grid;grid-template-columns:auto minmax(120px,260px) 2ch minmax(0,1fr);gap:4px 12px;align-items:center}
+.dmg output{font:700 18px "JetBrains Mono",monospace}
+.groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+fieldset{border:1px solid var(--edge);border-radius:10px;padding:8px 14px 12px;margin:0}
+legend{font:700 15px "JetBrains Mono",monospace;padding:0 6px}
+legend small{font-family:Inter,sans-serif;font-weight:400;display:block}
+.p{display:grid;grid-template-columns:minmax(7.5em,auto) minmax(0,1fr) 5.5em;gap:0 10px;align-items:center}
+.p label{font-size:15px}
+.p output{font:500 14px "JetBrains Mono",monospace;text-align:right;color:var(--dim)}
+.p small{grid-column:1/-1;margin:-8px 0 4px}
+.p.changed output{color:var(--you)}
+.foot{display:flex;gap:8px;flex-wrap:wrap}
+section.band h2{margin-bottom:6px}
+.intro{color:var(--dim);max-width:72ch}
+.timing{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:14px}
+.timing p{margin:0;color:var(--dim);font-size:15px;flex:1 1 320px}
+.seqs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:18px;margin-top:20px}
+.seq{background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:16px}
+.seq>p{color:var(--dim);font-size:15px;margin-bottom:12px}
+.lane{display:grid;grid-template-columns:88px minmax(0,1fr);gap:10px;align-items:start;margin-top:8px}
+.lane button{width:100%}
+.lane.draft button{background:var(--you);border-color:var(--you);color:var(--dark)}
+.track{position:relative;height:74px;border-left:1px solid var(--edge);border-right:1px solid var(--edge);background:linear-gradient(var(--edge),var(--edge)) 0 16px/100% 1px no-repeat}
+.mark{position:absolute;top:4px;bottom:0;border-left:2px solid var(--k)}
+.mark b{position:absolute;left:4px;top:24px;font:600 13px Inter,sans-serif;white-space:nowrap;color:var(--k)}
+.mark.r1 b{top:46px}
+.mark.end b{left:auto;right:4px}
+.dot{position:absolute;top:10px;width:13px;height:13px;margin-left:-6px;border-radius:50%;background:var(--was);box-shadow:0 0 0 2px var(--panel)}
+.draft .dot{background:var(--you)}
+.hold{position:absolute;top:6px;height:21px;background:var(--you);opacity:.28}
+.hush{position:absolute;top:6px;height:21px;background:var(--intel);opacity:.28}
+.head{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);display:none}
+.code{background:var(--panel);border:1px solid var(--edge);border-radius:12px;margin-top:16px;overflow:hidden}
+.code .bar{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--edge)}
+pre{margin:0;padding:14px 16px;overflow-x:auto;max-height:420px;font:13px/1.5 "JetBrains Mono",ui-monospace,monospace;color:var(--ink)}
+@media(max-width:900px){main .wrap{grid-template-columns:minmax(0,1fr)}.list{max-height:420px}header .wrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.groups{grid-template-columns:minmax(0,1fr)}canvas{height:200px}.dmg{grid-template-columns:auto minmax(0,1fr) 2ch}.dmg .hint{grid-column:1/-1}.lane{grid-template-columns:72px minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.head{display:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div>
+      <h1>Sound lab</h1>
+      <p>Contact Unknown's sound effects, played with the game's own synth. Game is each sound as tuning.ts has it; Draft is your copy to change. <span id="built"></span></p>
+    </div>
+    <div class="ctl">
+      <div class="knob">
+        <label for="juice">Juice</label>
+        <input type="range" id="juice" min="0" max="2" step="0.05">
+        <output id="juicev">1.0</output>
+        <small id="juiceg">The draft's; the game's is 1</small>
+      </div>
+      <div class="presets" role="group" aria-label="Juice presets">
+        <button data-j="0">0</button><button data-j="1">1</button><button data-j="2">2</button>
+      </div>
+      <div class="small"><label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step="0.01"></div>
+      <button id="bed" aria-pressed="false">Drone</button>
+      <button id="undo" disabled>Undo</button>
+    </div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap">
+    <nav class="list" id="list" aria-label="Sounds"></nav>
+    <section id="insp" aria-live="polite">
+      <div class="ihead">
+        <div><h2 id="iname">hitKinetic</h2><p id="idesc"></p></div>
+        <div class="btns">
+          <button id="pb">Play game<kbd>1</kbd></button>
+          <button id="pa" class="pri">Play draft<kbd>2</kbd></button>
+        </div>
+      </div>
+      <canvas id="wave" role="img" aria-label="Waveform of the sound as the game has it and as drafted"></canvas>
+      <div class="dmg">
+        <label for="dmg">Test damage</label>
+        <input type="range" id="dmg" min="1" max="9" step="1">
+        <output id="dmgv">4</output>
+        <span class="hint">Pulse Laser 3, Swarm and Autocannon 4, Siege Lance 6, Railgun 7, Torpedo 9. Only sounds with damage weight change.</span>
+      </div>
+      <div class="groups">
+        <fieldset><legend>Tone</legend><div id="tone"></div></fieldset>
+        <fieldset><legend>Layers<small>Per unit of juice; the knob scales them</small></legend><div id="layers"></div></fieldset>
+      </div>
+      <div class="foot">
+        <button id="reset1">Reset this sound</button>
+        <button id="resetAll">Reset all sounds</button>
+        <button id="suggest">Try suggested layers</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<section class="band" id="turns">
+  <div class="wrap">
+    <h2>In a turn</h2>
+    <p class="intro">How a sound feels depends on when it plays. Each sequence runs on the game's own timings. Dots are sounds, lines are what the screen shows, and shaded spans are holds: hit-stop in orange, a hush in pink. Turn on the drone to hear ducking.</p>
+    <div class="timing">
+      <button id="strike" aria-pressed="false">Draft timing: on the strike</button>
+      <p>The game starts a hit's sound with its event, a quarter second before a missile or kinetic shot strikes. Pressed, the Draft lanes play it on the strike, hold after each hull hit (hit-stop) and hush the music as their cards fly in: a proposal that needs scene changes, not just sounds.</p>
+    </div>
+    <div class="seqs" id="seqs"></div>
+  </div>
+</section>
+
+<section class="band" id="export">
+  <div class="wrap">
+    <h2>Take it back to the game</h2>
+    <p class="intro">Each sound you changed, as its line in <code>SOUND_TABLE</code> in tuning.ts: paste it over that sound's line and keep the comment. Then run <code>npm run sound-lab</code> to rebuild this lab from the game.</p>
+    <div class="code">
+      <div class="bar"><span class="hint" id="copied">Edits are kept in this browser.</span><button id="copy">Copy</button></div>
+      <pre id="out"></pre>
+    </div>
+  </div>
+</section>
+
+<script>/*GAME*/</script>
+<script>
+{
+const G = window.GAME;
+const IDS = Object.keys(G.SOUNDS);
+const T = G.TIMING;
+// Layers to try on the sounds the game plays without any (the lab's first suggestions).
+const SUGGEST = {
+  launch: { click: 0.4, body: 0.3, drive: 0.2, echo: 0.25, vary: 0.06 },
+  hitEnemy: { click: 0.6, body: 0.4, hold: 10, drive: 0.3, echo: 0.3, vary: 0.06, weight: 1 },
+  shield: { click: 0.2, hold: 40, echo: 0.35, vary: 0.03 },
+  intercept: { click: 0.8, body: 0.2, drive: 0.4, echo: 0.2, vary: 0.06 },
+  dodge: { click: 0.2, echo: 0.3, vary: 0.08 },
+  tackle: { click: 0.3, body: 0.7, hold: 80, drive: 0.5, echo: 0.1, vary: 0.03 },
+  move: { click: 0.1, body: 0.6, hold: 40, drive: 0.2, echo: 0.1, vary: 0.04 },
+  identify: { click: 0.3, echo: 0.5 },
+  destroyed: { click: 1, body: 1, hold: 120, drive: 0.7, echo: 0.5, vary: 0.02, duck: 0.9 },
+  disengage: { click: 0.3, body: 0.5, hold: 60, drive: 0.2, echo: 0.5, vary: 0.02, duck: 0.4 },
+  commit: { click: 0.7, body: 0.3, vary: 0.02 },
+  redraw: { click: 0.3, echo: 0.15, vary: 0.05 },
+  deal: { click: 0.5, vary: 0.1 },
+  flip: { click: 0.6, body: 0.1, vary: 0.08 },
+  threat: { click: 0.7, body: 0.6, hold: 30, drive: 0.4, echo: 0.3, vary: 0.03, weight: 1, duck: 0.4 },
+};
+// Hit-stop for the proposed timing: a design candidate, so it stays here until it is chosen.
+const HIT_STOP = 50, KILL_STOP = 120;
+const TONE = [['from', 'Start pitch', 20, 5000, 'hz'], ['to', 'End pitch', 20, 5000, 'hz'], ['ms', 'Length', 20, 1500, 'ms'], ['noise', 'Noise', 0, 1], ['bright', 'Noise brightness', 1, 10], ['volume', 'Volume', 0.01, 1]];
+const LAYERS = [
+  ['click', 'Click', 0, 1, '', 'A burst of bright noise at the start: the transient you feel'],
+  ['body', 'Body', 0, 1.5, '', 'A sine an octave down, under the tone: weight'],
+  ['hold', 'Hold', 0, 200, 'ms', 'Full volume before the decay starts'],
+  ['drive', 'Drive', 0, 1, '', 'Saturation: crunch, and louder without a higher peak'],
+  ['echo', 'Echo', 0, 1, '', 'A short echo: space'],
+  ['vary', 'Pitch variation', 0, 0.2, '', 'Random pitch on each play, so repeats don’t sound mechanical'],
+  ['weight', 'Damage weight', 0, 1.5, '', 'Bigger hits go lower, longer and louder'],
+  ['duck', 'Duck', 0, 1, '', 'Dips the music under it: the hit sounds bigger without being louder'],
+];
+const PARAMS = [...TONE, ...LAYERS];
+const LAYER_KEYS = LAYERS.map(p => p[0]);
+const KEYS = ['from', 'to', 'ms', 'noise', 'volume', 'wave', 'bright', ...LAYER_KEYS];
+const WAVES = ['square', 'sawtooth', 'triangle', 'sine'];
+
+const $ = id => document.getElementById(id);
+const S = { v: 2, juice: G.SYNTH.juice, vol: 0.8, sel: IDS.includes('hitKinetic') ? 'hitKinetic' : IDS[0], dmg: 4, strike: false, edits: {} };
+const game = id => G.SOUNDS[id];
+const draft = id => ({ ...G.SOUNDS[id], ...(S.edits[id] || {}) });
+// Every field with its value, the defaults filled in, for the sliders.
+const full = s => ({ wave: 'square', bright: G.SYNTH.bright, ...Object.fromEntries(LAYER_KEYS.map(k => [k, 0])), ...s });
+const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+// ── Playing ──────────────────────────────────────────────────────────────────
+let A = null;
+function audio() {
+  if (!A) {
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return null;
+    const c = new C();
+    const master = c.createGain();
+    master.gain.value = S.vol;
+    master.connect(c.destination);
+    const duck = c.createGain();
+    duck.connect(master);
+    A = { c, master, duck, bed: null };
+  }
+  if (A.c.state === 'suspended') A.c.resume().catch(() => {});
+  return A;
+}
+// A sound as the game plays it, or as drafted, through the game's synth.
+function play(c, dest, id, lane, t, damage, duck) {
+  const s = lane === 'game' ? game(id) : draft(id);
+  const juice = lane === 'game' ? G.SYNTH.juice : S.juice;
+  return G.voice(c, dest, s, t, { juice, damage, duck });
+}
+function playOne(id, lane) {
+  const a = audio();
+  if (a) play(a.c, a.master, id, lane, a.c.currentTime + 0.02, S.dmg, a.duck);
+}
+// A low drone standing in for the music, so a duck can be heard.
+function setBed(on) {
+  const a = audio();
+  if (!a) return;
+  const c = a.c;
+  if (on && !a.bed) {
+    const g = c.createGain();
+    g.gain.value = 0;
+    g.gain.setTargetAtTime(0.07, c.currentTime, 0.4);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 420;
+    const lfo = c.createOscillator(), lg = c.createGain();
+    lfo.frequency.value = 0.15;
+    lg.gain.value = 160;
+    lfo.connect(lg).connect(lp.frequency);
+    const oscs = [55, 55.6, 82.4, 110.3].map(f => {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f;
+      o.connect(lp);
+      o.start();
+      return o;
+    });
+    lfo.start();
+    lp.connect(g).connect(a.duck);
+    a.bed = { g, oscs: [...oscs, lfo] };
+  } else if (!on && a.bed) {
+    const b = a.bed;
+    a.bed = null;
+    b.g.gain.setTargetAtTime(0, c.currentTime, 0.15);
+    setTimeout(() => b.oscs.forEach(o => o.stop()), 900);
+  }
+}
+
+// ── The waveform picture ─────────────────────────────────────────────────────
+const COL = { was: '#cfc4ad', you: '#ff8a3d', edge: '#2e2a3a', dim: '#a39a88', bg: '#07060c' };
+let picToken = 0, picTimer = 0;
+function schedulePic() { clearTimeout(picTimer); picTimer = setTimeout(renderPic, 60); }
+async function renderPic() {
+  if (!window.OfflineAudioContext) return;
+  const token = ++picToken, id = S.sel, sr = 22050, secs = 2.5;
+  const render = async lane => {
+    const c = new OfflineAudioContext(1, sr * secs, sr);
+    const s = lane === 'game' ? game(id) : draft(id);
+    const ms = G.voice(c, c.destination, s, 0, { juice: lane === 'game' ? G.SYNTH.juice : S.juice, damage: S.dmg, steady: true });
+    return [await c.startRendering(), ms];
+  };
+  const [[gb, gms], [db, dms]] = [await render('game'), await render('draft')];
+  if (token !== picToken) return;
+  draw(gb, db, Math.min(secs * 1000, Math.max(200, Math.max(gms, dms) * 1.08)));
+}
+const juiceText = j => j.toFixed(2).replace(/\.?0+$/, '') || '0';
+function draw(gb, db, win) {
+  const cv = $('wave'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (!W) return;
+  cv.width = W * dpr;
+  cv.height = H * dpr;
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const axis = 24, lane = (H - axis) / 2, amp = lane / 2 - 6;
+  g.font = '13px Inter, system-ui, sans-serif';
+  [[gb, COL.was, `Game: juice ${juiceText(G.SYNTH.juice)}`], [db, COL.you, `Draft: juice ${juiceText(S.juice)}`]].forEach(([buf, color, name], i) => {
+    const y0 = i * lane, mid = y0 + lane / 2;
+    g.fillStyle = COL.edge;
+    g.fillRect(0, mid, W, 1);
+    const d = buf.getChannelData(0), per = (win / 1000) * buf.sampleRate / W;
+    g.fillStyle = color;
+    for (let x = 0; x < W; x++) {
+      let lo = 0, hi = 0;
+      const e = Math.min(d.length, Math.floor((x + 1) * per));
+      for (let j = Math.floor(x * per); j < e; j++) { const v = d[j]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      const top = mid - Math.min(1, hi) * amp, bot = mid - Math.max(-1, lo) * amp;
+      g.fillRect(x, top, 1, Math.max(1, bot - top));
+    }
+    g.fillStyle = COL.bg;
+    g.fillRect(6, y0 + 6, g.measureText(name).width + 12, 20);
+    g.fillStyle = color;
+    g.fillText(name, 12, y0 + 21);
+  });
+  const step = win > 1200 ? 250 : win > 500 ? 100 : 50;
+  g.fillStyle = COL.dim;
+  for (let m = 0; m <= win; m += step) {
+    const x = (m / win) * W;
+    g.fillRect(x, H - axis, 1, 6);
+    if (x + 56 < W) g.fillText(`${m} ms`, x + 4, H - 5);
+  }
+}
+
+// ── Sequences on the game's timings ──────────────────────────────────────────
+// Which sound a hit plays, as EncounterScene's hitSound picks it.
+const HIT = { missile: 'hitMissile', kinetic: 'hitKinetic', energy: 'hitEnergy' };
+const KIND = { missile: 'mis', kinetic: 'kin', energy: 'en' };
+const proposed = lane => lane === 'draft' && S.strike;
+// Shots landing on you, one event a beat apart: [label, kind, damage, blocked]. `kill`: the last destroys you.
+function landing(shots, kill, lane, k) {
+  const onStrike = proposed(lane), sounds = [], marks = [], holds = [];
+  let shift = 0, last = 0;
+  shots.forEach(([label, kind, damage, blocked], i) => {
+    const ev = i * T.effectGapMs;
+    const strike = ev + (kind === 'energy' ? 0 : T.arriveMs) + (onStrike ? shift : 0);
+    const through = damage - blocked;
+    sounds.push([onStrike ? strike : ev, through > 0 ? HIT[kind] : 'deflect', through]);
+    marks.push([strike, label, KIND[kind]]);
+    last = Math.max(last, strike);
+    if (onStrike && through > 0) {
+      const stop = (kill && i === shots.length - 1 ? KILL_STOP : HIT_STOP) * k;
+      holds.push([strike, stop]);
+      shift += stop;
+      last = strike + stop;
+    }
+  });
+  if (kill) {
+    const at = onStrike ? last : shots.length * T.effectGapMs;
+    sounds.push([at, 'destroyed']);
+    marks.push([at, 'explodes', 'danger']);
+  }
+  return { sounds, marks, holds };
+}
+const SEQ = [
+  {
+    id: 'three', name: 'Three hits in one turn',
+    note: 'An Autocannon, a Swarm Missile and a Railgun reach your hull. Each kind has its own sound, and the Railgun’s 7 weighs more than the others’ 4.',
+    build: (lane, k) => landing([['Autocannon', 'kinetic', 4, 0], ['Swarm', 'missile', 4, 0], ['Railgun', 'kinetic', 7, 0]], false, lane, k),
+  },
+  {
+    id: 'shield', name: 'The shield takes one, the next gets through',
+    note: 'A Pulse Laser stops on your shield and rings; a Railgun reaches the hull.',
+    build: (lane, k) => landing([['Laser on shield', 'energy', 3, 3], ['Railgun', 'kinetic', 7, 0]], false, lane, k),
+  },
+  {
+    id: 'torpedo', name: 'A Torpedo you watched for two turns',
+    note: 'It launches; two turns later the first beats of its pulse tick while you decide, and then it lands.',
+    build: (lane, k) => {
+      const ticks = Array.from({ length: T.landingTicks }, (_, i) => 600 + i * T.landingMs);
+      const ev = 600 + T.landingTicks * T.landingMs + 200, strike = ev + T.arriveMs, onStrike = proposed(lane);
+      return {
+        sounds: [[0, 'launch'], ...ticks.map(t => [t, 'incoming']), [onStrike ? strike : ev, 'hitMissile', 9]],
+        marks: [[0, 'launch', 'mis'], ...ticks.map((t, i) => [t, i ? '' : 'pulse', 'mis']), [strike, 'Torpedo', 'mis']],
+        holds: onStrike ? [[strike, HIT_STOP * k]] : [],
+      };
+    },
+  },
+  {
+    id: 'kill', name: 'The killing turn',
+    note: 'An Autocannon, then a Railgun that destroys you. As the game plays it, the explosion starts before the Railgun strikes.',
+    build: (lane, k) => landing([['Autocannon', 'kinetic', 4, 0], ['Railgun', 'kinetic', 7, 0]], true, lane, k),
+  },
+  {
+    id: 'faceoff', name: 'The face-off',
+    note: 'Their Brace, a Railgun that lands next turn and a Siege Lance that lands now turn face-up. Give threat a damage weight and the bigger weapon hits harder.',
+    build: lane => {
+      const base = T.dealMs + 2 * T.dealGapMs, at = j => base + j * T.flipGapMs + T.flipMs / 2;
+      return {
+        sounds: [[0, 'commit'], [at(0), 'flip'], [at(1), 'threat', 7], [at(2), 'threat', 6]],
+        marks: [[0, 'commit', 'you'], [at(0), 'Brace', 'enemy'], [at(1), 'Railgun', 'kin'], [at(2), 'Lance: now', 'danger']],
+        hush: proposed(lane) ? [[60, base - 60]] : [],
+      };
+    },
+  },
+  {
+    id: 'deal', name: 'A new hand',
+    note: 'Five cards land in your hand. Pitch variation and a click keep it from sounding like one click five times.',
+    build: () => {
+      const at = [0, 1, 2, 3, 4].map(i => T.dealMs + i * T.dealGapMs);
+      return { sounds: at.map(t => [t, 'deal']), marks: at.map((t, i) => [t, i ? '' : 'cards land', 'you']) };
+    },
+  },
+].filter(seq => seq.build('game', 1).sounds.every(s => IDS.includes(s[1])));
+const plans = seq => ({ game: seq.build('game', G.SYNTH.juice), draft: seq.build('draft', S.juice) });
+const winOf = p => Math.ceil((Math.max(...['game', 'draft'].flatMap(v => [
+  ...p[v].sounds.map(s => s[0]), ...p[v].marks.map(m => m[0]),
+  ...(p[v].holds || []).map(h => h[0] + h[1]), ...(p[v].hush || []).map(h => h[0] + h[1]),
+])) + 450) / 50) * 50;
+function laneHtml(seq, lane, plan, win) {
+  const pct = ms => `${((ms / win) * 100).toFixed(2)}%`;
+  const spans = (list, cls) => (list || []).filter(h => h[1] > 0).map(([ms, len]) => `<i class="${cls}" style="left:${pct(ms)};width:${pct(len)}"></i>`).join('');
+  const marks = plan.marks.map(([ms, label, kind], i) => `<span class="mark r${i % 2}${ms / win > 0.78 ? ' end' : ''}" style="left:${pct(ms)};--k:var(--${kind})">${label ? `<b>${esc(label)}</b>` : ''}</span>`).join('');
+  const dots = plan.sounds.map(([ms, id]) => `<i class="dot" style="left:${pct(ms)}" title="${esc(id)}"></i>`).join('');
+  return `<div class="lane ${lane}"><button data-seq="${seq.id}" data-v="${lane}">${lane === 'game' ? 'Game' : 'Draft'}</button><div class="track" id="t-${seq.id}-${lane}">${spans(plan.holds, 'hold')}${spans(plan.hush, 'hush')}${marks}${dots}<i class="head"></i></div></div>`;
+}
+function renderSeqs() {
+  $('seqs').innerHTML = SEQ.map(seq => {
+    const p = plans(seq), win = winOf(p);
+    return `<article class="seq"><h3>${esc(seq.name)}</h3><p>${esc(seq.note)}</p>${laneHtml(seq, 'game', p.game, win)}${laneHtml(seq, 'draft', p.draft, win)}</article>`;
+  }).join('');
+}
+let playing = null;
+function playSeq(id, lane) {
+  const a = audio();
+  if (!a) return;
+  const seq = SEQ.find(s => s.id === id), p = plans(seq), plan = p[lane], win = winOf(p), t0 = a.c.currentTime + 0.06;
+  for (const [ms, sid, damage] of plan.sounds) play(a.c, a.master, sid, lane, t0 + ms / 1000, damage, a.duck);
+  for (const [ms, len] of plan.hush || []) {
+    const t = t0 + ms / 1000;
+    a.duck.gain.setTargetAtTime(1 - Math.min(0.85, 0.6 * S.juice), t, 0.03);
+    a.duck.gain.setTargetAtTime(1, t + len / 1000, 0.08);
+  }
+  if (playing) playing.head.style.display = 'none';
+  const head = $(`t-${id}-${lane}`).querySelector('.head');
+  playing = { head };
+  const step = () => {
+    if (!playing || playing.head !== head) return;
+    const at = ((a.c.currentTime - t0) * 1000) / win;
+    if (at > 1) { head.style.display = 'none'; playing = null; return; }
+    head.style.display = at < 0 ? 'none' : 'block';
+    head.style.left = `${Math.max(0, at) * 100}%`;
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// ── Controls ─────────────────────────────────────────────────────────────────
+const LOG = Math.log(250);
+const toSlider = v => Math.round((Math.log(v / 20) / LOG) * 1000);
+const fromSlider = x => Math.round(20 * Math.exp((x / 1000) * LOG));
+const fmt = (p, v) => p[4] === 'hz' ? `${Math.round(v)} Hz` : p[4] === 'ms' ? `${Math.round(v)} ms` : (+v).toFixed(p[3] <= 0.2 ? 3 : 2);
+const stepOf = p => (p[4] === 'ms' || p[4] === 'hz' ? 1 : p[3] <= 0.2 ? 0.002 : 0.01);
+const paramRow = p => `<div class="p" id="w-${p[0]}"><label for="p-${p[0]}">${p[1]}</label>${p[4] === 'hz'
+  ? `<input type="range" id="p-${p[0]}" min="0" max="1000" step="1">`
+  : `<input type="range" id="p-${p[0]}" min="${p[2]}" max="${p[3]}" step="${stepOf(p)}">`}<output id="o-${p[0]}"></output>${p[5] ? `<small>${p[5]}</small>` : ''}</div>`;
+$('tone').innerHTML = TONE.map(paramRow).join('') + `<div class="p" id="w-wave"><label for="p-wave">Wave</label><select id="p-wave">${WAVES.map(w => `<option>${w}</option>`).join('')}</select><output></output></div>`;
+$('layers').innerHTML = LAYERS.map(paramRow).join('');
+$('built').textContent = `Built from the game at ${G.built}.`;
+const tri = '<svg viewBox="0 0 14 16" aria-hidden="true"><path d="M0 0 14 8 0 16z"/></svg>';
+function renderList() {
+  const row = id => `<div class="row${id === S.sel ? ' on' : ''}"><button class="pick" data-pick="${esc(id)}"><b>${esc(id)}${S.edits[id] ? ' <i>edited</i>' : ''}</b><small>${esc(G.notes[id] || '')}</small></button>`
+    + `<button class="tri b" data-one="${esc(id)}" data-v="game" aria-label="Play ${esc(id)} as the game has it">${tri}</button>`
+    + `<button class="tri a" data-one="${esc(id)}" data-v="draft" aria-label="Play your draft of ${esc(id)}">${tri}</button></div>`;
+  $('list').innerHTML = `<h3>Sounds<span><i>Game</i><i>Draft</i></span></h3>` + IDS.map(row).join('');
+}
+function fill() {
+  const id = S.sel, s = full(draft(id)), g = full(game(id));
+  $('iname').textContent = id;
+  $('idesc').textContent = G.notes[id] || '';
+  for (const p of PARAMS) {
+    const v = s[p[0]];
+    $(`p-${p[0]}`).value = p[4] === 'hz' ? toSlider(v) : v;
+    $(`o-${p[0]}`).textContent = fmt(p, v);
+    $(`w-${p[0]}`).classList.toggle('changed', v !== g[p[0]]);
+  }
+  $('p-wave').value = s.wave;
+  $('w-wave').classList.toggle('changed', s.wave !== g.wave);
+  $('dmg').value = S.dmg;
+  $('dmgv').textContent = S.dmg;
+}
+const undo = [];
+function syncTop() {
+  $('juice').value = S.juice;
+  $('juicev').textContent = juiceText(S.juice);
+  $('juiceg').textContent = `The draft’s; the game’s is ${juiceText(G.SYNTH.juice)}`;
+  $('vol').value = S.vol;
+  $('strike').setAttribute('aria-pressed', String(S.strike));
+  document.querySelectorAll('[data-j]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.j === S.juice)));
+  $('undo').disabled = !undo.length;
+}
+// One sound's line for SOUND_TABLE: the fields the game's line has, and any the draft adds.
+function line(id) {
+  const s = draft(id), g = game(id), d = full({});
+  const parts = KEYS.filter(k => s[k] !== undefined && (k in g || s[k] !== d[k])).map(k => `${k}: ${typeof s[k] === 'string' ? `'${s[k]}'` : Math.round(s[k] * 1000) / 1000}`);
+  return `  ${id}: { ${parts.join(', ')} },`;
+}
+function renderOut() {
+  const changed = IDS.filter(id => S.edits[id]);
+  const lines = changed.map(line);
+  if (S.juice !== G.SYNTH.juice) lines.push(`  juice: ${S.juice}, // in SYNTH`);
+  $('out').textContent = lines.length ? lines.join('\n') : 'Your draft is the game. Change a sound and its line shows here.';
+  $('copy').disabled = !lines.length;
+}
+function save() {
+  try { localStorage.setItem('cu-sound-lab', JSON.stringify(S)); } catch (e) { /* storage may be off */ }
+}
+let last = '';
+const snap = () => JSON.stringify({ juice: S.juice, edits: S.edits });
+function commit() {
+  const now = snap();
+  if (now !== last) { undo.push(last); if (undo.length > 100) undo.shift(); last = now; }
+  syncTop();
+  renderOut();
+  renderList();
+  save();
+}
+function refresh() {
+  renderList();
+  fill();
+  syncTop();
+  renderSeqs();
+  renderOut();
+  schedulePic();
+}
+function setParam(key, v) {
+  const e = (S.edits[S.sel] = S.edits[S.sel] || {});
+  if (v === full(game(S.sel))[key]) delete e[key]; else e[key] = v;
+  if (!Object.keys(e).length) delete S.edits[S.sel];
+}
+function doUndo() {
+  if (!undo.length) return;
+  const prev = JSON.parse(undo.pop());
+  S.juice = prev.juice;
+  S.edits = prev.edits;
+  last = snap();
+  save();
+  refresh();
+}
+
+document.addEventListener('input', ev => {
+  const el = ev.target;
+  if (el.id === 'juice') {
+    S.juice = +el.value;
+    syncTop();
+    renderSeqs();
+    schedulePic();
+  } else if (el.id === 'vol') {
+    S.vol = +el.value;
+    if (A) A.master.gain.setTargetAtTime(S.vol, A.c.currentTime, 0.02);
+    save();
+  } else if (el.id === 'dmg') {
+    S.dmg = +el.value;
+    $('dmgv').textContent = S.dmg;
+    schedulePic();
+  } else if (el.id && el.id.startsWith('p-') && el.id !== 'p-wave') {
+    const p = PARAMS.find(q => `p-${q[0]}` === el.id);
+    const v = p[4] === 'hz' ? fromSlider(+el.value) : +el.value;
+    setParam(p[0], v);
+    $(`o-${p[0]}`).textContent = fmt(p, v);
+    $(`w-${p[0]}`).classList.toggle('changed', v !== full(game(S.sel))[p[0]]);
+    schedulePic();
+  }
+});
+document.addEventListener('change', ev => {
+  const el = ev.target;
+  if (el.id === 'p-wave') {
+    setParam('wave', el.value);
+    $('w-wave').classList.toggle('changed', el.value !== full(game(S.sel)).wave);
+    schedulePic();
+  }
+  if (el.id === 'juice' || (el.id && el.id.startsWith('p-'))) {
+    commit();
+    playOne(S.sel, 'draft');
+  } else if (el.id === 'dmg') {
+    save();
+    playOne(S.sel, 'draft');
+  }
+});
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button');
+  if (!b) return;
+  if (b.dataset.pick) {
+    S.sel = b.dataset.pick;
+    renderList();
+    fill();
+    schedulePic();
+    save();
+  } else if (b.dataset.one) playOne(b.dataset.one, b.dataset.v);
+  else if (b.dataset.seq) playSeq(b.dataset.seq, b.dataset.v);
+  else if (b.dataset.j !== undefined) {
+    S.juice = +b.dataset.j;
+    commit();
+    refresh();
+    playOne(S.sel, 'draft');
+  } else if (b.id === 'pb') playOne(S.sel, 'game');
+  else if (b.id === 'pa') playOne(S.sel, 'draft');
+  else if (b.id === 'bed') {
+    const on = b.getAttribute('aria-pressed') !== 'true';
+    b.setAttribute('aria-pressed', String(on));
+    setBed(on);
+  } else if (b.id === 'strike') {
+    S.strike = !S.strike;
+    save();
+    syncTop();
+    renderSeqs();
+  } else if (b.id === 'undo') doUndo();
+  else if (b.id === 'reset1') { delete S.edits[S.sel]; commit(); refresh(); }
+  else if (b.id === 'resetAll') { S.edits = {}; commit(); refresh(); }
+  else if (b.id === 'suggest') {
+    for (const [id, layers] of Object.entries(SUGGEST)) {
+      if (!G.SOUNDS[id] || LAYER_KEYS.some(k => G.SOUNDS[id][k])) continue;
+      S.edits[id] = { ...layers, ...(S.edits[id] || {}) }; // your own edits win
+    }
+    commit();
+    refresh();
+  } else if (b.id === 'copy') {
+    const text = $('out').textContent;
+    const done = m => { $('copied').textContent = m; };
+    const select = () => {
+      const r = document.createRange();
+      r.selectNodeContents($('out'));
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      done('Selected: press Ctrl+C or Cmd+C to copy.');
+    };
+    try { navigator.clipboard.writeText(text).then(() => done('Copied.'), select); } catch (e) { select(); }
+  }
+});
+document.addEventListener('keydown', ev => {
+  const tag = ev.target.tagName;
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); doUndo(); return; }
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || tag === 'SELECT') return;
+  if (ev.key === '1') playOne(S.sel, 'game');
+  if (ev.key === '2') playOne(S.sel, 'draft');
+});
+let resizeTimer = 0;
+const ro = new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderPic, 120); });
+ro.observe($('wave'));
+
+function start(d) {
+  let stored = {};
+  try { stored = JSON.parse(localStorage.getItem('cu-sound-lab') || '{}') || {}; } catch (e) { stored = {}; }
+  const got = { ...stored, ...(d || {}) };
+  // The lab's first version kept edits over its own starting layers (SUGGEST): carry them over.
+  if (!got.v && got.edits && typeof got.edits === 'object') {
+    for (const [id, e] of Object.entries(got.edits)) if (SUGGEST[id] && e && typeof e === 'object') got.edits[id] = { ...SUGGEST[id], ...e };
+  }
+  if (typeof got.juice === 'number') S.juice = Math.max(0, Math.min(2, got.juice));
+  if (typeof got.vol === 'number') S.vol = Math.max(0, Math.min(1, got.vol));
+  if (typeof got.dmg === 'number') S.dmg = Math.max(1, Math.min(9, Math.round(got.dmg)));
+  if (typeof got.strike === 'boolean') S.strike = got.strike;
+  if (IDS.includes(got.sel)) S.sel = got.sel;
+  if (got.edits && typeof got.edits === 'object') for (const [id, e] of Object.entries(got.edits)) {
+    if (!IDS.includes(id) || !e || typeof e !== 'object') continue;
+    const keep = {};
+    for (const k of KEYS) if (k in e && (k === 'wave' ? WAVES.includes(e[k]) : Number.isFinite(e[k]))) keep[k] = e[k];
+    for (const k of Object.keys(keep)) if (keep[k] === full(game(id))[k]) delete keep[k];
+    if (Object.keys(keep).length) S.edits[id] = keep;
+  }
+  last = snap();
+  save();
+  refresh();
+}
+window.claude?.hot?.snapshot?.(() => S);
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>

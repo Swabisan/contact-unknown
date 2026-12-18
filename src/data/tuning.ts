@@ -450,23 +450,23 @@ export interface SoundDef {
 
 /** Synthesized sound effects (src/client/sfx.ts), tried out in the sound lab (`npm run sound-lab`). */
 const SOUND_TABLE = {
-  launch: { from: 520, to: 880, ms: 160, noise: 0.2, volume: 0.25 },
+  launch: { from: 520, to: 880, ms: 160, noise: 0.2, volume: 0.25 }, // a weapon firing, on either ship
   hitMissile: { from: 110, to: 35, ms: 420, noise: 0.8, volume: 0.5, wave: 'sawtooth', bright: 3, click: 0.6, body: 0.9, hold: 30, drive: 0.4, echo: 0.3, vary: 0.05, weight: 1, duck: 0.6 }, // a missile reaching your hull: a boom
   hitKinetic: { from: 320, to: 70, ms: 170, noise: 0.6, volume: 0.45, bright: 5, click: 1, body: 0.4, hold: 8, drive: 0.5, echo: 0.15, vary: 0.06, weight: 1, duck: 0.4 }, // a kinetic shot reaching your hull: a crack
   hitEnergy: { from: 1800, to: 220, ms: 260, noise: 0.35, volume: 0.3, wave: 'sawtooth', bright: 6, click: 0.3, body: 0.2, hold: 20, drive: 0.6, echo: 0.2, vary: 0.05, weight: 1, duck: 0.4 }, // an energy weapon reaching your hull: a sizzle
   hitEnemy: { from: 260, to: 120, ms: 180, noise: 0.5, volume: 0.3 }, // your shot reaching their hull
   deflect: { from: 1500, to: 1250, ms: 280, noise: 0.1, volume: 0.2, wave: 'triangle', click: 0.5, echo: 0.4, vary: 0.05 }, // a shot the shield stops all of, on either ship
   incoming: { from: 880, to: 860, ms: 70, noise: 0, volume: 0.12, wave: 'triangle', click: 0.2, echo: 0.2 }, // a beat of the pulse on a shot landing on you this turn
-  shield: { from: 1200, to: 900, ms: 140, noise: 0, volume: 0.18 },
-  intercept: { from: 900, to: 300, ms: 120, noise: 0.6, volume: 0.3 },
-  dodge: { from: 400, to: 700, ms: 200, noise: 0.4, volume: 0.2 },
-  tackle: { from: 90, to: 110, ms: 300, noise: 0.1, volume: 0.25 },
-  move: { from: 70, to: 140, ms: 350, noise: 0.3, volume: 0.15 },
-  identify: { from: 1000, to: 1000, ms: 90, noise: 0, volume: 0.15 },
-  destroyed: { from: 120, to: 30, ms: 900, noise: 0.9, volume: 0.6 },
-  disengage: { from: 600, to: 80, ms: 600, noise: 0.2, volume: 0.3 },
-  commit: { from: 700, to: 700, ms: 50, noise: 0, volume: 0.1 },
-  redraw: { from: 300, to: 600, ms: 220, noise: 0.3, volume: 0.2 },
+  shield: { from: 1200, to: 900, ms: 140, noise: 0, volume: 0.18 }, // a shield going up, on either ship
+  intercept: { from: 900, to: 300, ms: 120, noise: 0.6, volume: 0.3 }, // Point Defense shooting a missile down
+  dodge: { from: 400, to: 700, ms: 200, noise: 0.4, volume: 0.2 }, // a shot dodged, by Evasive Roll or a move
+  tackle: { from: 90, to: 110, ms: 300, noise: 0.1, volume: 0.25 }, // a Web, Tractor or Scrambler landing
+  move: { from: 70, to: 140, ms: 350, noise: 0.3, volume: 0.15 }, // the range changing
+  identify: { from: 1000, to: 1000, ms: 90, noise: 0, volume: 0.15 }, // your sensors naming their pilot
+  destroyed: { from: 120, to: 30, ms: 900, noise: 0.9, volume: 0.6 }, // a ship blowing apart
+  disengage: { from: 600, to: 80, ms: 600, noise: 0.2, volume: 0.3 }, // a ship escaping
+  commit: { from: 700, to: 700, ms: 50, noise: 0, volume: 0.1 }, // you locking in your commit
+  redraw: { from: 300, to: 600, ms: 220, noise: 0.3, volume: 0.2 }, // a Redraw: a new hand
   deal: { from: 1800, to: 1100, ms: 45, noise: 0.6, volume: 0.06 }, // a card landing in your hand
   flip: { from: 500, to: 1300, ms: 90, noise: 0.5, volume: 0.12 }, // one of their cards turning face-up
   threat: { from: 120, to: 50, ms: 320, noise: 0.35, volume: 0.35 }, // one of their weapons turning face-up
