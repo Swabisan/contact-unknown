@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { HULLS, RUN, TUNING, type CardId, type HullClassId, type PersonaId } from '../src/data/tuning';
 import { fightOn, simulateRuns } from '../src/ai/sim';
-import { applyCommits, buildList, resolveTurn, startTurn } from '../src/rules/encounter';
+import { applyCommits, buildList, resolveTurn, rollBuild, startTurn } from '../src/rules/encounter';
 import { mulberry32 } from '../src/rules/rng';
 import {
   NOTHING_BANKED,
@@ -18,6 +18,7 @@ import {
   newRun,
   nextEncounter,
   rollContact,
+  shipChoices,
   takeLoot,
   tierAt,
   type Run,
@@ -57,6 +58,65 @@ describe('a new run', () => {
     const run = newRun({ best: 420, stash: 'railgun' }, 3);
     expect(run.build.cards).toEqual([...plain.build.cards, 'railgun']);
     expect(run).toMatchObject({ best: 420, stash: 'railgun' });
+  });
+});
+
+describe('a run in the ship you choose', () => {
+  const classes = Object.keys(HULLS) as HullClassId[];
+
+  it('starts in the hull class chosen, at its run hull', () => {
+    for (const hc of classes) {
+      const run = newRun(NOTHING_BANKED, 5, hc);
+      const max = Math.round(HULLS[hc].hull * RUN.hullScale);
+      expect(run.build.hullClass).toBe(hc);
+      expect(run).toMatchObject({ status: 'jump', hp: max, maxHp: max, streak: 0, haul: 0, encounter: 0 });
+    }
+  });
+
+  it('offers each class the deck its run gets, the same every time from the same seed', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const offer = shipChoices(NOTHING_BANKED, seed);
+      expect(offer.map((c) => c.build.hullClass)).toEqual(classes);
+      expect(shipChoices(NOTHING_BANKED, seed)).toEqual(offer);
+      for (const choice of offer) {
+        const run = newRun(NOTHING_BANKED, seed, choice.build.hullClass);
+        expect(run.build).toEqual(choice.build);
+        expect(run.maxHp).toBe(choice.maxHp);
+        expect(choice.build.cards).toHaveLength(TUNING.deckSize);
+      }
+    }
+  });
+
+  it('rolls the deck from the class: core first, then its pool', () => {
+    for (const { build } of shipChoices(NOTHING_BANKED, 9)) {
+      const def = HULLS[build.hullClass];
+      expect(build.cards.slice(0, def.core.length)).toEqual(def.core);
+      for (const id of build.cards.slice(def.core.length)) expect(Object.keys(def.pool)).toContain(id);
+    }
+  });
+
+  it('still adds the stash card, in the offer and in the run', () => {
+    const plain = shipChoices(NOTHING_BANKED, 3);
+    const offer = shipChoices({ best: 420, stash: 'railgun' }, 3);
+    offer.forEach((choice, i) => {
+      expect(choice.build.cards).toEqual([...plain[i].build.cards, 'railgun']);
+      const run = newRun({ best: 420, stash: 'railgun' }, 3, choice.build.hullClass);
+      expect(run.build).toEqual(choice.build);
+      expect(run).toMatchObject({ best: 420, stash: 'railgun' });
+    });
+  });
+
+  it('with no class given, rolls one at random as before', () => {
+    const seen = new Set<HullClassId>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const run = newRun(NOTHING_BANKED, seed);
+      // The random class comes first off the stream, then the deck: the run as it always was.
+      const rng = mulberry32(seed);
+      expect(run.build).toEqual(rollBuild(rng));
+      expect(run.rng).toEqual(rng.state);
+      seen.add(run.build.hullClass);
+    }
+    expect(seen.size).toBe(classes.length);
   });
 });
 
@@ -292,6 +352,35 @@ describe('a run in one object', () => {
       checked++;
     }
     expect(checked).toBeGreaterThan(4);
+  });
+
+  it('a run in a chosen class, saved as JSON between encounters, plays on exactly like the original', async () => {
+    const pickFirst = (loot: CardId[]) => loot[0];
+    const playOn = async (run: Run, fights: number) => {
+      const seen: unknown[] = [];
+      for (let i = 0; i < fights && run.status === 'jump'; i++) {
+        const step = await fightOn(run, 'marrow', { pickLoot: pickFirst });
+        run = step.run;
+        seen.push(step.outcome, step.encounter.events.length);
+      }
+      return { run, seen };
+    };
+    let checked = 0;
+    for (const hc of Object.keys(HULLS) as HullClassId[]) {
+      for (let seed = 1; seed <= 4; seed++) {
+        const start = newRun({ best: 0, stash: 'lock' }, seed, hc);
+        // Saved before its first fight too: the ship screen hands the fight a run that has not begun.
+        const fresh = JSON.parse(JSON.stringify(start)) as Run;
+        expect(await playOn(fresh, 2), `${hc} seed ${seed}, fresh`).toEqual(await playOn(start, 2));
+        const { run } = await playOn(start, 1);
+        if (run.status !== 'jump') continue;
+        const saved = JSON.parse(JSON.stringify(run)) as Run;
+        expect(await playOn(saved, 20), `${hc} seed ${seed}`).toEqual(await playOn(run, 20));
+        expect(run.build.hullClass).toBe(hc);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(5);
   });
 });
 

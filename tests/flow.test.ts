@@ -1,16 +1,18 @@
 /**
- * The screens between fights, walked as the game walks them (src/client/flow.ts): a kill opens
- * loot and the card joins your deck, any fight you survive opens the jump, extracting banks the
- * haul and stashes a card, and destruction opens the destroyed screen with the next run's build.
+ * The screens between fights, walked as the game walks them (src/client/flow.ts): the title's
+ * START opens the ship screen and the ship you launch flies the run, a kill opens loot and the
+ * card joins your deck, any fight you survive opens the jump, extracting banks the haul and
+ * stashes a card, and destruction opens the destroyed screen, then the ship screen again.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
-import { RUN, type CardId } from '../src/data/tuning';
+import { HULLS, RUN, type CardId, type HullClassId } from '../src/data/tuning';
 import { afterFight, titleScreen, type FightEnd } from '../src/client/flow';
 import type { DestroyedData } from '../src/client/DestroyedScene';
 import type { EncounterData } from '../src/client/EncounterScene';
 import type { JumpData } from '../src/client/JumpScene';
 import type { LootData } from '../src/client/LootScene';
+import type { ShipData } from '../src/client/ShipScene';
 import type { TitleData } from '../src/client/TitleScene';
 import { amount } from '../src/client/screenText';
 import type { Next } from '../src/client/ui';
@@ -98,7 +100,7 @@ describe('between fights', () => {
     // A reload's title reads them back, and the next run starts with the stash card in its deck.
     const again = opens<TitleData>(titleScreen(), 'title');
     expect(again).toMatchObject({ best: outcome.paid, stash: RUN.stash ? stash : null });
-    const next = opens<EncounterData>(again.onStart(), 'encounter');
+    const next = opens<EncounterData>(opens<ShipData>(again.onStart(), 'ship').onLaunch('frigate'), 'encounter');
     if (RUN.stash) expect(next.run!.build.cards.at(-1)).toBe(stash);
     expect(next.run).toMatchObject({ best: outcome.paid, encounter: 0, haul: 0 });
   });
@@ -112,7 +114,7 @@ describe('between fights', () => {
     expect(jump.streak).toBe(1);
   });
 
-  it('destruction opens the destroyed screen: what did it, the haul lost, and the next run to fight', () => {
+  it('destruction opens the destroyed screen: what did it and the haul lost, then the ship screen for the next run', () => {
     const { run, encounter: e } = nextEncounter(newRun({ best: 500, stash: 'railgun' }, 8));
     e.range = 2;
     e.ships[0].hp = 1;
@@ -121,11 +123,62 @@ describe('between fights', () => {
     const dead = opens<DestroyedData>(afterFight(r.run, r.outcome, end(e, 'lance')), 'destroyed');
     expect(dead).toMatchObject({ haul: 330, streak: 2, encounter: 1, best: 500 });
     expect(dead.cause).toMatchObject({ card: 'lance', hullClass: e.ships[1].hullClass, pilot: null, mutual: false });
-    const fight = opens<EncounterData>(dead.onNext(), 'encounter');
-    expect(fight.run).toMatchObject({ status: 'jump', encounter: 0, haul: 0, streak: 0, best: 500 });
-    expect(fight.run!.build).toEqual({ hullClass: dead.build.hullClass, cards: dead.build.cards });
-    expect(dead.build.hull).toBe(fight.run!.maxHp);
-    if (RUN.stash) expect(dead.stash).toBe('railgun');
+    const ship = opens<ShipData>(dead.onNext(), 'ship');
+    expect(ship.stash).toBe(RUN.stash ? 'railgun' : null);
+    const choice = ship.choices.find((c) => c.build.hullClass === 'monitor')!;
+    const fight = opens<EncounterData>(ship.onLaunch('monitor'), 'encounter');
+    expect(fight.run).toMatchObject({ status: 'jump', encounter: 0, haul: 0, streak: 0, best: 500, maxHp: choice.maxHp, hp: choice.maxHp });
+    expect(fight.run!.build).toEqual(choice.build);
+    if (RUN.stash) expect(fight.run!.build.cards.at(-1)).toBe('railgun');
+  });
+});
+
+describe('the ship screen', () => {
+  const classes = Object.keys(HULLS) as HullClassId[];
+
+  it('opens from the title’s START, offering every class with the deck and hull its run gets', () => {
+    const ship = opens<ShipData>(opens<TitleData>(titleScreen(), 'title').onStart(), 'ship');
+    expect(ship.choices.map((c) => c.build.hullClass)).toEqual(classes);
+    for (const choice of ship.choices) {
+      expect(choice.maxHp).toBe(Math.round(HULLS[choice.build.hullClass].hull * RUN.hullScale));
+      const fight = opens<EncounterData>(ship.onLaunch(choice.build.hullClass), 'encounter');
+      expect(fight.run!.build).toEqual(choice.build);
+      expect(fight.run).toMatchObject({ status: 'jump', encounter: 0, hp: choice.maxHp, maxHp: choice.maxHp });
+    }
+  });
+
+  it('rolls its offer from one seed: launching the same class again starts the same run', () => {
+    const ship = opens<ShipData>(opens<TitleData>(titleScreen(), 'title').onStart(), 'ship');
+    const a = opens<EncounterData>(ship.onLaunch('ironclad'), 'encounter').run!;
+    expect(opens<EncounterData>(ship.onLaunch('ironclad'), 'encounter').run).toEqual(a);
+    expect(a.build).toEqual(ship.choices.find((c) => c.build.hullClass === 'ironclad')!.build);
+  });
+
+  it('puts your stash card in every deck on offer', () => {
+    localStorage.setItem('contact-unknown:banked', JSON.stringify({ best: 300, stash: 'lock' }));
+    const ship = opens<ShipData>(opens<TitleData>(titleScreen(), 'title').onStart(), 'ship');
+    expect(ship.stash).toBe(RUN.stash ? 'lock' : null);
+    if (RUN.stash) for (const c of ship.choices) expect(c.build.cards.at(-1)).toBe('lock');
+    expect(opens<EncounterData>(ship.onLaunch('corvette'), 'encounter').run).toMatchObject({ best: 300, stash: 'lock' });
+  });
+
+  it('picks the class you flew last first, and keeps it through an extraction', () => {
+    expect(opens<ShipData>(opens<TitleData>(titleScreen(), 'title').onStart(), 'ship').focus).toBeNull();
+    const ship = opens<ShipData>(opens<TitleData>(titleScreen(), 'title').onStart(), 'ship');
+    const run = opens<EncounterData>(ship.onLaunch('interdictor'), 'encounter').run!;
+    expect(opens<ShipData>(opens<TitleData>(titleScreen(), 'title').onStart(), 'ship').focus).toBe('interdictor');
+    // Banking a haul rewrites the best score and stash, and leaves the class alone.
+    const { run: fighting, encounter: e } = nextEncounter(run);
+    exchange(e, {}, { disengage: true });
+    const r = applyResult(fighting, e);
+    const jump = opens<JumpData>(afterFight(r.run, r.outcome, end(e)), 'jump');
+    opens<TitleData>(jump.onExtract(null), 'title');
+    expect(opens<ShipData>(opens<TitleData>(titleScreen(), 'title').onStart(), 'ship').focus).toBe('interdictor');
+  });
+
+  it('Escape goes back to the title', () => {
+    const ship = opens<ShipData>(opens<TitleData>(titleScreen(), 'title').onStart(), 'ship');
+    opens<TitleData>(ship.onBack(), 'title');
   });
 });
 

@@ -425,6 +425,25 @@ export const TEXT = {
     pickOne: 'Pick a card to see it in full.',
   },
 
+  /** Choosing the ship a run starts in: after START RUN, and after the destroyed screen. */
+  ship: {
+    title: 'CHOOSE YOUR SHIP',
+    intro: 'Pick your ship. Each ship has a different playstyle. Stashed cards will be added to your deck.',
+    /** On a ship's tile, under its name: its run hull. */
+    hull: 'HULL {hull}',
+    /** Under the picked ship's name: its run hull and how many cards its deck holds. */
+    stats: 'HULL {hull} · {cards} CARDS',
+    /** After the stash card's line in a deck. */
+    fromStash: 'from your stash',
+    /** Over a deck card's details: how many of it the picked ship's deck holds. */
+    panelHeader: 'the {hull} carries {count}',
+    /** Where a card's details show, before one is pointed at. */
+    pointAt: 'Point at a card to see it in full.',
+    back: 'BACK  Esc',
+    launch: 'LAUNCH {hull}  Space',
+    footer: '1–5 or arrows pick · down into its deck · Space, Enter or a second click launches · Esc back',
+  },
+
   loot: {
     title: 'LOOT',
     /** {ship}: ship or unknownShip; {pilot}: pilot or noPilot. */

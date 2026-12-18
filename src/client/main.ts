@@ -7,6 +7,7 @@ import { HelpScene } from './HelpScene';
 import { JumpScene } from './JumpScene';
 import { LootScene } from './LootScene';
 import { initPalette, P } from './palette';
+import { ShipScene } from './ShipScene';
 import { TitleScene } from './TitleScene';
 import type { Next } from './ui';
 
@@ -44,7 +45,7 @@ const boot = () => {
     backgroundColor: P.page,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     // BootScene opens the title. The how-to-play overlay is last, so it draws over the rest.
-    scene: [BootScene, TitleScene, EncounterScene, LootScene, JumpScene, DestroyedScene, HelpScene],
+    scene: [BootScene, TitleScene, ShipScene, EncounterScene, LootScene, JumpScene, DestroyedScene, HelpScene],
   });
   // Under `npm run dev`, the screenshot script (scripts/shots.mjs) reads the screen's state through this.
   if (import.meta.env.DEV) Object.assign(window, { __game: game });

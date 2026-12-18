@@ -1,5 +1,6 @@
 /**
- * A run (SPEC, Run, Goal and How you lose): a string of encounters flown with one random build.
+ * A run (SPEC, Run, Goal and How you lose): a string of encounters flown with one build: the hull
+ * class you choose (or a random one), and a deck rolled from it.
  * Hull lost in a fight stays lost, and nothing repairs it. A kill grows the streak and the haul
  * and owes a loot pick; a forced disengage grows the streak alone. Every encounter, won or run,
  * draws the next contact from a later tier (RUN.tiers in tuning.ts). Extracting banks the haul
@@ -9,9 +10,9 @@
  * (tests/run.test.ts). Each function returns a new Run and leaves the one it was given alone.
  * No DOM here: the client keeps Banked, the part that outlasts a run, in localStorage.
  */
-import { HULLS, RUN, type CardId, type TierDef } from '../data/tuning';
+import { HULLS, RUN, type CardId, type HullClassId, type TierDef } from '../data/tuning';
 import { buildList, newEncounter, rollBuild, rollNpc, type Build, type Combatant } from './encounter';
-import { mulberry32, pick, rngFrom, shuffle, type Rng, type RngState } from './rng';
+import { mulberry32, pick, rngFrom, shuffle, type Rng, type RngState, type SeededRng } from './rng';
 import { other, type Encounter, type NpcPilot, type Side } from './types';
 
 /** What outlasts a run: the best score banked, and the card stashed for the next run. */
@@ -86,12 +87,41 @@ export function haulAt(n: number): number {
   return Math.round(RUN.haul.first * RUN.haul.growth ** (n - 1));
 }
 
-/** A new run from `seed`: a random build, plus the stash card if there is one, at full run hull. */
-export function newRun(banked: Banked, seed: number): Run {
+/** One hull class a new run can start in: the deck it brings, the stash card included, and its run hull. */
+export interface ShipChoice {
+  build: Build;
+  maxHp: number;
+}
+
+/**
+ * The build a run from `seed` starts with, and the stream after it: the deck rolled for
+ * `hullClass` (a random class if none), plus the stash card if there is one. newRun and
+ * shipChoices both roll it here, so the deck offered for a class is the deck its run gets.
+ */
+function startBuild(banked: Banked, seed: number, hullClass?: HullClassId): ShipChoice & { rng: SeededRng } {
   const rng = mulberry32(seed);
-  const build = rollBuild(rng);
+  const build = rollBuild(rng, hullClass);
   if (RUN.stash && banked.stash) build.cards.push(banked.stash);
-  const maxHp = Math.round(HULLS[build.hullClass].hull * RUN.hullScale);
+  return { build, maxHp: Math.round(HULLS[build.hullClass].hull * RUN.hullScale), rng };
+}
+
+/**
+ * The ships a new run from `seed` can start in, one for each hull class in HULLS order: newRun
+ * with the same seed and class gets that very build.
+ */
+export function shipChoices(banked: Banked, seed: number): ShipChoice[] {
+  return (Object.keys(HULLS) as HullClassId[]).map((hc) => {
+    const { build, maxHp } = startBuild(banked, seed, hc);
+    return { build, maxHp };
+  });
+}
+
+/**
+ * A new run from `seed` at full run hull: a deck rolled for `hullClass` (a random class if none),
+ * plus the stash card if there is one.
+ */
+export function newRun(banked: Banked, seed: number, hullClass?: HullClassId): Run {
+  const { build, maxHp, rng } = startBuild(banked, seed, hullClass);
   return {
     status: 'jump',
     build,
