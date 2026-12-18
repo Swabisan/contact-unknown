@@ -9,7 +9,7 @@ import { CARDS, HULLS, type CardId, type HullClassId } from '../data/tuning';
 import { fill } from '../rules/words';
 import { P } from './palette';
 import { PickScreen } from './picker';
-import { amount } from './screenText';
+import { amount, nextNoteText } from './screenText';
 import type { Next } from './ui';
 
 export interface JumpData {
@@ -86,7 +86,7 @@ export class JumpScene extends PickScreen<JumpData> {
     const newBest = d.best === null || d.haul > d.best;
     const bestNote = newBest && d.haul > 0 ? J.bestNew : J.bestNote;
     row(320, J.best, d.best === null ? TEXT.none : amount(d.best), P.text, bestNote, newBest && d.haul > 0 ? P.you : P.dim);
-    row(382, J.next, fill(J.nextValue, { encounter: d.next }), P.bright, J.nextNote);
+    row(382, J.next, fill(J.nextValue, { encounter: d.next }), P.bright, nextNoteText());
 
     const stash = d.stashOn ? J.extractStash : '';
     this.button('btn:fight', x, 470, 360, 64, J.fightOn, 'idle', () => this.fightOn(), 20, fill(J.fightOnNote, { encounter: d.next }));

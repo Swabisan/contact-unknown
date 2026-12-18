@@ -12,10 +12,10 @@
  * run to meet, and a run that ends sends its own. No Phaser here, so tests walk the flow.
  */
 import { TEXT } from '../data/text';
-import { CARDS, GHOSTS, RUN, type CardId, type HullClassId } from '../data/tuning';
+import { GHOSTS, RUN, type CardId, type HullClassId } from '../data/tuning';
 import { banked, extract, newRun, shipChoices, takeLoot, type Banked, type Run, type RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
-import { fill } from '../rules/words';
+import { aCard, capital, fill } from '../rules/words';
 import { firstLaunch, loadBanked, loadCallsign, loadLastClass, newCallsign, saveBanked, saveLastClass, saveTutorial } from './bankedStore';
 import type { DestroyedData } from './DestroyedScene';
 import type { EncounterData, TutorialData } from './EncounterScene';
@@ -124,7 +124,7 @@ function lootScreen(run: Run, said: string, end: FightEnd): Next {
     enemy: end.enemy,
     cards: run.loot ?? [],
     deck: run.build.cards,
-    onPick: (card) => jumpScreen(takeLoot(run, card), said + fill(TEXT.jump.lootTaken, { card: CARDS[card].name })),
+    onPick: (card) => jumpScreen(takeLoot(run, card), said + fill(TEXT.jump.lootTaken, { card: capital(aCard(card)) })),
     onPass: () => jumpScreen(takeLoot(run, null), said + TEXT.jump.lootLeft),
   };
   return { key: 'loot', data };

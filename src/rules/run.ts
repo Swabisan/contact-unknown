@@ -2,9 +2,9 @@
  * A run (SPEC, Run, Goal and How you lose): a string of encounters flown with one build: the hull
  * class you choose (or a random one), and a deck rolled from it.
  * Hull lost in a fight stays lost, and nothing repairs it. A kill grows the streak and the haul
- * and owes a loot pick; a forced disengage grows the streak alone. Every encounter, won or run,
- * draws the next contact from a later tier (RUN.tiers in tuning.ts), or from encounter GHOSTS.from
- * on, sometimes a ghost: a real player's build the client handed the run (withGhost). Extracting
+ * and owes a loot pick; a forced disengage grows the streak alone. Each encounter, won or
+ * disengaged, draws its contact from the tier its number reaches (RUN.tiers in tuning.ts), or from
+ * encounter GHOSTS.from on, sometimes a ghost: a real player's build the client handed the run (withGhost). Extracting
  * banks the haul as score and stashes a card for the next run; dying loses the haul.
  *
  * A Run is plain data, like Encounter: JSON.stringify saves it and JSON.parse brings it back
@@ -93,7 +93,7 @@ export function tierAt(n: number): TierDef {
   return tier;
 }
 
-/** What a kill at encounter `n` adds to the haul: every encounter, won or run, raises it. */
+/** What a kill at encounter `n` adds to the haul: every encounter, won or disengaged, raises it. */
 export function haulAt(n: number): number {
   return Math.round(RUN.haul.first * RUN.haul.growth ** (n - 1));
 }
