@@ -43,10 +43,10 @@ export const TEXT = {
     extracted: 'Extracted after {encounters} encounter{s:encounters}: {haul} banked.{newBest}',
     newBest: ' A new best score!',
     /** Your callsign, shown only when the game has a ghost server (slice 14). */
-    callsign: '[write: the label over your callsign]',
-    callsignNote: '[write: what the callsign is for: when your run ends, other players may meet your build under it]',
+    callsign: 'CALLSIGN',
+    callsignNote: 'When a run ends, your ship and deck fly on under this name, and other players may meet them.',
     /** The button that rolls another callsign: about 20 characters fit it. */
-    reroll: '[write: the button that rolls another callsign]  C',
+    reroll: 'NEW CALLSIGN  C',
   },
 
   /**
@@ -57,8 +57,8 @@ export const TEXT = {
    */
   callsign: {
     format: '{first} {second}',
-    first: ['[write: callsign first words: a color, quality or weather]', '[write: first 2]', '[write: first 3]'],
-    second: ['[write: callsign second words: an animal, tool or star]', '[write: second 2]', '[write: second 3]'],
+    first: ['Ashen', 'Amber', 'Bitter', 'Cobalt', 'Crimson', 'Distant', 'Frost', 'Grey', 'Hollow', 'Iron', 'Pale', 'Quiet', 'Silent', 'Solar', 'Static', 'Storm'],
+    second: ['Altair', 'Anvil', 'Compass', 'Falcon', 'Heron', 'Hound', 'Kestrel', 'Lantern', 'Moth', 'Needle', 'Pike', 'Polaris', 'Raven', 'Rigel', 'Sextant', 'Vega'],
   },
 
   /** A number that isn't there yet: no best score before your first extraction. */
@@ -409,7 +409,7 @@ export const TEXT = {
     npc: '{name}, an NPC',
     human: 'a human',
     /** A pilot named by callsign: a player, as far as anyone can tell, since a ghost reads the same. */
-    callsign: '[write: a pilot named by callsign, as "the pilot was …" ends: {callsign}]',
+    callsign: '{callsign}, a player',
     /** On the contact line and when identified, for a human with no callsign. */
     humanTag: 'HUMAN',
   },
