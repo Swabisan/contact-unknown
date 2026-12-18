@@ -32,7 +32,7 @@ Open the local URL that Vite prints. To watch two AI captains play each other, a
 | `npm run build` | Typechecks, then builds the game into `dist/`. |
 | `npm run preview` | Serves the built game from `dist/`. Run `npm run preview -- --open` to open it in a browser. |
 | `npm run server` | Builds the ghost server into one file, `dist-server/server.mjs`, and runs it on port 8787, where `npm run dev` looks for it. Run the two in two terminals to meet ghosts. [scripts/README.md](scripts/README.md) says how to deploy it. |
-| `npm run package` | Builds, then zips the game for itch.io into `release/`. |
+| `npm run package` | Builds, then zips the game for itch.io into `release/`, as the next version. |
 | `npm test` | Runs the rules tests and a 500-game AI-vs-AI simulation. |
 | `npm run typecheck` | Typechecks without building. |
 | `npm run economy` | Lists the economy's sources and sinks, then simulates a good and a bad player for 10 minutes each, 200 times. Add `-- --minutes 20 --sessions 400 --show 3` to change the length, the count, or whose timeline it prints. |
@@ -122,7 +122,7 @@ Moves come from a controller: the local player, the AI, or later a remote player
 
 ## Publishing to itch.io
 
-1. Run `npm run package`. It builds the game, checks that the page loads its files by relative paths (itch.io serves the game from a subfolder), and writes `release/contact-unknown-<version>.zip` with `index.html` at its root. The version comes from `package.json`.
+1. Run `npm run package`. It builds the game, checks that the page loads its files by relative paths (itch.io serves the game from a subfolder), and writes `release/contact-unknown-<version>.zip` with `index.html` at its root. Each run takes the next patch version past both `package.json`'s and the newest zip's in `release/` (after `0.1.11.zip`, `0.1.12`), so no package overwrites another, and writes it to `package.json` and `package-lock.json`: commit those two (it prints the command). `npm run package -- --again` repackages the version `package.json` holds, over its zip.
 2. On itch.io, create a project with **Kind of project: HTML**, upload the zip, and tick **This file will be played in the browser**.
 3. Under **Embed options**, set the viewport to **1280 × 720** (the game scales to fit, keeping 16:9) and turn on the **Fullscreen button**. For tablets, tick **Mobile friendly** with **Landscape** orientation.
 

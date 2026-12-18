@@ -60,7 +60,7 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 - `npm run roster`: each hull class's and persona's score (wins plus half the fights nobody won; 50% is even), the hull-vs-hull matchups, each persona's habits and each persona on each hull, over 2000 seeded AI fights. Give config changes to compare them with tuning.ts: `-- HULLS.corvette.hull=14 HULLS.corvette.pool.scrambler=2 HULLS.corvette.core=laser,lance --fights 4000`.
 - `npm run runs`: how many encounters a run survives (median, 10th and 90th percentiles), by who flies your ship and by hull class, and how fights go at each encounter number, over 1000 seeded runs with the AI flying your ship and never extracting. Give config changes to compare them with tuning.ts: `-- RUN.hullScale=4 --runs 2000`.
 - `npm run weapons`: compare tuning.ts's weapon bands with each candidate layout over the same seeded AI fights. Name layouts to run only those, or give `kind=L,M,C` (`-- missile=1,0.5,0 --fights 1000`) to try a change.
-- `npm run package`: build, then write `release/contact-unknown-<version>.zip` for itch.io.
+- `npm run package`: build, then write `release/contact-unknown-<version>.zip` for itch.io, as the next patch version past `package.json`'s and the newest zip's, which it writes to `package.json` and `package-lock.json` for you to commit; it never overwrites a zip. `-- --again` repackages the current version.
 - `npm run slice:list`, `npm run slice:start -- NN`, `npm run slice:merge -- NN`: see [slices/README.md](slices/README.md). Merge only after the owner approves. `npm run slice:test`: the worktree hook's tests.
 
 ## Rules for working here

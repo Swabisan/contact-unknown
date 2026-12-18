@@ -4,7 +4,7 @@ The project's tools. An npm script in `package.json` runs each one; none of them
 
 | Command | Files | What it's for |
 |---|---|---|
-| `npm run package` | `package-itch.mjs` | Zip the built game for itch.io |
+| `npm run package` | `package-itch.mjs` | Zip the built game for itch.io, as the next version (Packaging) |
 | `npm run server`, `build:server` | `src/server/server.ts` | Build and run the ghost server |
 | `npm run economy` | `economy.mjs` → `economy-sim.ts` | A good and a bad player through the run loop |
 | `npm run weapons` | `weapons.mjs` → `weapons-sim.ts` | Compare weapon band layouts |
@@ -130,6 +130,15 @@ A Monte Carlo of the redesigned run (SPEC, Open items: progression numbers), whi
 | `rewards` | How strong should loot be? Rare loot, bought upgrades, half pay for a forced disengage? |
 
 `calibrate` runs on `BASE`, the spec draft (hull 20, tolls 0/1/3). The other modes start from `BASE` and override it per variant; `escalation` and `rewards` use `CAND`, the current best guess (hull 40, enemy hull 10, +8% enemy strength per encounter, tolls 1/2/3). With no mode it runs all five, in about a minute. SPEC's Open items record the results.
+
+## Packaging
+
+`npm run package` builds the game, checks that `dist/index.html` loads its files by relative paths, and zips `dist/` into `release/contact-unknown-<version>.zip` with `index.html` at the root, for an itch.io HTML upload.
+
+- **Version:** each run takes the next patch version past both `package.json`'s and the newest zip's in `release/`, so a zip renamed by hand counts too, and no package overwrites another. It writes that version to `package.json` and `package-lock.json` (the root's two `version` fields, layout kept) after the zip is written, and prints the commit to make: `git commit -m "Version 0.1.12" package.json package-lock.json`. A failed build bumps nothing.
+- **`npm run package -- --again`** repackages the version `package.json` holds, over its zip, and changes no version. Any other option is refused.
+- **Ghosts:** `VITE_GHOSTS_URL=https://… npm run package` builds with a ghost server (The ghost server, below).
+- The version shows nowhere in the game; only the zip's name and the npm files carry it.
 
 ## Wiki
 

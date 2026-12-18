@@ -1,9 +1,12 @@
 /**
  * Zips the built game for an itch.io HTML5 upload, with index.html at the root of the zip.
  * Run it with `npm run package`, which builds first.
- * Writes release/<name>-<version>.zip. Uses only Node, so it needs no zip tool.
+ * Writes release/<name>-<version>.zip. Each run takes the next patch version past both
+ * package.json's and the newest zip's in release/, so no package overwrites another, and writes
+ * it to package.json and package-lock.json for the owner to commit. `npm run package -- --again`
+ * repackages package.json's version instead, overwriting its zip. Uses only Node, so it needs no zip tool.
  */
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
@@ -15,6 +18,32 @@ const { name, version } = JSON.parse(readFileSync(join(root, 'package.json'), 'u
 function fail(message) {
   console.error(`package: ${message}`);
   process.exit(1);
+}
+
+const args = process.argv.slice(2);
+const again = args.includes('--again');
+const unknown = args.find((a) => a !== '--again');
+if (unknown) fail(`unknown option ${unknown}; the one option is --again, to repackage package.json's version.`);
+
+/** A version x.y.z as three numbers, or null. */
+const parse = (v) => /^(\d+)\.(\d+)\.(\d+)$/.exec(v)?.slice(1).map(Number) ?? null;
+const byVersion = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+const releaseDir = join(root, 'release');
+const zipName = new RegExp(`^${name}-(\\d+\\.\\d+\\.\\d+)\\.zip$`);
+const current = parse(version) ?? fail(`package.json's version "${version}" is not x.y.z.`);
+const packaged = (existsSync(releaseDir) ? readdirSync(releaseDir) : []).flatMap((f) => {
+  const m = zipName.exec(f);
+  return m ? [parse(m[1])] : [];
+});
+const newest = [current, ...packaged].sort(byVersion).at(-1);
+const nextVersion = (again ? current : [newest[0], newest[1], newest[2] + 1]).join('.');
+
+/** Set the version in one of the npm files, keeping its layout (two-space JSON). */
+function writeVersion(file, set) {
+  const path = join(root, file);
+  const data = JSON.parse(readFileSync(path, 'utf8'));
+  set(data);
+  writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`);
 }
 
 // itch.io serves the game from a subfolder, so the page must load its files by relative paths.
@@ -85,7 +114,8 @@ end.writeUInt32LE(offset - directoryStart, 12);
 end.writeUInt32LE(directoryStart, 16);
 parts.push(end);
 
-const out = join(root, 'release', `${name}-${version}.zip`);
+const out = join(releaseDir, `${name}-${nextVersion}.zip`);
+if (!again && existsSync(out)) fail(`${relative(root, out)} already exists.`);
 mkdirSync(dirname(out), { recursive: true });
 const zip = Buffer.concat(parts);
 writeFileSync(out, zip);
@@ -93,3 +123,14 @@ const kb = (n) => `${Math.round(n / 1024)} kB`;
 const unpacked = entries.reduce((a, e) => a + e.size, 0);
 console.log(`package: ${relative(root, out)}: ${entries.length} files, ${kb(unpacked)} unpacked, ${kb(zip.length)} zipped.`);
 for (const e of entries) console.log(`  ${e.path}`);
+if (again) {
+  console.log(`package: repackaged version ${nextVersion}, over its zip.`);
+} else {
+  writeVersion('package.json', (p) => (p.version = nextVersion));
+  writeVersion('package-lock.json', (l) => {
+    l.version = nextVersion;
+    if (l.packages?.['']) l.packages[''].version = nextVersion;
+  });
+  console.log(`package: version ${nextVersion}, written to package.json and package-lock.json. Commit them:`);
+  console.log(`  git commit -m "Version ${nextVersion}" package.json package-lock.json`);
+}
