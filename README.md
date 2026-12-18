@@ -132,3 +132,9 @@ To give the itch.io build ghosts, host the ghost server over HTTPS first, then p
 
 - [SPEC.md](SPEC.md): the game design, and the source of truth.
 - [LATER.md](LATER.md): features cut from the jam, with estimates.
+
+## License
+
+The code is under the [MIT License](LICENSE), © 2026 Michael Swanson.
+
+The battle music is not: Sandevistan Shuffle is Carver Frazier's ([soundcloud.com/carver_frazier](https://soundcloud.com/carver_frazier)), in the game courtesy of him, and it is not in this repository. To build with it, put a copy at `src/assets/battle-music.mp3`; git ignores it. Without one, the game builds as before and fights play the theme.

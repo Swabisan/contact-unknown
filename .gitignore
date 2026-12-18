@@ -8,3 +8,7 @@ lab/
 dist-server/
 ghosts.json
 ghosts.json.tmp
+# The battle music is Carver Frazier's and not under the MIT license, so it stays out of the repository (README, License).
+src/assets/battle-music.*
+/Sandevistan Shuffle/*.m4a
+/Sandevistan Shuffle/*.mid
