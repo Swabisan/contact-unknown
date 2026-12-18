@@ -80,7 +80,7 @@ A weapon's type sets where it hits hardest and when it lands (2026-12-15). Every
 
 ### Run (a session)
 
-1. Roll a random build, plus your stash card if you have one. The stash card rides into every new run, after a death too, until an extraction replaces it.
+1. Choose your hull class on the ship screen; its deck is rolled from the class's core and pool, and the screen shows each class's deck before you choose (the owner, 2026-12-17, slice 20; all five classes are open from the start, with no unlocks). Your stash card joins the deck if you have one. The stash card rides into every new run, after a death too, until an extraction replaces it.
 2. Fight an encounter.
    - **Kill:** your streak goes up by 1, your haul grows, and you may pick 1 of four cards drawn at random from the enemy's deck (`RUN.lootChoices`; the owner's call, 2026-12-17, so the offer fits one row) to add to yours, or leave it and keep a lean deck. A pick you don't take lapses at the jump. Loot ignores the copy limit for now, so a deck can hold a fourth copy of a card (owner, 2026-12-17).
    - **The enemy disengages:** a win with nothing attached. Your streak goes up by 1, with no loot and no haul.
@@ -101,7 +101,7 @@ A weapon's type sets where it hits hardest and when it lands (2026-12-15). Every
 
 ## Goal
 
-A run is a string of encounters played with one randomly rolled build.
+A run is a string of encounters played with one build: the hull class you choose, with a deck rolled from it.
 
 - **Win** by reducing the enemy hull to 0 (you pick 1 of four cards drawn from their deck) or by making them disengage (a win with nothing attached: your streak goes up, with no loot and no haul). Your streak goes up by 1 and your **haul** grows. Your streak is your rank.
 - **Escalation:** every encounter, won or run, makes the next enemy tougher and its haul bigger, with new enemy patterns rather than more hull (see Progression). Progression is horizontal for now; card upgrades or rarity are being considered.
@@ -110,7 +110,7 @@ A run is a string of encounters played with one randomly rolled build.
 
 ## How you lose
 
-- Your hull reaches 0. Your build and haul are destroyed, your streak resets, and you roll a new random build. Hull damage carries through the run, and nothing repairs it.
+- Your hull reaches 0. Your build and haul are destroyed, your streak resets, and you choose a ship for a new run. Hull damage carries through the run, and nothing repairs it.
 - Disengaging does not count as losing.
 - PvP uses the same rules: the winner loots and the loser starts a new run.
 
@@ -199,7 +199,7 @@ One AI with adjustable values, giving three captains: **reckless**, **cagey** an
 
 **Tutorial** (decided 2026-12-17 by the owner, replacing the how-to-play text panel, which had fallen out of date): two prongs. A **guided first fight** walks a new player through a scripted opening encounter, a turn at a time; it moved from LATER.md into the jam at the owner's call. A **visual cheat sheet** on the title screen sets out the core principles, icons first; H opens the same sheet in a fight. **The owner writes every word** the player reads (2026-12-17); builders leave marked placeholders (CLAUDE.md rule 2).
 
-**Five screens:** title and queue, encounter, loot (pick 1 of the enemy's cards), jump (fight on or extract), and destroyed (see your new build). Built 2026-12-17 (slice 11), without the queue: the title shows your best score and stash card, and the cheat sheet (Tutorial, above; built 2026-12-17, slice 19) beside START RUN; **H** opens the same sheet over a fight or any screen between fights. The sheet shows the turn's resolve steps in `resolveTurn`'s order (`RESOLVE_STEPS` in src/client/screenText.ts), so a change to the order changes both. After a fight, the result box says how it ended, and CONTINUE opens the loot screen (after a kill), then the jump, or the destroyed screen. Extracting asks which card of your deck to stash. A card shown in full anywhere is slice 04's detail panel.
+**Six screens:** title and queue, encounter, loot (pick 1 of the enemy's cards), jump (fight on or extract), destroyed, and the ship screen (choose the hull class a run starts in, seeing the deck it brings; built 2026-12-17, slice 20: after START, and after the destroyed screen). Built 2026-12-17 (slice 11), without the queue: the title shows your best score and stash card, and the cheat sheet (Tutorial, above; built 2026-12-17, slice 19) beside START RUN; **H** opens the same sheet over a fight or any screen between fights. The sheet shows the turn's resolve steps in `resolveTurn`'s order (`RESOLVE_STEPS` in src/client/screenText.ts), so a change to the order changes both. After a fight, the result box says how it ended, and CONTINUE opens the loot screen (after a kill), then the jump, or the destroyed screen. Extracting asks which card of your deck to stash. A card shown in full anywhere is slice 04's detail panel.
 
 **Assets:** ships, icons and effects drawn in code (Art direction, above), sound effects made in jsfxr, one free font, and either no music or one free loop.
 
