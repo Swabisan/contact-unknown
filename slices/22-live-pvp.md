@@ -46,7 +46,7 @@ Multiplayer was deferred, not cut (the owner, 2026-12-16). Ghosts (slice 14) wer
   1. **Hiding the pilot:** if only PvP fights wait up to 10 s for a match, the wait itself tells you a human might be coming. Should every jump take the same time, should the wait hide behind the jump screen's transition, or is the tell accepted?
   2. **The lock-in tell:** an "enemy has committed" indicator (CLAUDE.md, Spec changes not yet applied) means NPC and ghost fights must fake human timing too (SPEC, Hidden pilot). Build both, or leave the indicator out?
   3. **The WebSocket server:** written by hand in plain Node, keeping the server dependency-free, or the `ws` package as a server-only dependency.
-- **Words** (CLAUDE.md rule 2): anything new the player reads (the queue, the timer, a disconnect) is a `'[write: …]'` placeholder in src/data/text.ts, listed in Hand-back.
+- **Words** (CLAUDE.md rule 2): anything new the player reads (the queue, the timer, a disconnect) is a `'[write: …]'` placeholder in src/data/text.ts, listed in Hand-back, in the glossary's words (src/data/glossary.ts, slice 21: a round, not a turn, so the timer is the round timer on screen; the enemy, not the opponent). `tests/terms.test.ts` fails on a retired word.
 - **Numbers** (`PVP.matchWithin`, `waitMs`, `turnMs`, anything new) are plain literals in tuning.ts, and `npm run wiki` is rerun.
 - **Docs:** scripts/README.md covers running the server and deploying it with WebSockets. CLAUDE.md's layout section names the new files. Typecheck, tests and both builds (`build`, `build:server`) pass.
 - **Seen working:** `npm run server` plus two browser tabs on the dev server play a fight from both seats. Hand-back shows a screenshot from each.
