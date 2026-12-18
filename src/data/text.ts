@@ -427,21 +427,21 @@ export const TEXT = {
 
   /** Choosing the ship a run starts in: after START RUN, and after the destroyed screen. */
   ship: {
-    title: '[write: choose your ship]',
-    intro: '[write: the class is yours to pick, its deck is rolled from it; the hull it starts with is all the run gets]',
+    title: 'CHOOSE YOUR SHIP',
+    intro: 'Pick the ship your run starts in. Its deck is rolled from its class, and nothing repairs its hull until the run ends.',
     /** On a ship's tile, under its name: its run hull. */
-    hull: '[write: hull {hull}]',
+    hull: 'HULL {hull}',
     /** Under the picked ship's name: its run hull and how many cards its deck holds. */
-    stats: '[write: {hull} hull · {cards} cards]',
+    stats: 'HULL {hull} · {cards} CARDS',
     /** After the stash card's line in a deck. */
-    fromStash: '[write: from your stash]',
+    fromStash: 'from your stash',
     /** Over a deck card's details: how many of it the picked ship's deck holds. */
-    panelHeader: '[write: {count} in the {hull} deck]',
+    panelHeader: 'the {hull} carries {count}',
     /** Where a card's details show, before one is pointed at. */
-    pointAt: '[write: point at a card to see it in full]',
-    back: '[write: back  Esc]',
-    launch: '[write: launch the {hull}  Space]',
-    footer: '[write: 1–5 or arrows pick a ship · down into its deck · Space or Enter launches · Esc back]',
+    pointAt: 'Point at a card to see it in full.',
+    back: 'BACK  Esc',
+    launch: 'LAUNCH {hull}  Space',
+    footer: '1–5 or arrows pick · down into its deck · Space, Enter or a second click launches · Esc back',
   },
 
   loot: {
