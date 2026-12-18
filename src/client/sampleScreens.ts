@@ -1,17 +1,18 @@
 /**
  * Sample data for the screens between fights, so each opens on its own under `npm run dev`
  * before the run loop feeds them (slice 10): ?screen=title, first (a title with no record yet),
- * loot, jump, extract (the jump's stash step) or destroyed. Their choices lead on through the other samples, so the whole loop can
- * be clicked through by mouse or keys: loot → jump → fight on → destroyed → a real fight, or
- * jump → extract → stash → title. ?seed=<n> rolls different decks. Dev only: the release build
- * never loads this file.
+ * ship, loot, jump, extract (the jump's stash step) or destroyed. Their choices lead on through
+ * the other samples, so the whole loop can be clicked through by mouse or keys: title → ship → a
+ * real fight, loot → jump → fight on → destroyed → ship, or jump → extract → stash → title.
+ * ?seed=<n> rolls different decks. Dev only: the release build never loads this file.
  */
 import { CARDS, type CardId } from '../data/tuning';
 import { rollBuild, rollNpc } from '../rules/encounter';
 import { mulberry32 } from '../rules/rng';
-import { lootOffer } from '../rules/run';
+import { lootOffer, shipChoices } from '../rules/run';
 import type { DestroyedData } from './DestroyedScene';
 import type { JumpData } from './JumpScene';
+import type { ShipData } from './ShipScene';
 import type { LootData } from './LootScene';
 import { amount } from './screenText';
 import type { TitleData } from './TitleScene';
@@ -22,13 +23,24 @@ export function sampleScreen(name: string): Next | null {
   const rng = mulberry32(seed);
   const you = rollBuild(rng, 'frigate');
   const enemy = rollNpc(rng, { hullClass: 'corvette', persona: 'marrow' });
-  const nextBuild = rollBuild(rng, 'monitor');
   const stash: CardId = 'railgun';
   const best = 1230;
   const haul = 1469;
   const fight = (): Next => ({ key: 'encounter' });
 
-  const title = (data: Omit<TitleData, 'onStart'>): Next => ({ key: 'title', data: { ...data, onStart: fight } satisfies TitleData });
+  const title = (data: Omit<TitleData, 'onStart'>): Next => ({ key: 'title', data: { ...data, onStart: ship } satisfies TitleData });
+
+  // The run's ship, with the stash in every deck; the Monitor as the class flown last.
+  function ship(): Next {
+    const data: ShipData = {
+      choices: shipChoices({ best, stash }, seed),
+      stash,
+      focus: 'monitor',
+      onLaunch: fight,
+      onBack: () => title({ best, stash }),
+    };
+    return { key: 'ship', data };
+  }
 
   const destroyed = (): Next => {
     const data: DestroyedData = {
@@ -37,9 +49,7 @@ export function sampleScreen(name: string): Next | null {
       encounter: 4,
       haul,
       best,
-      build: { hullClass: 'monitor', hull: 42, cards: [...nextBuild.cards, stash] },
-      stash,
-      onNext: fight,
+      onNext: ship,
     };
     return { key: 'destroyed', data };
   };
@@ -81,6 +91,8 @@ export function sampleScreen(name: string): Next | null {
       return title({ best, stash });
     case 'first':
       return title({ best: null, stash: null });
+    case 'ship':
+      return ship();
     case 'loot':
       return loot();
     case 'jump':

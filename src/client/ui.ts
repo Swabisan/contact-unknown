@@ -1,5 +1,5 @@
 /**
- * The kit the screens around the fights share (title, loot, jump, destroyed and the how-to-play
+ * The kit the screens around the fights share (title, ship, loot, jump, destroyed and the how-to-play
  * overlay): a scene that draws itself from a plain data object and redraws on every change, a
  * starfield behind it, labels, buttons and frames in the palette's colors, and keyboard focus
  * that reaches everything a click does (SPEC, Controls). EncounterScene keeps its own copies of
@@ -21,7 +21,7 @@ import { ShipArt } from './ships';
 export const SCREEN = { w: 1280, h: 720 };
 
 /** The scenes, by key. */
-export type SceneKey = 'boot' | 'title' | 'encounter' | 'help' | 'loot' | 'jump' | 'destroyed';
+export type SceneKey = 'boot' | 'title' | 'ship' | 'encounter' | 'help' | 'loot' | 'jump' | 'destroyed';
 
 /** Where a choice leads: the scene to open, and the data it opens with. */
 export interface Next {
@@ -359,15 +359,18 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
     return addText(this, this.layer, x, y, s, size, color, wrap);
   }
 
-  /** Make a shape clickable and reachable by Tab and the arrow keys. */
-  protected clickable(obj: Phaser.GameObjects.Rectangle, id: string, act: () => void) {
+  /**
+   * Make a shape clickable and reachable by Tab and the arrow keys: Enter on it does `act`, and so
+   * does a click, unless `click` says otherwise.
+   */
+  protected clickable(obj: Phaser.GameObjects.Rectangle, id: string, act: () => void, click: () => void = act) {
     this.focusables.push({ id, x: obj.x, y: obj.y, w: obj.width, h: obj.height, act });
     obj.setInteractive({ useHandCursor: true });
     obj.on('pointerdown', () => {
       if (!this.ready() || this.covered()) return;
       this.focusId = id;
       this.keyboardNav = false;
-      queueMicrotask(act); // after Phaser finishes the input event, since act() redraws
+      queueMicrotask(click); // after Phaser finishes the input event, since it redraws
     });
   }
 

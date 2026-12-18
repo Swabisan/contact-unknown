@@ -1,23 +1,26 @@
 /**
- * Where the game goes between scenes: title → fight → loot (after a kill) → jump → fight ...,
- * until you extract (back to the title) or are destroyed (the destroyed screen, then a new run's
- * first fight). The screens never decide it: each one's data carries callbacks that return the
- * next screen (`Next`), and those are written here, from the run (src/rules/run.ts).
+ * Where the game goes between scenes: title → ship → fight → loot (after a kill) → jump → fight
+ * ..., until you extract (back to the title) or are destroyed (the destroyed screen, then the ship
+ * screen for the next run). The ship screen's Escape goes back to the title. The screens never
+ * decide it: each one's data carries callbacks that return the next screen (`Next`), and those
+ * are written here, from the run (src/rules/run.ts).
  *
  * The run passes from scene to scene as plain data. The best score and stash, which outlast it,
- * are saved by bankedStore.ts when you extract. No Phaser here, so tests walk the flow.
+ * are saved by bankedStore.ts when you extract, and the class you launch in when you launch it.
+ * No Phaser here, so tests walk the flow.
  */
 import { TEXT } from '../data/text';
 import { CARDS, RUN, type CardId, type HullClassId } from '../data/tuning';
-import { banked, extract, newRun, takeLoot, type Run, type RunOutcome } from '../rules/run';
+import { banked, extract, newRun, shipChoices, takeLoot, type Banked, type Run, type RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
 import { fill } from '../rules/words';
-import { loadBanked, saveBanked } from './bankedStore';
+import { loadBanked, loadLastClass, saveBanked, saveLastClass } from './bankedStore';
 import type { DestroyedData } from './DestroyedScene';
 import type { EncounterData } from './EncounterScene';
 import type { JumpData } from './JumpScene';
 import type { LootData } from './LootScene';
 import { extractedText, outcomeText } from './screenText';
+import type { ShipData } from './ShipScene';
 import type { TitleData } from './TitleScene';
 import type { Next } from './ui';
 
@@ -45,9 +48,28 @@ export function titleScreen(note?: string): Next {
     best: best(saved.best),
     stash: RUN.stash ? saved.stash : null,
     note,
-    onStart: () => fight(newRun(loadBanked(), seed())),
+    onStart: () => shipScreen(loadBanked()),
   };
   return { key: 'title', data };
+}
+
+/**
+ * Choosing the ship a new run starts in: each class with the deck its run gets from one seed,
+ * the class you flew last picked first. Launching remembers the class and starts the run.
+ */
+export function shipScreen(saved: Banked): Next {
+  const s = seed();
+  const data: ShipData = {
+    choices: shipChoices(saved, s),
+    stash: RUN.stash ? saved.stash : null,
+    focus: loadLastClass(),
+    onLaunch: (hullClass) => {
+      saveLastClass(hullClass);
+      return fight(newRun(saved, s, hullClass));
+    },
+    onBack: () => titleScreen(),
+  };
+  return { key: 'ship', data };
 }
 
 /** After a fight's result box: destroyed, or loot if a pick is owed, then the jump. */
@@ -91,18 +113,15 @@ function jumpScreen(run: Run, said: string): Next {
   return { key: 'jump', data };
 }
 
-/** The run is over: what destroyed you, and the next run, rolled now so the screen can show its build. */
+/** The run is over: what destroyed you, then the ship screen for the next run. */
 function destroyedScreen(run: Run, outcome: RunOutcome, end: FightEnd): Next {
-  const next = newRun(banked(run), seed());
   const data: DestroyedData = {
     cause: { card: end.lastHit, hullClass: end.enemy.hullClass, pilot: end.enemy.pilot, mutual: end.mutual },
     streak: run.streak,
     encounter: run.encounter,
     haul: outcome.lost,
     best: best(run.best),
-    build: { hullClass: next.build.hullClass, hull: next.maxHp, cards: next.build.cards },
-    stash: RUN.stash ? next.stash : null,
-    onNext: () => fight(next),
+    onNext: () => shipScreen(banked(run)),
   };
   return { key: 'destroyed', data };
 }

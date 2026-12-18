@@ -35,7 +35,7 @@ const BOOT_LIMIT_MS = 30_000; // real time for the game to boot and a scene to l
 const SETTLE_MS = 800;
 const MAX_TURNS = 60; // with --turns end: an encounter still going by then is stuck
 /** The screens between fights that ?screen= opens with sample data (src/client/sampleScreens.ts). */
-const SCREENS = ['title', 'first', 'loot', 'jump', 'extract', 'destroyed'];
+const SCREENS = ['title', 'first', 'ship', 'loot', 'jump', 'extract', 'destroyed'];
 
 /** WebDriver's codes for keys that aren't one character (WebDriver, "Keyboard actions"). */
 const KEY_CODES = {
@@ -60,7 +60,7 @@ const USAGE = `npm run shots -- [options]
                   one character (1, q, i) or ${Object.keys(KEY_CODES).join(', ')}.
                   --keys 1,2 plays your first two cards each turn, when you can pay for them.
                   A key that toggles (I, the inspector) flips every turn.
-  --screen NAME   a screen between fights instead of a fight: title, first, loot, jump, extract or destroyed,
+  --screen NAME   a screen between fights instead of a fight: title, first, ship, loot, jump, extract or destroyed,
                   with its sample data (?screen=NAME); one shot, screen-NAME.png
   --query Q       more URL parameters: --query palette=greybox
   --settle MS     game time from reaching a turn (and pressing --keys) to its shot (default ${SETTLE_MS})
