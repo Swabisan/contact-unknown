@@ -289,6 +289,7 @@ export function mountDevPanel(boot: () => Phaser.Game) {
     section('Run', list('RUN'), false),
     section('Screen timing', list('UI_TIMING'), false),
     section('Sound', list('SOUNDS'), false),
+    section('Sound layers and juice', list('SYNTH'), false),
     section('Music', list('MUSIC'), false),
   );
   for (const path of inputs.keys()) refresh(path);

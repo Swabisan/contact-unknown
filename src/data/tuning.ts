@@ -424,10 +424,31 @@ export const UI_TIMING = {
 };
 
 /**
- * Synthesized sound effects (src/client/sfx.ts): a tone that slides from `from` to `to` Hz
- * over `ms`, with noise mixed in by `noise` (0–1), at `volume` (0–1).
+ * One synthesized sound (src/client/synth.ts): a tone that slides from `from` to `to` Hz over
+ * `ms` on a `wave`, with noise mixed in by `noise` (0–1), at `volume` (0–1). The layers after
+ * `bright` are optional, each 0 when left out, and SYNTH.juice scales them all; SYNTH says what
+ * one unit of each does.
  */
-export const SOUNDS = {
+export interface SoundDef {
+  from: number;
+  to: number;
+  ms: number;
+  noise: number;
+  volume: number;
+  wave?: 'square' | 'sawtooth' | 'triangle' | 'sine'; // square when left out
+  bright?: number; // the noise's lowpass follows the tone's pitch times this; SYNTH.bright when left out
+  click?: number; // a burst of bright noise at the start: the transient you feel
+  body?: number; // a sine an octave below the tone, under it: weight
+  hold?: number; // ms at full volume before the decay starts
+  drive?: number; // saturation: crunch, and louder without a higher peak
+  echo?: number; // a short echo
+  vary?: number; // the pitch moves by up to this share each time it plays, so repeats differ
+  weight?: number; // a hit's damage moves it: bigger hits lower, longer and louder
+  duck?: number; // how far the music dips under it (1: to silence)
+}
+
+/** Synthesized sound effects (src/client/sfx.ts), tried out in the sound lab (`npm run sound-lab`). */
+const SOUND_TABLE = {
   launch: { from: 520, to: 880, ms: 160, noise: 0.2, volume: 0.25 },
   hit: { from: 140, to: 50, ms: 260, noise: 0.7, volume: 0.5 },
   hitEnemy: { from: 260, to: 120, ms: 180, noise: 0.5, volume: 0.3 },
@@ -445,7 +466,29 @@ export const SOUNDS = {
   flip: { from: 500, to: 1300, ms: 90, noise: 0.5, volume: 0.12 }, // one of their cards turning face-up
   threat: { from: 120, to: 50, ms: 320, noise: 0.35, volume: 0.35 }, // one of their weapons turning face-up
 };
-export type SoundId = keyof typeof SOUNDS;
+export type SoundId = keyof typeof SOUND_TABLE;
+export const SOUNDS: Record<SoundId, SoundDef> = SOUND_TABLE;
+
+/** What one unit of each of a sound's layers does (SoundDef), and the juice that scales them all. */
+export const SYNTH = {
+  juice: 1, // multiplies every sound's layers, click to duck: 0 plays the bare tones, 2 doubles the layers
+  bright: 4, // the noise's lowpass follows the tone's pitch times this, for a sound that sets no `bright`
+  clickMs: 12, // the click: a burst of noise this long
+  clickHz: 1800, // the click's noise, from this pitch up
+  clickGain: 2.2, // the click's peak per unit, as a share of the sound's volume
+  echoMs: 120, // from one echo to the next
+  echoFeedback: 0.6, // the share of each echo that comes back, per unit of echo
+  echoWet: 0.5, // how loud the echoes are, per unit of echo
+  echoHz: 2400, // the echoes lose their top above this
+  drive: 5, // how hard one unit of drive saturates
+  weightDamage: 4, // a hit of this much damage plays as written; weight moves harder and softer ones
+  weightSpan: 5, // damage past weightDamage that gets one unit of weight's full move
+  weightOctaves: 0.5, // that full move: this many octaves lower,
+  weightLength: 0.4, // this share longer,
+  weightVolume: 0.35, // and this share louder
+  duckInMs: 30, // the music dipping under a sound with `duck`
+  duckOutMs: 750, // and coming back after it
+};
 
 /** The music loop (src/client/music.ts), at `volume` (0–1). */
 export const MUSIC = {

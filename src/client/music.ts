@@ -1,13 +1,16 @@
 /**
  * The music: one recorded loop (src/assets/theme-music.wav), played on repeat from the
  * first key or click. Web Audio loops a decoded buffer with no gap at the seam, which an
- * <audio loop> element does not. Volume and fades are MUSIC in the data file.
+ * <audio loop> element does not. Volume and fades are MUSIC in the data file. A sound effect
+ * with `duck` dips it through `duck`, a gain of its own after the volume, so the two never fight.
  */
 import themeUrl from '../assets/theme-music.wav';
 import { MUSIC } from '../data/tuning';
 
 export class Music {
   private gain: GainNode | null = null;
+  /** The gain a sound effect dips (SoundDef's duck), 1 while nothing has; null until start. */
+  duck: GainNode | null = null;
   private playing = false;
   private muted = false;
 
@@ -17,8 +20,10 @@ export class Music {
     if (this.gain) return;
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    gain.connect(ctx.destination);
+    const duck = ctx.createGain();
+    gain.connect(duck).connect(ctx.destination);
     this.gain = gain;
+    this.duck = duck;
     void fetch(themeUrl)
       .then((res) => res.arrayBuffer())
       .then((data) => ctx.decodeAudioData(data))
