@@ -1,6 +1,6 @@
 /**
- * The words on the run's screens: the how-to-play panel, what destroyed you, and what a fight did
- * to the run. The sentences are src/data/text.ts's; their numbers come from tuning.ts, as cardText
+ * The words on the run's screens: the how-to-play panel (a cheat sheet), what destroyed you, and
+ * what a fight did to the run. The sentences are src/data/text.ts's; their numbers come from tuning.ts, as cardText
  * fills a card's text (src/rules/describe.ts), so the words follow any change to the numbers.
  * Plain text with no Phaser, so tests can read it.
  */
@@ -8,7 +8,6 @@ import {
   CARDS,
   CARD_ORDER,
   HULLS,
-  RANGE_NAMES,
   TUNING,
   WEAPON_KINDS,
   type CardId,
@@ -17,24 +16,11 @@ import {
   type WeaponKind,
 } from '../data/tuning';
 import { TEXT } from '../data/text';
-import { counterCard } from '../rules/cards';
-import { describePilot, landsFromEach, landsIn, pinText } from '../rules/describe';
-import { aCard, capital, fill, joinAnd, joinCommas, joinOr } from '../rules/words';
+import { bestRange, counterCard, damageAt, flightOf } from '../rules/cards';
+import { describePilot, landsIn, pinText } from '../rules/describe';
+import { aCard, capital, fill, joinCommas } from '../rules/words';
 import type { RunOutcome } from '../rules/run';
-import type { Pilot } from '../rules/types';
-
-/** One paragraph of help. `strong`: drawn bright, for what a new player most needs to know. */
-export interface HelpLine {
-  text: string;
-  strong?: boolean;
-}
-
-/** A section of the how-to-play panel. `kinds`: the weapon kinds' table goes after its first line. */
-export interface HelpSection {
-  title: string;
-  lines: HelpLine[];
-  kinds?: boolean;
-}
+import type { Pilot, ShotView } from '../rules/types';
 
 /** One weapon kind's row of the how-to-play table. */
 export interface KindRow {
@@ -45,16 +31,19 @@ export interface KindRow {
   full: RangeIndex[];
   /** Turns from launch until it lands, fired from Long, Medium and Close: 0 lands the turn it fires. */
   flight: number[];
-  /** Its flight differs by the band it fires from (kinetic: by distance). */
+  /** Its flight differs by the band it fires from (kinetic: by distance): the table shows it from each. */
   byBand: boolean;
-  /** When it lands, short (landsIn), or TEXT.help.byDistance when byBand. */
+  /** When it lands, short (landsIn), where it is the same from every band it fires from. */
   lands: string;
-  /** The card that stops it as it lands, or what else can. */
+  /** The card that stops it as it lands, or TEXT.help.shieldsOnly. */
   stoppedBy: string;
+  /** A move of your own dodges it too (TUNING.moveDodge): TEXT.help.orMove, or null. */
+  orMove: string | null;
 }
 
 const RANGES: RangeIndex[] = [0, 1, 2];
 const H = TEXT.help;
+const F = TEXT.fight;
 
 /** A band factor as a share of a card's damage: full, ½, ¼, ¾, none (can't fire there), else a percentage. */
 export function share(f: number): string {
@@ -80,93 +69,151 @@ export function kindRows(): KindRow[] {
       full: RANGES.filter((r) => w.bands[r] === top),
       flight: [...w.flight],
       byBand,
-      lands: byBand ? H.byDistance : landsIn(w.flight[firesFrom(kind)[0] ?? 0]),
+      lands: landsIn(w.flight[firesFrom(kind)[0] ?? 0]),
       stoppedBy: stop ? CARDS[stop].name : H.shieldsOnly,
+      orMove: kind === 'kinetic' && TUNING.moveDodge > 0 ? H.orMove : null,
     };
   });
 }
 
-/** When the kinds whose flight differs by band land from each: "Kinetic shots land in 2 turns from Long, next turn from Medium and at once from Close." */
-export function distanceText(): string {
-  return kindRows()
-    .filter((row) => row.byBand)
-    .map((row) => {
-      const from = landsFromEach(firesFrom(row.kind).map((r) => [r, row.flight[r]]));
-      return fill(H.distance, { kind: capital(TEXT.kinds[row.kind]), from });
-    })
-    .join(' ');
-}
+/** The cards with a stat, in the game's card order. */
+const cardsWith = (has: (c: (typeof CARDS)[CardId]) => boolean) => CARD_ORDER.filter((id) => has(CARDS[id]));
 
-/** What the sensors show at each band, in words: "at Long the hull class, at Medium their deck list, ...". */
-function sensorText(): string {
-  const r = TUNING.reveal;
-  const shows: [number, string][] = [
-    [r.hullClass, H.shows.hullClass],
-    [r.deckList, H.shows.deckList],
-    [r.hand, H.shows.hand],
-    [r.pilot, H.shows.pilot],
-    [r.energy, H.shows.energy],
-  ];
-  const parts: string[] = [];
-  let seen = 0;
-  for (const range of RANGES) {
-    const level = r.byRange[range];
-    const here = shows.filter(([lvl]) => lvl > seen && lvl <= level).map(([, what]) => what);
-    if (here.length) parts.push(fill(H.sensorsAt, { band: RANGE_NAMES[range], what: joinAnd(here) }));
-    seen = Math.max(seen, level);
-  }
-  const beyond = shows.filter(([lvl]) => lvl > seen).map(([, what]) => what);
-  const scan = beyond.length ? fill(H.scan, { what: joinAnd(beyond) }) : '';
-  return fill(H.sensors, { parts: joinCommas(parts), scan });
-}
-
-/** The disengage toll by band, and where it isn't allowed. */
-function tollText(): string {
-  const d = TUNING.disengage;
-  const allowed = RANGES.filter((r) => r <= d.closest);
-  const tolls = allowed.map((r) => fill(H.tollAt, { toll: d.toll[r], band: RANGE_NAMES[r] }));
-  const barred = RANGES.filter((r) => r > d.closest).map((r) => RANGE_NAMES[r]);
-  return fill(H.toll, { tolls: joinAnd(tolls), barred: barred.length ? fill(H.barred, { bands: joinAnd(barred) }) : '' });
-}
+/** The steps a turn resolves in, in resolveTurn's order (src/rules/encounter.ts): the strip on the sheet. */
+export const RESOLVE_STEPS = ['disengage', 'maneuvers', 'sensors', 'shields', 'weapons', 'hull'] as const;
+export type ResolveStep = (typeof RESOLVE_STEPS)[number];
 
 /**
- * The how-to-play panel (SPEC, Deliberately out of scope: one panel instead of a tutorial).
- * Every number comes from tuning.ts.
+ * The how-to-play panel's contents, a cheat sheet: its words, filled with tuning.ts's numbers, and
+ * the numbers its glyphs show. cheatSheet.ts lays it out; with no Phaser, tests read it whole.
  */
-export function helpSections(): HelpSection[] {
+export interface CheatSheet {
+  turn: {
+    /** Cards in a hand: the fan the draw step shows. */
+    hand: number;
+    /** Energy gained a turn, of the most you can hold: the draw step's pips. */
+    energy: number;
+    max: number;
+    draw: string;
+    commit: string;
+    reveal: string;
+    resolve: string;
+    steps: { step: ResolveStep; label: string }[];
+    /** What you commit besides cards: the fight's own buttons, with their keys. */
+    buttons: string[];
+    spendAll: string;
+  };
+  kinds: KindRow[];
+  /** What your sensors show at each band they add something, and what a scan adds beyond the closest. */
+  sensors: { band: RangeIndex; seen: string }[];
+  scan: { card: string; seen: string } | null;
+  /** What raises a shield: Brace and the shield cards, by name. */
+  shields: { cards: string; note: string };
+  screen: {
+    /** A shot in flight at you: the first missile card's, at the band where it hits hardest. */
+    shot: ShotView;
+    incoming: string;
+    dashed: string;
+    danger: string;
+    threat: string;
+  };
+  tackle: {
+    /** The Tackle cards' names, and the bands they fire at. */
+    cards: string;
+    bands: RangeIndex[];
+    hold: string;
+    /** Tackle stops the target's moves from dodging kinetic shots, while that rule is on; else null. */
+    pin: string | null;
+    /** The card that breaks it, and what it does (TEXT.effects.free). */
+    breaker: string;
+    breaks: string;
+  };
+  /** The disengage row of the band table: the toll at each band, as a band label says it (null where you can't disengage), and what it does. */
+  disengage: {
+    name: string;
+    tolls: { band: RangeIndex; toll: string | null }[];
+    escape: string;
+  };
+  run: {
+    noRepair: string;
+    /** Each screen's name or button, beside what it means for the run. */
+    steps: { name: string; text: string }[];
+  };
+}
+
+export function cheatSheet(): CheatSheet {
   const t = TUNING;
-  const tackle = CARD_ORDER.filter((id) => CARDS[id].type === 'tackle').map((id) => CARDS[id].name);
-  const tackleAt = joinAnd(t.tackle.ranges.map((r) => RANGE_NAMES[r]));
-  const pin = pinText(TEXT.tackle.its);
-  return [
-    {
-      title: H.turnTitle,
-      lines: [
-        { text: fill(H.refill, { hand: t.handSize, energy: t.energyPerTurn, max: t.energyMax }) },
-        { text: fill(H.commit, { hand: t.handSize, brace: t.brace.shield, redraw: t.redraw.cost }) },
-        { text: H.spendAll, strong: true },
-        { text: H.resolve },
+  const reveal = t.reveal;
+  const seenAt = (from: number, to: number) => joinCommas(F.reveals.slice(from, to));
+  const sensors: CheatSheet['sensors'] = [];
+  let seen = 0;
+  for (const band of RANGES) {
+    const level = Math.min(reveal.byRange[band], F.reveals.length);
+    if (level > seen) sensors.push({ band, seen: seenAt(seen, level) });
+    seen = Math.max(seen, level);
+  }
+  const scanner = cardsWith((c) => (c.scan ?? 0) > 0)[0];
+  const scanTo = scanner ? Math.min(seen + (CARDS[scanner].scan ?? 0), F.reveals.length) : seen;
+  const breaker = cardsWith((c) => (c.jam ?? 0) > 0)[0];
+  const missile = cardsWith((c) => c.kind === 'missile')[0];
+  const best = bestRange(CARDS[missile]);
+  return {
+    turn: {
+      hand: t.handSize,
+      energy: t.energyPerTurn,
+      max: t.energyMax,
+      draw: fill(H.draw, { hand: t.handSize, energy: t.energyPerTurn, max: t.energyMax }),
+      commit: H.commit,
+      reveal: H.reveal,
+      resolve: H.resolve,
+      steps: RESOLVE_STEPS.map((step) => ({ step, label: H.steps[step] })),
+      buttons: [
+        fill(F.out, { web: '' }),
+        fill(F.in, { web: '' }),
+        fill(F.brace, { shield: t.brace.shield }),
+        fill(F.redraw, { pips: F.pip.repeat(t.redraw.cost) }),
+        fill(F.disengage, { toll: F.inspector.key.n }),
+        F.commit,
+      ],
+      spendAll: H.spendAll,
+    },
+    kinds: kindRows(),
+    sensors,
+    scan: scanner && scanTo > seen ? { card: CARDS[scanner].name, seen: seenAt(seen, scanTo) } : null,
+    shields: {
+      cards: joinCommas([TEXT.played.brace, ...cardsWith((c) => c.type === 'shield' && (c.shield ?? 0) > 0).map((id) => CARDS[id].name)]),
+      note: H.shieldsNote,
+    },
+    screen: {
+      shot: { card: missile, damage: damageAt(CARDS[missile], best), landsIn: flightOf(CARDS[missile], best) },
+      incoming: H.incoming,
+      dashed: H.dashed,
+      danger: H.danger,
+      threat: H.threat,
+    },
+    tackle: {
+      cards: joinCommas(cardsWith((c) => c.type === 'tackle').map((id) => CARDS[id].name)),
+      bands: [...t.tackle.ranges],
+      hold: H.hold,
+      pin: pinText(TEXT.tackle.their) ? capital(pinText(TEXT.tackle.their)) : null,
+      breaker: breaker ? CARDS[breaker].name : '',
+      breaks: TEXT.effects.free,
+    },
+    disengage: {
+      name: F.plates.disengage,
+      tolls: RANGES.map((band) => ({ band, toll: band <= t.disengage.closest ? fill(F.toll, { toll: t.disengage.toll[band] }) : null })),
+      escape: H.escape,
+    },
+    run: {
+      noRepair: H.noRepair,
+      steps: [
+        { name: TEXT.loot.title, text: H.loot },
+        { name: TEXT.jump.fightOn, text: H.fightOn },
+        { name: TEXT.jump.extract, text: H.extract },
+        { name: TEXT.destroyed.title, text: H.destroyed },
       ],
     },
-    {
-      title: H.rangeTitle,
-      kinds: true,
-      lines: [
-        { text: fill(H.range, { ranges: joinOr(RANGES.map((r) => RANGE_NAMES[r])) }) },
-        { text: [distanceText(), H.shields].filter(Boolean).join(' ') },
-        { text: sensorText() },
-        { text: fill(H.tackle, { cards: joinCommas(tackle), bands: tackleAt, pin: pin && fill(H.tacklePin, { pin }) }) },
-      ],
-    },
-    {
-      title: H.disengageTitle,
-      lines: [{ text: fill(H.disengage, { toll: tollText() }) }],
-    },
-    {
-      title: H.runTitle,
-      lines: [{ text: H.noRepair, strong: true }, { text: H.loot }, { text: H.extract }],
-    },
-  ];
+  };
 }
 
 /** What destroyed you, for the destroyed screen. */

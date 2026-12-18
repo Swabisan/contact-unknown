@@ -1,13 +1,13 @@
 /**
  * The title: the game opens here (SPEC, Screen: title and queue, the queue waiting for
  * multiplayer). The name, your best score and your stash card, the how-to-play panel beside them
- * for players who have never seen the game, and START RUN on Space or Enter. Its first key or
- * click also unlocks the audio (the kit's listeners), which starts the music.
+ * (a cheat sheet of the core principles, cheatSheet.ts), and START RUN on Space or Enter. Its
+ * first key or click also unlocks the audio (the kit's listeners), which starts the music.
  */
 import { TEXT } from '../data/text';
 import { type CardId } from '../data/tuning';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
-import { HELP_PANEL, helpPanel } from './helpPanel';
+import { CHEAT_SHEET, drawCheatSheet } from './cheatSheet';
 import { hex, P } from './palette';
 import { amount } from './screenText';
 import { Screen, SCREEN, type Next } from './ui';
@@ -75,7 +75,7 @@ export class TitleScene extends Screen<TitleData> {
     this.button('btn:start', x, startY, LEFT.w, 50, T.start, 'main', () => this.start(), 18);
     this.footer(T.footer);
 
-    helpPanel(this, this.layer, SCREEN.w - 20 - HELP_PANEL.w, (SCREEN.h - HELP_PANEL.h) / 2);
+    drawCheatSheet(this, this.layer, SCREEN.w - 20 - CHEAT_SHEET.w, (SCREEN.h - CHEAT_SHEET.h) / 2);
   }
 
   protected onKey(key: string) {

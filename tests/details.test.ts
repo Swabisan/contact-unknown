@@ -9,7 +9,7 @@ import { CARDS, CARD_ORDER, RANGE_NAMES, TUNING, type CardId, type RangeIndex } 
 import { simulate } from '../src/ai/sim';
 import { cardEffects, counterCard, flightOf, launchDamage, lockOf } from '../src/rules/cards';
 import { cardText, cardsNamed, describeEvent, effectLabel, landsFromEach, landsText, logLines, reachText, stillText, stopText } from '../src/rules/describe';
-import { distanceText, kindRows } from '../src/client/screenText';
+import { kindRows } from '../src/client/screenText';
 import type { GameEvent } from '../src/rules/types';
 import { capital, fill, joinAnd } from '../src/rules/words';
 import { encounter, exchange } from './fixtures';
@@ -167,7 +167,6 @@ describe('detail words', () => {
     withNumbers([[TUNING.weapons.kinetic, { flight: [2, 1, 0], bands: [0.5, 1, 0.5] }]], () => {
       const from = landsFromEach([0, 1, 2].map((r) => [r as RangeIndex, TUNING.weapons.kinetic.flight[r]]));
       expect(landsText(CARDS.railgun)).toBe(fill(D.lands, { when: from }));
-      expect(distanceText()).toBe(fill(TEXT.help.distance, { kind: capital(TEXT.kinds.kinetic), from }));
     });
     expect(landsText(CARDS.torpedo)).toBe(fill(D.lands, { when: kindRows()[0].lands }));
   });
