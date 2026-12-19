@@ -91,6 +91,7 @@ import { bob, wave } from './motion';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { ShipArt, shipSpan } from './ships';
 import { sfx } from './sfx';
+import { SensorStatic } from './sensorStatic';
 import { Starfield } from './starfield';
 import { scriptedEnemy, tutorialAt, TUTORIAL_STEPS } from './tutorialFight';
 import { Guide, type Action, type Target } from './tutorialGuide';
@@ -102,14 +103,6 @@ const F = TEXT.fight;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** A patch of sensor static, redrawn as it crawls. Its Graphics lives in `layer`, so the next render replaces it. */
-interface StaticPatch {
-  g: Phaser.GameObjects.Graphics;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 /**
  * A card on screen whose details show while the pointer is over it or it has focus (slice 04):
@@ -216,10 +209,9 @@ export class EncounterScene extends Phaser.Scene {
   private layer!: Phaser.GameObjects.Container; // redrawn on every change
   private ambient!: Phaser.GameObjects.Graphics; // the active band's pulse, redrawn every frame
   private activeBand: { y: number; color: string } | null = null; // set by each render
-  private statics: StaticPatch[] = []; // the static in `layer`, set by each render
+  private readonly sensorStatic = new SensorStatic(this); // its patches are in `layer`, set by each render
   private bandRows: { band: RangeIndex; row: Phaser.GameObjects.Container; x: number; y: number; w: number; h: number }[] = []; // each band label's details and the area that shows them, set by each render
   private bandShown = [BAND_GHOST, BAND_GHOST, BAND_GHOST]; // each band label's details' alpha now, kept across renders
-  private staticStep = -1;
   private landingBeat = -1; // the beat of the landing pulse update() last saw
   private tickTurn = -1; // the turn whose landing beats are being counted
   private ticks = 0; // how many of them have ticked
@@ -845,11 +837,7 @@ export class EncounterScene extends Phaser.Scene {
     for (const m of [...this.shots.values(), ...this.landing]) m.halo?.setScale(1 + 0.7 * beat).setAlpha(0.9 * (1 - beat));
     for (const h of this.tagHalos) h.setScale(1 + 0.7 * beat).setAlpha(0.9 * (1 - beat));
     this.tickLanding(now);
-    const step = Math.floor(now / a.staticStepMs);
-    if (step !== this.staticStep) {
-      this.staticStep = step;
-      for (const patch of this.statics) this.drawStatic(patch, now);
-    }
+    this.sensorStatic.update(now);
   }
 
   /** The active band's line breathes, and a ping runs out from the middle to the rails. */
@@ -883,7 +871,7 @@ export class EncounterScene extends Phaser.Scene {
     this.spots = [];
     this.hidden = [];
     this.renders++;
-    this.statics = [];
+    this.sensorStatic.clear();
     this.bandRows = [];
     this.activeBand = null;
     this.resultBox = null;
@@ -959,7 +947,7 @@ export class EncounterScene extends Phaser.Scene {
         if (!this.inspecting) this.cardSpot(`list:${i}`, { x: 24, y: cy - 9, w: 188, h: 18 }, id, foe);
       });
     } else {
-      this.staticBlock(28, 88, 180, 244, staticCaption(TUNING.reveal.deckList));
+      this.sensorStatic.add(this.layer, { x: 28, y: 88, w: 180, h: 244 }, staticCaption(TUNING.reveal.deckList));
       this.hidden.push({ x: 28, y: 88, w: 180, h: 244, level: TUNING.reveal.deckList });
     }
 
@@ -970,12 +958,12 @@ export class EncounterScene extends Phaser.Scene {
       if (e.hand) {
         drawMiniCard(this, this.layer, e.hand[i], x, 354, 116, 46, fire.range, moved);
         if (!this.inspecting) this.cardSpot(`them:${i}`, { x, y: 354, w: 116, h: 46 }, e.hand[i], foe);
-      } else this.staticBlock(x, 354, 116, 46, i === 0 ? staticCaption(TUNING.reveal.hand) : undefined);
+      } else this.sensorStatic.add(this.layer, { x, y: 354, w: 116, h: 46 }, i === 0 ? staticCaption(TUNING.reveal.hand) : undefined);
     }
     if (!e.hand && e.handCount) this.hidden.push({ x: 70, y: 354, w: e.handCount * 122 - 6, h: 46, level: TUNING.reveal.hand });
     this.label(690, 352, F.energy, 12, e.energy === null ? P.dim : P.intel);
     if (e.energy === null) this.hidden.push({ x: 690, y: 370, w: 100, h: 22, level: TUNING.reveal.energy });
-    if (e.energy === null) this.staticBlock(690, 370, 100, 22, undefined);
+    if (e.energy === null) this.sensorStatic.add(this.layer, { x: 690, y: 370, w: 100, h: 22 });
     else this.pips(690, 372, Array.from({ length: TUNING.energyMax }, (_, i) => (i < e.energy! ? 'full' : 'empty')), 6, them);
   }
 
@@ -2599,45 +2587,6 @@ export class EncounterScene extends Phaser.Scene {
     energyPips(this.graphics(), x, y, states, r, color);
   }
 
-  /** Hidden information: sensor static, crawling (update() redraws it). Its caption sits on top. */
-  private staticBlock(x: number, y: number, w: number, h: number, caption?: string) {
-    const patch = { g: this.graphics(), x, y, w, h };
-    this.statics.push(patch);
-    this.drawStatic(patch, this.time.now);
-    if (caption) this.label(x + 8, y + h / 2 - 9, caption, 12, P.dim, undefined, P.panel);
-  }
-
-  /**
-   * One patch of static at a moment: rows of dashes, each row's pattern fixed by its place and
-   * sliding sideways at its own speed and direction, with a brighter scan line rolling down.
-   */
-  private drawStatic({ g, x, y, w, h }: StaticPatch, now: number) {
-    g.clear();
-    g.fillStyle(hex(P.static));
-    g.fillRect(x, y, w, h);
-    let seed = (x * 7919 + y * 104729) & 0x7fffffff;
-    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-    const t = now / 1000;
-    const inner = w - 4; // the pattern repeats across the patch's inside, so it wraps without a seam
-    const scan = y + ((t * UI_TIMING.ambient.staticCrawl * 1.5) % (h + 24)) - 12;
-    for (let yy = y + 2; yy < y + h - 1; yy += 3) {
-      const speed = (0.4 + rnd() * 0.9) * (rnd() < 0.5 ? -1 : 1);
-      const shift = (((t * UI_TIMING.ambient.staticCrawl * speed) % inner) + inner) % inner;
-      const lit = Math.max(0, 1 - Math.abs(yy - scan) / 10);
-      g.lineStyle(1, lit > 0 ? mix(P.staticLine, P.dim, lit * 0.45) : hex(P.staticLine));
-      let at = rnd() * 12;
-      while (at < inner) {
-        const len = 3 + rnd() * 18;
-        const gap = 4 + rnd() * 16;
-        // A dash, slid along and wrapped round: it may come out in two pieces.
-        const a = (at + shift) % inner;
-        const b = a + Math.min(len, inner - at);
-        g.lineBetween(x + 2 + a, yy, x + 2 + Math.min(b, inner), yy);
-        if (b > inner) g.lineBetween(x + 2, yy, x + 2 + (b - inner), yy);
-        at += len + gap;
-      }
-    }
-  }
 }
 
 /** A palette color as an effect's tint: the color, with the palette's brightest white in its middle. */
