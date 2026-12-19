@@ -95,14 +95,19 @@ describe('the jump to a fight with a live server', () => {
     expect(dropIn).toBe(PVP.waitMs);
   });
 
-  it("lands in the run's own contact when nobody came, or the server was lost on the way", async () => {
+  it("lands in the run's own contact when nobody came, fought as a live fight; or as today, when the server was lost on the way", async () => {
     for (const answer of [{ kind: 'none' }, { kind: 'offline' }] as QueueAnswer[]) {
       fake.answer = answer;
       const { dropIn, data } = await land(launch());
       expect(data.remote).toBeUndefined();
       expect(data.run?.encounter).toBe(0);
-      if (answer.kind === 'offline') expect(dropIn).toBe(0);
-      else expect(dropIn).toBeLessThan(PVP.waitMs);
+      if (answer.kind === 'offline') {
+        expect(dropIn).toBe(0);
+        expect(data.live).toBeUndefined(); // today's fight
+      } else {
+        expect(dropIn).toBeLessThan(PVP.waitMs);
+        expect(data.live).toBe(true); // a person's time, and the round timer
+      }
     }
   });
 

@@ -65,9 +65,13 @@ function fight(run: Run): Next {
   return { key: 'hyperspace', data };
 }
 
-/** Where the jump lands, by how the queue ended. */
+/**
+ * Where the jump lands, by how the queue ended: another player; the run's own contact fought as a live
+ * fight is (the round timer, and its commits on a person's time), so nothing tells it from a player;
+ * or, with the server lost, today's fight.
+ */
 function landing(run: Run, answer: QueueAnswer): Next {
-  const data: EncounterData = answer.kind === 'match' ? { run, remote: answer.fight } : { run };
+  const data: EncounterData = answer.kind === 'match' ? { run, remote: answer.fight } : answer.kind === 'none' ? { run, live: true } : { run };
   return { key: 'encounter', data };
 }
 

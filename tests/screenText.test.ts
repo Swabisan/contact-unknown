@@ -255,6 +255,8 @@ describe("the fight screen's words", () => {
     const v = view();
     expect(statusText(v, { watch: true, inRun: false, draft: null, forecast: null })).toBe(fill(S.watch, { turn: 1 }));
     expect(statusText(v, { watch: false, inRun: true, draft: null, forecast: null })).toBe(S.waiting);
+    // A live fight's round timer was up before you committed: your ship commits nothing, and you wait.
+    expect(statusText(v, { watch: false, inRun: true, draft: null, forecast: null, timedOut: true })).toBe(S.timeUp);
     const over = { ...v, result: { winner: 0 as const, how: 'hull' as const, destroyed: [false, true] as [boolean, boolean], toll: [0, 0] as [number, number] } };
     expect(statusText(over, { watch: false, inRun: true, draft: null, forecast: null })).toBe(S.overContinue);
     expect(statusText(over, { watch: false, inRun: false, draft: null, forecast: null })).toBe(S.over);

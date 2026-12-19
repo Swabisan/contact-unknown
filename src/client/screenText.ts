@@ -298,12 +298,12 @@ export function staticCaption(level: number): string | undefined {
  * The status line over your hand. `draft`: the commit you're drafting while your prompt is up, null
  * otherwise; `forecast`: what it would do if the enemy holds still.
  */
-export function statusText(v: PlayerView, o: { watch: boolean; inRun: boolean; draft: Commit | null; forecast: Forecast | null }): string {
+export function statusText(v: PlayerView, o: { watch: boolean; inRun: boolean; draft: Commit | null; forecast: Forecast | null; timedOut?: boolean }): string {
   const S = F.status;
   if (o.watch) return fill(S.watch, { turn: v.turn });
   if (v.result) return o.inRun ? S.overContinue : S.over;
   if (!o.draft) {
-    if (v.phase === 'commit') return S.waiting;
+    if (v.phase === 'commit') return o.timedOut ? S.timeUp : S.waiting;
     return resolvingText();
   }
   // What lands on you this turn, and what of it your draft lets through to the hull (forecast).
