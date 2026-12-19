@@ -14,7 +14,7 @@ import { TEXT } from '../data/text';
 import { UI_TIMING, type HullClassId } from '../data/tuning';
 import { pick } from '../rules/rng';
 import { fill } from '../rules/words';
-import { drawFocusRing, FocusList, middleAhead } from './focus';
+import { drawFocusRing, FocusList } from './focus';
 import { FONT } from './icons';
 import { cyclePalette, hex, mix, P } from './palette';
 import { bob } from './motion';
@@ -314,12 +314,12 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
     if (next) this.focusOn(next.id);
   }
 
-  /** An arrow: the nearest focusable whose middle is ahead that way. The first arrow press only shows where the focus is. */
+  /** An arrow: the nearest focusable wholly past the focused one's edge that way, as in the fight. The first arrow press only shows where the focus is. */
   private moveFocusToward(dx: number, dy: number) {
     const cur = this.focus.current;
     if (!cur) return this.moveFocus(1);
     if (!this.focus.byKey) return this.focusOn(cur.id);
-    const best = this.focus.nearest(dx, dy, middleAhead);
+    const best = this.focus.nearest(dx, dy);
     if (best) this.focusOn(best.id);
   }
 

@@ -66,7 +66,7 @@ import {
 } from './fightLayout';
 import { FightMusic, underThreat } from './fightMusic';
 import { afterFight } from './flow';
-import { drawFocusRing, FocusList, pastEdge } from './focus';
+import { drawFocusRing, FocusList } from './focus';
 import type { Rect } from './geometry';
 import { ghosts } from './ghosts';
 import { GuidedFight } from './guidedFight';
@@ -555,7 +555,7 @@ export class EncounterScene extends Phaser.Scene {
     if (!this.focus.current) {
       if (items.length) this.focus.id = (items.find((f) => f.id.startsWith('card:')) ?? items[0]).id;
     } else {
-      const best = this.focus.nearest(dx, dy, pastEdge);
+      const best = this.focus.nearest(dx, dy);
       if (best) this.focus.id = best.id;
     }
     this.render();

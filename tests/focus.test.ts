@@ -1,6 +1,6 @@
-/** Keyboard focus (src/client/focus.ts): Tab's order, and where an arrow goes under each screen's rule. */
+/** Keyboard focus (src/client/focus.ts): Tab's order, and where an arrow goes, the same on every screen. */
 import { describe, expect, it } from 'vitest';
-import { FocusList, middleAhead, pastEdge, type Focusable } from '../src/client/focus';
+import { FocusList, type Focusable } from '../src/client/focus';
 
 const item = (id: string, x: number, y: number, w = 100, h = 40): Focusable => ({ id, x, y, w, h, act: () => {} });
 
@@ -22,15 +22,15 @@ describe('keyboard focus', () => {
 
   it('goes to the nearest item that way, counting a step off the line double', () => {
     const items = [item('here', 0, 100), item('ahead', 300, 100), item('nearer but off the line', 150, 250), item('behind', -300, 100)];
-    expect(list(items, 'here').nearest(1, 0, pastEdge)?.id).toBe('ahead');
-    expect(list(items, 'here').nearest(1, 0, middleAhead)?.id).toBe('ahead');
-    expect(list(items, 'here').nearest(0, -1, pastEdge)).toBeNull();
+    expect(list(items, 'here').nearest(1, 0)?.id).toBe('ahead');
+    expect(list(items, 'here').nearest(-1, 0)?.id).toBe('behind');
+    expect(list(items, 'here').nearest(0, -1)).toBeNull();
   });
 
-  it("reaches an item that overlaps the focused one's edge only on the screens around the fights", () => {
-    const items = [item('here', 0, 100), item('overlapping', 60, 120)];
-    expect(list(items, 'here').nearest(0, 1, middleAhead)?.id).toBe('overlapping');
-    expect(list(items, 'here').nearest(0, 1, pastEdge)).toBeNull();
+  it("never lands on an item that overlaps the focused one's edge, nor jumps aside when nothing lies that way", () => {
+    const items = [item('here', 0, 100), item('overlapping', 60, 120), item('below, off to the right', 300, 200)];
+    expect(list(items, 'here').nearest(0, 1)?.id).toBe('below, off to the right');
+    expect(list(items, 'here').nearest(-1, 0)).toBeNull();
   });
 
   it('finds the focused item only while it is listed, and keeps its id across a redraw', () => {

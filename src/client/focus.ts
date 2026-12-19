@@ -2,7 +2,7 @@
  * Keyboard focus over what a screen can act on (SPEC, Controls): everything a click reaches, Tab
  * and the arrows reach too, and Enter acts on. A screen fills the list as it draws and clears it
  * before each redraw; the focus stays on its id from one redraw to the next. The screens around
- * the fights (ui.ts) and the fight (EncounterScene) each keep one.
+ * the fights (ui.ts) and the fight (EncounterScene) each keep one, and an arrow moves the same on all.
  */
 import type * as Phaser from 'phaser';
 import type { Rect } from './geometry';
@@ -13,20 +13,15 @@ export interface Focusable extends Rect {
   act: () => void;
 }
 
-/** Whether `f` lies beyond `cur` in the direction (dx, dy), so that an arrow that way may reach it. */
-export type Beyond = (f: Rect, cur: Rect, dx: number, dy: number) => boolean;
-
 const middle = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
-/** Its middle is more than 4 pixels ahead of `cur`'s: the screens around the fights. */
-export const middleAhead: Beyond = (f, cur, dx, dy) => {
-  const from = middle(cur);
-  const to = middle(f);
-  return (to.x - from.x) * dx + (to.y - from.y) * dy > 4;
-};
-
-/** It lies wholly past `cur`'s edge: the fight, whose cards, lines and buttons sit close together. */
-export const pastEdge: Beyond = (f, cur, dx, dy) =>
+/**
+ * Whether `f` lies wholly past `cur`'s edge in the direction (dx, dy), so that an arrow that way may
+ * reach it. Where nothing lies that way, the arrow does nothing rather than jump aside. One rule for
+ * every screen: the fight's cards, lines and buttons sit close together, and it keeps an arrow there
+ * from landing on a neighbor that overlaps the focused one.
+ */
+const pastEdge = (f: Rect, cur: Rect, dx: number, dy: number) =>
   dx > 0 ? f.x >= cur.x + cur.w - 1 : dx < 0 ? f.x + f.w <= cur.x + 1 : dy > 0 ? f.y >= cur.y + cur.h - 1 : f.y + f.h <= cur.y + 1;
 
 export class FocusList {
@@ -82,17 +77,17 @@ export class FocusList {
   }
 
   /**
-   * An arrow: the nearest item `beyond` the focused one in the direction (dx, dy), judged from the
-   * middles, a step off the arrow's line counting double one along it. Null if none is there.
+   * An arrow: the nearest item wholly past the focused one's edge in the direction (dx, dy), judged
+   * from the middles, a step off the arrow's line counting double one along it. Null if none is there.
    */
-  nearest(dx: number, dy: number, beyond: Beyond): Focusable | null {
+  nearest(dx: number, dy: number): Focusable | null {
     const cur = this.current;
     if (!cur) return null;
     const from = middle(cur);
     let best: Focusable | null = null;
     let bestScore = Infinity;
     for (const f of this.items) {
-      if (f === cur || !beyond(f, cur, dx, dy)) continue;
+      if (f === cur || !pastEdge(f, cur, dx, dy)) continue;
       const to = middle(f);
       const ahead = (to.x - from.x) * dx + (to.y - from.y) * dy;
       const aside = Math.abs((to.x - from.x) * dy) + Math.abs((to.y - from.y) * dx);
