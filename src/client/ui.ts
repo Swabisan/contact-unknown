@@ -15,6 +15,7 @@ import { mulberry32, pick } from '../rules/rng';
 import { fill } from '../rules/words';
 import { FONT } from './icons';
 import { cyclePalette, hex, mix, P } from './palette';
+import { bob } from './motion';
 import type { Track } from './music';
 import { sfx } from './sfx';
 import { ShipArt } from './ships';
@@ -157,12 +158,6 @@ interface Focusable {
   act: () => void;
 }
 
-/** How far a ship on a screen bobs and rolls at full size, in pixels and degrees, as the enemy does in a fight. */
-const BOB = { px: 4, rollDeg: 1.2 };
-
-/** 0 → 1 → 0 once every `ms`, smoothly. */
-const wave = (now: number, ms: number, phase = 0) => 0.5 - 0.5 * Math.cos(((now / ms + phase) % 1) * Math.PI * 2);
-
 /** The scenes that open over a screen, which takes no keys while one is open: the how-to-play panel and the credits. */
 const OVERLAYS = ['help', 'credits'] as const;
 
@@ -232,10 +227,10 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
   update() {
     const now = this.time.now;
     this.stars?.draw(now);
-    const a = UI_TIMING.ambient;
+    const b = bob(now);
     for (const s of this.ships) {
-      s.body.y = s.y + (wave(now, a.bobMs) - 0.5) * 2 * BOB.px * s.scale;
-      s.body.angle = (wave(now, a.bobMs * 1.618, 0.3) - 0.5) * 2 * BOB.rollDeg;
+      s.body.y = s.y + b.y * s.scale;
+      s.body.angle = b.angle;
       s.art.animate(now);
     }
   }

@@ -64,6 +64,7 @@ import { resolvingText } from './screenText';
 import { Effects, fixed, type Anchor, type Tint } from './fx';
 import { bend, bounds, lerp, rand, toward, type Point, type Rect } from './geometry';
 import { FONT, bandBox, bandIcon, counterIcon, kindIcon, meter, runIcon, tackleIcon, timeBadge } from './icons';
+import { bob, wave } from './motion';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { ShipArt, shipSpan } from './ships';
 import { sfx } from './sfx';
@@ -106,8 +107,6 @@ const SHIP_AT = [
 const STARS = { count: 160, brightShare: 0.07, seed: 1977, farthest: 0.25 };
 /** Where the viewport has text (the HUD, the band labels, their hand), stars stay faint, so none reads as punctuation. */
 const STAR_QUIET = { top: 58, right: 215, fade: 30 };
-/** How far the enemy ship bobs and rolls at full size, in pixels and degrees: it shrinks with the ship at Long. */
-const BOB = { px: 4, rollDeg: 1.2 };
 /** Your shield: an arc across the bottom of the canopy, centered below it. */
 const CANOPY = { y: GRID_BOTTOM + 260, r: 330, from: Math.PI * 1.22, to: Math.PI * 1.78 };
 /** How far from the middle of the canopy's bottom edge each kind of your weapon fires from. */
@@ -140,8 +139,6 @@ const BAND_GHOST = 0.2;
 const halfWidth = (y: number) => ((y - HORIZON) / (GRID_BOTTOM - HORIZON)) * RAIL_SPREAD;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** 0 → 1 → 0 once every `ms`, smoothly. */
-const wave = (now: number, ms: number, phase = 0) => 0.5 - 0.5 * Math.cos(((now / ms + phase) % 1) * Math.PI * 2);
 
 interface Star {
   x: number; // where it started, before drifting
@@ -1013,8 +1010,9 @@ export class EncounterScene extends Phaser.Scene {
     this.drawStars(now);
     this.effects.update(now);
     this.shipBody.x = this.jink.x;
-    this.shipBody.y = (wave(now, a.bobMs) - 0.5) * 2 * BOB.px;
-    this.shipBody.angle = (wave(now, a.bobMs * 1.618, 0.3) - 0.5) * 2 * BOB.rollDeg;
+    const rest = bob(now);
+    this.shipBody.y = rest.y;
+    this.shipBody.angle = rest.angle;
     this.shipArt?.animate(now);
     this.drawPulse(now);
     const beat = (now % a.landingMs) / a.landingMs;
