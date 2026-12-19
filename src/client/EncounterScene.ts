@@ -27,7 +27,7 @@ import {
   type SoundId,
   type WeaponKind,
 } from '../data/tuning';
-import { bestRange, counters, damageAt, firesAt, flightByBand, flightOf } from '../rules/cards';
+import { counters } from '../rules/cards';
 import { pilotTag } from '../rules/describe';
 import { runEncounter, type Controller } from '../rules/driver';
 import { EMPTY_COMMIT, commitCost, newEncounter, rollNpc, type Combatant } from '../rules/encounter';
@@ -42,15 +42,12 @@ import {
   type Landing,
   type NamedCard,
   type PlayerView,
-  type CardCount,
   type ShotView,
   type Side,
 } from '../rules/types';
-import { countCards } from '../rules/view';
 import { fill, joinCommas } from '../rules/words';
 import { loadBanked } from './bankedStore';
 import { drawCardFace, drawDeckLine, drawMiniCard } from './cardFace';
-import { cardGlyph, kindColor } from './cardList';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
 import { Draft } from './draft';
 import { afterFight } from './flow';
@@ -66,7 +63,6 @@ import {
   FIGHT_SKY,
   GRID_BOTTOM,
   HORIZON,
-  INSPECTOR,
   LAUNCHER,
   LOG,
   PANEL,
@@ -80,13 +76,14 @@ import {
   shotLine,
   shotPlace,
 } from './fightLayout';
+import { drawInspector } from './inspector';
 import { LocalController, type Pending } from './LocalController';
 import { drawCardBack, drawShotMark } from './marks';
 import { drawProjection, type Play, type Stage } from './projection';
 import { deckLines, heldText, plateTexts, resultText, staticCaption, statusText, tackleBannerEffect } from './screenText';
 import { Effects, fixed, type Anchor, type Tint } from './fx';
 import { bend, bounds, lerp, rand, toward, type Point, type Rect } from './geometry';
-import { FONT, bandBox, bandIcon, counterIcon, kindIcon, meter, runIcon, tackleIcon, timeBadge } from './icons';
+import { FONT, bandBox, bandIcon, kindIcon, meter, runIcon, tackleIcon } from './icons';
 import { bob, wave } from './motion';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { ShipArt, shipSpan } from './ships';
@@ -886,7 +883,13 @@ export class EncounterScene extends Phaser.Scene {
     this.drawPlayer(v);
     this.drawLog(v);
     if (v.result && this.resultReady) this.drawResult(v);
-    if (this.inspecting) this.drawInspector(v);
+    if (this.inspecting) {
+      drawInspector(this, this.overlay, v, {
+        cover: (r) => this.coverSpot(r),
+        spot: (id, r, card) => this.cardSpot(id, r, card, v.side, { project: false }),
+        close: () => this.toggleInspector(),
+      });
+    }
     this.drawFocus();
     this.drawGuide(v);
   }
@@ -1454,159 +1457,6 @@ export class EncounterScene extends Phaser.Scene {
     o2.sendToBack(box);
     this.resultBox = { x: 170, y: top, w: 620, h: y + 12 - top };
     this.coverSpot(this.resultBox);
-  }
-
-  /**
-   * The deck inspector: your whole deck, your hand, your draw pile and your discard, each
-   * grouped by card, so you can count what is left to draw without seeing its order. Your deck is
-   * a table of each card's damage under each band's key cap, the band you're in boxed, and when
-   * it lands. A key above says what every icon stands for, so the prose they replaced can still
-   * be read.
-   */
-  private drawInspector(v: PlayerView) {
-    const me = v.me;
-    const o = this.overlay;
-    const box = this.rect(VIEW.x + 20, VIEW.y + 20, VIEW.w - 40, VIEW.h - 30, hex(P.overlay), hex(P.you), 2, 0.97, o);
-    this.coverSpot({ x: box.x, y: box.y, w: box.width, h: box.height });
-    box.setInteractive({ useHandCursor: true });
-    box.on('pointerdown', () => queueMicrotask(() => this.toggleInspector()));
-    const x0 = VIEW.x + 40;
-    const right = VIEW.x + VIEW.w - 40;
-    const I = F.inspector;
-    const name = this.label(x0, VIEW.y + 34, I.title, 18, P.bright, undefined, undefined, o);
-    this.label(name.x + name.width + 16, VIEW.y + 39, I.note, 12, P.dim, undefined, undefined, o);
-    const head = this.drawKey(x0, VIEW.y + 62, right, o) + 12;
-    const listTop = head + 24;
-
-    const deck = countCards(me.build);
-    const piles: [string, CardCount[]][] = [
-      [fill(I.hand, { count: me.hand.length }), countCards(me.hand)],
-      [fill(I.draw, { count: me.deckCount }), me.drawPile],
-      [fill(I.discard, { count: me.discardCount }), me.discardPile],
-    ];
-    const most = Math.max(1, deck.length, ...piles.map(([, cards]) => cards.length));
-    const rowH = Math.min(INSPECTOR.rowH, Math.floor((VIEW.y + VIEW.h - 14 - listTop) / most));
-    const rowY = (j: number) => listTop + j * rowH + rowH / 2;
-    const g = this.add.graphics();
-    o.add(g);
-
-    // Your deck, as a table.
-    const cell = (r: number) => x0 + INSPECTOR.cells + r * INSPECTOR.cellGap;
-    this.label(x0, head, fill(I.deck, { count: me.build.length }), 13, P.bright, undefined, undefined, o);
-    for (const r of [0, 1, 2] as RangeIndex[]) bandIcon(g, r, cell(r), head + 8, 12, hex(r === v.range ? P.bright : P.dim));
-    g.lineStyle(1, hex(P.bright));
-    g.strokeRoundedRect(cell(v.range) - INSPECTOR.cellGap / 2 + 2, head - 3, INSPECTOR.cellGap - 4, listTop + deck.length * rowH - head + 3, 4);
-    deck.forEach(({ card, count }, j) => {
-      const c = CARDS[card];
-      const cy = rowY(j);
-      this.cardSpot(`deck:${j}`, { x: x0 - 4, y: cy - rowH / 2, w: INSPECTOR.deckW - 12, h: rowH }, card, v.side, { project: false });
-      this.label(x0, cy, fill(TEXT.count, { count, card: c.name }), 13, kindColor(card) ?? P.text, undefined, undefined, o).setOrigin(0, 0.5);
-      cardGlyph(g, card, x0 + INSPECTOR.glyph, cy, P.you);
-      if (c.type === 'weapon') {
-        // A kind whose flight differs by band (kinetic) shows each band's beside its damage; any other, one badge.
-        const byBand = flightByBand(c);
-        for (const r of [0, 1, 2] as RangeIndex[]) {
-          const best = r === bestRange(c);
-          this.label(cell(r), cy, String(damageAt(c, r)), 13, best ? P.kind[c.kind!] : P.text, undefined, undefined, o).setOrigin(0.5, 0.5);
-          if (byBand) timeBadge(this, o, cell(r) + 13, cy, flightOf(c, r), P.kind[c.kind!], 6);
-        }
-        if (!byBand) timeBadge(this, o, cell(2) + INSPECTOR.cellGap, cy, flightOf(c, bestRange(c)), P.kind[c.kind!]);
-      } else if (c.type === 'tackle') {
-        for (const r of [0, 1, 2] as RangeIndex[]) {
-          if (firesAt(c, r)) tackleIcon(g, cell(r), cy, 12, hex(P.text));
-          else {
-            g.lineStyle(1.5, hex(P.off));
-            g.lineBetween(cell(r) - 4, cy + 5, cell(r) + 4, cy - 5);
-          }
-        }
-      } else {
-        this.label(cell(0) - 8, cy, TEXT.types[c.type].toUpperCase(), 12, P.dim, undefined, undefined, o).setOrigin(0, 0.5);
-      }
-    });
-
-    // The piles, one line a card.
-    const colX = x0 + INSPECTOR.deckW;
-    const colW = (right - colX) / piles.length;
-    piles.forEach(([title, cards], i) => {
-      const x = colX + i * colW;
-      this.label(x, head, title, 13, P.bright, undefined, undefined, o);
-      if (!cards.length) this.label(x, rowY(0), I.empty, 12, P.dim, undefined, undefined, o).setOrigin(0, 0.5);
-      cards.forEach(({ card, count }, j) => {
-        const cy = rowY(j);
-        this.cardSpot(`pile:${i}:${j}`, { x: x - 4, y: cy - rowH / 2, w: colW - 12, h: rowH }, card, v.side, { project: false });
-        cardGlyph(g, card, x + 5, cy, P.you);
-        this.label(x + 14, cy, fill(TEXT.count, { count, card: CARDS[card].name }), 13, kindColor(card) ?? P.text, undefined, undefined, o).setOrigin(0, 0.5);
-      });
-    });
-  }
-
-  /**
-   * The key to the icons, flowing in rows from (x0, top) to `right`. Returns where it ends.
-   */
-  private drawKey(x0: number, top: number, right: number, into: Phaser.GameObjects.Container): number {
-    const g = this.add.graphics();
-    into.add(g);
-    const ink = hex(P.text);
-    const word = (x: number, cy: number, s: string) => this.label(x, cy, s, 12, P.text, undefined, undefined, into).setOrigin(0, 0.5);
-    const counter = (kind: WeaponKind) => (x: number, cy: number) => {
-      counterIcon(g, kind, x + 6, cy, 12, hex(P.you));
-      kindIcon(g, kind, x + 17, cy, 9, hex(P.kind[kind]), 1, true);
-    };
-    const K = F.inspector.key;
-    const items: { w: number; draw: (x: number, cy: number) => void; text: string }[] = [
-      { w: 42, draw: (x, cy) => [0, 1, 2].forEach((r) => bandIcon(g, r as RangeIndex, x + 6 + r * 15, cy, 12, ink)), text: K.band },
-      {
-        w: 22,
-        draw: (x, cy) => {
-          bandIcon(g, 1, x + 6, cy, 12, ink);
-          word(x + 15, cy, K.n);
-        },
-        text: K.damage,
-      },
-      {
-        w: 14,
-        draw: (x, cy) => {
-          g.lineStyle(1, hex(P.bright));
-          g.strokeRoundedRect(x, cy - 7, 14, 14, 3);
-        },
-        text: K.here,
-      },
-      { w: 16, draw: (x, cy) => timeBadge(this, into, x + 8, cy, 1, P.text, 8, K.n), text: K.turns },
-      { w: 16, draw: (x, cy) => timeBadge(this, into, x + 8, cy, 0, P.text), text: K.now },
-      { w: 12, draw: (x, cy) => tackleIcon(g, x + 6, cy, 12, ink), text: K.tackle },
-      { w: 22, draw: counter('missile'), text: K.missile },
-      { w: 22, draw: counter('kinetic'), text: K.kinetic },
-      {
-        w: 27,
-        draw: (x, cy) => {
-          runIcon(g, x + 6, cy, 12, ink);
-          word(x + 14, cy, K.toll);
-        },
-        text: K.disengage,
-      },
-      {
-        w: 35,
-        draw: (x, cy) => {
-          kindIcon(g, 'missile', x + 5, cy, 11, ink);
-          meter(g, x + 13, cy - 3, 22, 6, 0.5, ink);
-        },
-        text: K.strength,
-      },
-    ];
-    let x = x0;
-    let cy = top + INSPECTOR.keyRow / 2;
-    for (const it of items) {
-      const t = this.label(0, 0, it.text, 12, P.dim, undefined, undefined, into).setOrigin(0, 0.5);
-      const w = it.w + 5 + t.width;
-      if (x > x0 && x + w > right) {
-        x = x0;
-        cy += INSPECTOR.keyRow;
-      }
-      it.draw(x, cy);
-      t.setPosition(x + it.w + 5, cy);
-      x += w + INSPECTOR.keyGap;
-    }
-    return cy + INSPECTOR.keyRow / 2;
   }
 
   /** The keyboard focus ring. A card in your hand draws its own, so it lifts with the card. */
