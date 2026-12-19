@@ -17,6 +17,7 @@ import {
   type WeaponKind,
 } from '../data/tuning';
 import { TEXT } from '../data/text';
+import { RANGES } from '../rules/bands';
 import { bestRange, counterCard, damageAt, flightOf } from '../rules/cards';
 import { describePilot, landsIn, pinText } from '../rules/describe';
 import { aCard, capital, fill, joinAnd, joinCommas } from '../rules/words';
@@ -42,7 +43,6 @@ export interface KindRow {
   orMove: string | null;
 }
 
-const RANGES: RangeIndex[] = [0, 1, 2];
 const H = TEXT.help;
 const F = TEXT.fight;
 
