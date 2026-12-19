@@ -6,11 +6,34 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
-import { CARDS, CARD_ORDER, HULLS, PERSONAS, TUNING, type RangeIndex } from '../src/data/tuning';
+import { CARDS, CARD_ORDER, HULLS, PERSONAS, RANGE_NAMES, TUNING, type RangeIndex } from '../src/data/tuning';
 import { getAt, setAt } from '../src/dev/tunables';
 import { bestRange, damageAt, flightOf } from '../src/rules/cards';
 import { aCard, capital, fill, joinCommas } from '../src/rules/words';
-import { causeText, cheatSheet, extractedText, kindRows, outcomeText, RESOLVE_STEPS, share } from '../src/client/screenText';
+import { EMPTY_COMMIT } from '../src/rules/encounter';
+import { asItStands, forecast } from '../src/rules/forecast';
+import { newRun, NOTHING_BANKED, type RunOutcome } from '../src/rules/run';
+import type { Encounter, TackleEffect } from '../src/rules/types';
+import { viewFor } from '../src/rules/view';
+import { pinText } from '../src/rules/describe';
+import {
+  causeText,
+  cheatSheet,
+  deckLines,
+  extractedText,
+  heldText,
+  kindRows,
+  outcomeText,
+  plateTexts,
+  RESOLVE_STEPS,
+  resultText,
+  share,
+  staticCaption,
+  statusText,
+  tackleBannerEffect,
+  wasteText,
+} from '../src/client/screenText';
+import { commit, encounter } from './fixtures';
 
 const H = TEXT.help;
 const F = TEXT.fight;
@@ -197,5 +220,122 @@ describe('the run between fights', () => {
     const T = TEXT.title;
     expect(extractedText(1, 100, true)).toBe(fill(T.extracted, { encounters: 1, haul: '100', newBest: T.newBest }));
     expect(extractedText(4, 469, false)).toBe(fill(T.extracted, { encounters: 4, haul: '469', newBest: '' }));
+  });
+});
+
+describe("the fight screen's words", () => {
+  /** Your view of a hand-built encounter: you on side 0, at Medium unless the test says. */
+  const view = (e: Encounter = encounter(1)) => viewFor(e, 0);
+  /** Their shot of `damage` landing on you this round. */
+  const landing = (damage: number) => {
+    const e = encounter(1);
+    e.shots = [{ from: 1, card: 'laser', damage, launched: 0, lands: 1 }];
+    return view(e);
+  };
+  const S = F.status;
+
+  it('captions the static with the farthest band that shows what is under it, and none where only a scan does', () => {
+    const r = TUNING.reveal.byRange;
+    expect(staticCaption(r[0])).toBe(fill(F.needs, { band: RANGE_NAMES[0] }));
+    expect(staticCaption(r[2])).toBe(fill(F.needs, { band: RANGE_NAMES[2] }));
+    expect(staticCaption(r[2] + 1)).toBeUndefined();
+  });
+
+  it('says what the status line says outside your prompt', () => {
+    const v = view();
+    expect(statusText(v, { watch: true, inRun: false, draft: null, forecast: null })).toBe(fill(S.watch, { turn: 1 }));
+    expect(statusText(v, { watch: false, inRun: true, draft: null, forecast: null })).toBe(S.waiting);
+    const over = { ...v, result: { winner: 0 as const, how: 'hull' as const, destroyed: [false, true] as [boolean, boolean], toll: [0, 0] as [number, number] } };
+    expect(statusText(over, { watch: false, inRun: true, draft: null, forecast: null })).toBe(S.overContinue);
+    expect(statusText(over, { watch: false, inRun: false, draft: null, forecast: null })).toBe(S.over);
+  });
+
+  it('warns of the damage landing this round, and what your draft lets through', () => {
+    const v = landing(4);
+    const still = statusText(v, { watch: false, inRun: true, draft: EMPTY_COMMIT, forecast: asItStands(v) });
+    expect(still).toContain(fill(S.landing, { damage: 4 }));
+    const brace = commit({ brace: true });
+    const braced = statusText(v, { watch: false, inRun: true, draft: brace, forecast: forecast(v, brace) });
+    expect(braced).toContain(fill(S.landingTake, { damage: 4, hull: 4 - TUNING.brace.shield }));
+  });
+
+  it('says a drafted disengage leaves first, at its toll', () => {
+    const v = view();
+    const draft = commit({ disengage: true });
+    expect(statusText(v, { watch: false, inRun: true, draft, forecast: null })).toBe(fill(S.disengaging, { turn: 1, toll: v.disengage.toll }));
+  });
+
+  it('warns of energy the cap will take, only while a card in hand could still spend it', () => {
+    const v = view(encounter(1, { hand: ['laser'], energy: TUNING.energyMax }));
+    const lost = TUNING.energyMax + TUNING.energyPerTurn - TUNING.energyMax;
+    expect(wasteText(v, EMPTY_COMMIT)).toBe(fill(S.waste, { energy: lost }));
+    expect(wasteText(v, commit({ cards: [0] }))).toBe('');
+    expect(wasteText(view(encounter(1, { hand: ['laser'], energy: 0 })), EMPTY_COMMIT)).toBe('');
+  });
+
+  it('says what Tackle holds a ship with, and leaves the Web cost and the pin unsaid under a Scrambler', () => {
+    const none: TackleEffect = { web: 0, tractor: 0, scramble: false };
+    const whose = TEXT.tackle.your;
+    expect(heldText(none, whose)).toBe('');
+    const webbed = heldText({ ...none, web: 2 }, whose);
+    expect(webbed.startsWith(fill(F.held.webCost, { web: 2 }))).toBe(true);
+    if (pinText(whose)) expect(webbed).toContain(pinText(whose));
+    expect(heldText({ web: 2, tractor: 0, scramble: true }, whose)).toBe([F.held.web, F.held.scrambler].join(' · '));
+  });
+
+  it("words a Tackle card's effect for the banner", () => {
+    expect(tackleBannerEffect('scrambler')).toBe(F.tackled.scrambler);
+    expect(tackleBannerEffect('tractor')).toBe(fill(F.tackled.tractor, { bands: CARDS.tractor.tractor! }));
+    expect(tackleBannerEffect('web')).toBe(fill(F.tackled.web, { web: CARDS.web.web! }));
+  });
+
+  it("plates a commit's base actions in the order they resolve, a disengage alone, and an empty commit as nothing", () => {
+    const W = F.plates;
+    expect(plateTexts(commit({ thrust: 1, brace: true, cards: [0] }), true)).toEqual([W.redraw, W.in, fill(W.brace, { shield: TUNING.brace.shield })]);
+    expect(plateTexts(commit({ disengage: true, thrust: -1 }), true)).toEqual([W.disengage]);
+    expect(plateTexts(commit(), false)).toEqual([W.nothing]);
+    expect(plateTexts(commit({ cards: [0] }), false)).toEqual([]);
+  });
+
+  it('lists their deck a line a card, in card order', () => {
+    const lines = deckLines(['railgun', 'laser', 'railgun']);
+    const order = (id: string) => CARD_ORDER.indexOf(id as never);
+    expect(lines.map((l) => l.id)).toEqual(['railgun', 'laser'].sort((a, b) => order(a) - order(b)));
+    expect(lines.find((l) => l.id === 'railgun')!.line).toBe(fill(F.deckLine, { card: CARDS.railgun.name, count: 2 }));
+  });
+
+  describe('the result box', () => {
+    const R = F.result;
+    const ended = (result: Encounter['result']) => {
+      const e = encounter(1);
+      e.result = result;
+      return view(e);
+    };
+    const outcome = (o: Partial<RunOutcome>): RunOutcome => ({ kind: 'kill', hullLost: 0, paid: 0, lost: 0, ...o });
+    const run = newRun(NOTHING_BANKED, 1);
+
+    it('says a kill pays the haul, and offers its loot', () => {
+      const v = ended({ winner: 0, how: 'hull', destroyed: [false, true], toll: [0, 0] });
+      const { title, lines } = resultText(v, { run: { ...run, loot: ['laser'] }, outcome: outcome({ paid: 100 }), watch: false });
+      expect(title).toBe(R.killed);
+      expect(lines).toEqual([fill(R.winPaid, { paid: 100 }), R.noPilot, R.loot]);
+    });
+
+    it('says who disengaged and what it cost, and that a run gets no haul from it', () => {
+      const theyRan = ended({ winner: 0, how: 'disengage', destroyed: [false, false], toll: [0, 2] });
+      expect(resultText(theyRan, { run, outcome: null, watch: false })).toEqual({
+        title: R.theyRan,
+        lines: [fill(R.theyPaid, { toll: 2, noHaul: R.noHaul }), R.noPilot],
+      });
+      const youRan = ended({ winner: 1, how: 'disengage', destroyed: [false, false], toll: [3, 0] });
+      expect(resultText(youRan, { run: null, outcome: null, watch: true }).lines).toEqual([fill(R.youPaid, { toll: 3 }), R.noPilot, R.watchNext]);
+    });
+
+    it('says the run is over when you are destroyed, and the haul it lost', () => {
+      const v = ended({ winner: 1, how: 'hull', destroyed: [true, false], toll: [0, 0] });
+      const { title, lines } = resultText(v, { run: { ...run, status: 'destroyed' }, outcome: outcome({ kind: 'destroyed', lost: 130 }), watch: false });
+      expect(title).toBe(R.lost);
+      expect(lines.at(-1)).toBe(fill(R.runOver, { haulLost: fill(R.haulLost, { haul: 130 }) }));
+    });
   });
 });

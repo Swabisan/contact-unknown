@@ -43,7 +43,7 @@ export function describePlayed(p: Played): string {
 }
 
 /** What a Tackle card does to the ship it lands on, for the log. */
-function tackleText(id: CardId): string {
+function tackleLogEffect(id: CardId): string {
   const c = CARDS[id];
   if (c.scramble) return TEXT.log.scrambled;
   if (c.tractor) return fill(TEXT.log.tractored, { bands: c.tractor });
@@ -86,7 +86,7 @@ export function describeEvent(ev: GameEvent): { actor: Side | null; text: string
       // A shot that lands at once (energy, kinetic at Close): its hit or dodge line says it all.
       return ev.lands > ev.turn ? { actor: ev.side, text: fill(L.launched, { card: name(ev.card), damage: ev.damage, lands: ev.lands }) } : null;
     case 'tackled':
-      return { actor: ev.side, text: fill(L.tackled, { card: name(ev.card), effect: tackleText(ev.card) }) };
+      return { actor: ev.side, text: fill(L.tackled, { card: name(ev.card), effect: tackleLogEffect(ev.card) }) };
     case 'revealed':
       return { actor: ev.side, text: fill(L.revealed, { played: describePlayed(ev.played) }) };
     case 'rangeHeld':

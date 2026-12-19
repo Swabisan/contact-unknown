@@ -15,7 +15,6 @@ import { captainFor } from '../ai/captain';
 import { TEXT } from '../data/text';
 import {
   CARDS,
-  CARD_ORDER,
   HULLS,
   MUSIC,
   RANGE_NAMES,
@@ -30,7 +29,7 @@ import {
   type WeaponKind,
 } from '../data/tuning';
 import { bestRange, counters, damageAt, firesAt, flightByBand, flightOf, launchDamage, rangesOf } from '../rules/cards';
-import { cardText, describePilot, pilotTag, pinText } from '../rules/describe';
+import { cardText, pilotTag } from '../rules/describe';
 import { runEncounter, type Controller } from '../rules/driver';
 import { EMPTY_COMMIT, commitCost, newEncounter, rollNpc, validateCommit, type Combatant } from '../rules/encounter';
 import { asItStands, forecast, type Forecast, type Why } from '../rules/forecast';
@@ -48,7 +47,6 @@ import {
   type CardCount,
   type ShotView,
   type Side,
-  type TackleEffect,
 } from '../rules/types';
 import { countCards } from '../rules/view';
 import { fill, joinCommas } from '../rules/words';
@@ -85,7 +83,7 @@ import {
 import { LocalController, type Pending } from './LocalController';
 import { drawCardBack, drawShotMark } from './marks';
 import { drawProjection, type Play, type Stage } from './projection';
-import { resolvingText } from './screenText';
+import { deckLines, heldText, plateTexts, resultText, staticCaption, statusText, tackleBannerEffect } from './screenText';
 import { Effects, fixed, type Anchor, type Tint } from './fx';
 import { bend, bounds, lerp, rand, toward, type Point, type Rect } from './geometry';
 import { FONT, bandBox, bandIcon, counterIcon, kindIcon, meter, runIcon, tackleIcon, timeBadge } from './icons';
@@ -102,11 +100,6 @@ import type { Next } from './ui';
 const F = TEXT.fight;
 /** Why you can't disengage, under your hand. */
 const BLOCKED: Record<DisengageBlock, string> = F.refused;
-/** The caption on the static over what your sensors don't show yet: the farthest band that shows it, or none where only a scan does. */
-function needs(level: number): string | undefined {
-  const band = ([0, 1, 2] as RangeIndex[]).find((r) => TUNING.reveal.byRange[r] >= level);
-  return band === undefined ? undefined : fill(F.needs, { band: RANGE_NAMES[band] });
-}
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -1086,7 +1079,7 @@ export class EncounterScene extends Phaser.Scene {
     this.threat(e.threat, this.fc?.threat ?? e.threat, them);
     const seen = joinCommas(F.reveals.slice(0, v.revealLevel));
     this.label(24, 40, fill(F.sensors, { level: v.revealLevel, max: TUNING.reveal.max, band: RANGE_NAMES[v.range], seen }), 12, P.intel);
-    const held = tackleText(e.tackle, TEXT.tackle.their);
+    const held = heldText(e.tackle, TEXT.tackle.their);
     if (held) this.label(560, 40, fill(F.onThem, { tackle: held }), 12, P.you, 380);
 
     // Their deck list, left: framed in intel pink once the sensors show it. Their cards fire from the
@@ -1097,13 +1090,13 @@ export class EncounterScene extends Phaser.Scene {
     this.label(28, 68, F.deckList, 12, e.deckList ? P.intel : P.dim);
     const foe = other(v.side);
     if (e.deckList) {
-      countLines(e.deckList).forEach(({ id, line }, i) => {
+      deckLines(e.deckList).forEach(({ id, line }, i) => {
         const cy = 96 + i * 19;
         this.deckLine(id, line, 28, cy, 180, fire.range, moved);
         if (!this.inspecting) this.cardSpot(`list:${i}`, { x: 24, y: cy - 9, w: 188, h: 18 }, id, foe);
       });
     } else {
-      this.staticBlock(28, 88, 180, 244, needs(TUNING.reveal.deckList));
+      this.staticBlock(28, 88, 180, 244, staticCaption(TUNING.reveal.deckList));
       this.hidden.push({ x: 28, y: 88, w: 180, h: 244, level: TUNING.reveal.deckList });
     }
 
@@ -1114,7 +1107,7 @@ export class EncounterScene extends Phaser.Scene {
       if (e.hand) {
         this.miniCard(e.hand[i], x, 354, 116, 46, fire.range, moved);
         if (!this.inspecting) this.cardSpot(`them:${i}`, { x, y: 354, w: 116, h: 46 }, e.hand[i], foe);
-      } else this.staticBlock(x, 354, 116, 46, i === 0 ? needs(TUNING.reveal.hand) : undefined);
+      } else this.staticBlock(x, 354, 116, 46, i === 0 ? staticCaption(TUNING.reveal.hand) : undefined);
     }
     if (!e.hand && e.handCount) this.hidden.push({ x: 70, y: 354, w: e.handCount * 122 - 6, h: 46, level: TUNING.reveal.hand });
     this.label(690, 352, F.energy, 12, e.energy === null ? P.dim : P.intel);
@@ -1463,7 +1456,8 @@ export class EncounterScene extends Phaser.Scene {
     this.button('btn:deck', 744, top + 5, 192, fill(F.deck, { deck: me.deckCount, discard: me.discardCount }), this.inspecting ? 'on' : 'idle', () =>
       this.toggleInspector(), 26, 12);
 
-    this.label(24, top + 34, this.statusText(v), 13, P.bright, 910);
+    const status = statusText(v, { watch: this.watch, inRun: !!this.run, draft: p ? this.draft() : null, forecast: this.fc });
+    this.label(24, top + 34, status, 13, P.bright, 910);
 
     const inHand = this.syncHand(v, spend);
     if (p && inHand === 0) this.label(HAND.x, top + HAND.top + 60, F.noCards, 15, P.dim);
@@ -1476,7 +1470,7 @@ export class EncounterScene extends Phaser.Scene {
       t.setX(PANEL.x + PANEL.w - 12 - t.width);
       room = t.x - 24 - 16;
     }
-    const held = tackleText(me.tackle, TEXT.tackle.your);
+    const held = heldText(me.tackle, TEXT.tackle.your);
     const when = v.phase === 'commit' ? F.thisTurn : F.nextTurn;
     let warning: Phaser.GameObjects.Text | null = null;
     if (this.flash) warning = this.label(24, top + 214, this.flash, 13, P.bright, room);
@@ -1512,38 +1506,6 @@ export class EncounterScene extends Phaser.Scene {
       const left = this.disengaging ? undefined : fill(F.energyLeft, { energy: me.energy - spend });
       this.button('btn:primary', 738, by, 198, this.disengaging ? F.commitDisengage : F.commit, 'main', () => this.primary(), 44, 15, left);
     }
-  }
-
-  private statusText(v: PlayerView): string {
-    const p = this.pending;
-    const S = F.status;
-    if (this.watch) return fill(S.watch, { turn: v.turn });
-    if (v.result) return this.run ? S.overContinue : S.over;
-    if (!p) {
-      if (v.phase === 'commit') return S.waiting;
-      return resolvingText();
-    }
-    // What lands on you this turn, and what of it your draft lets through to the hull (forecast).
-    const landing = v.incoming.flatMap((s, i) => (s.landsIn === 0 ? [{ damage: s.damage, hull: this.fc?.incoming[i]?.hull ?? s.damage }] : []));
-    const lands = landing.reduce((a, s) => a + s.damage, 0);
-    const take = landing.reduce((a, s) => a + s.hull, 0);
-    const warn = !landing.length ? '' : take === lands ? fill(S.landing, { damage: lands }) : fill(S.landingTake, { damage: lands, hull: take });
-    if (this.disengaging) return fill(S.disengaging, { turn: v.turn, toll: v.disengage.toll });
-    return fill(S.turn, { turn: v.turn, landing: warn, waste: this.wasteText(v) });
-  }
-
-  /**
-   * A warning when the drafted commit leaves energy the cap will take next turn while a card in
-   * hand could still spend it; '' otherwise. Energy kept back under the cap is a choice, not waste.
-   */
-  private wasteText(v: PlayerView): string {
-    const me = v.me;
-    const draft = this.draft();
-    const left = me.energy - commitCost(me.hand, draft, me.tackle);
-    const lost = left + TUNING.energyPerTurn - TUNING.energyMax;
-    if (lost <= 0) return '';
-    const playable = me.hand.some((_, i) => !this.picked.has(i) && !validateCommit(me, { ...draft, cards: [...this.picked, i] }, v.disengage.blocked));
-    return playable ? fill(F.status.waste, { energy: lost }) : '';
   }
 
   private drawLog(v: PlayerView) {
@@ -1619,31 +1581,7 @@ export class EncounterScene extends Phaser.Scene {
     const me = v.side;
     const them = other(me);
     const run = this.watch ? null : this.run;
-    const o = this.outcome;
-    let title: string;
-    const lines: string[] = [];
-    const R = F.result;
-    if (r.how === 'hull') {
-      title = r.winner === null ? R.mutual : r.winner === me ? R.killed : R.lost;
-      const won = o?.paid ? fill(R.winPaid, { paid: o.paid }) : R.win;
-      lines.push(r.winner === me ? won : r.winner === null ? R.bothZero : R.destroyed);
-    } else if (r.how === 'disengage') {
-      const leaver = r.winner === me ? them : me;
-      title = leaver === me ? R.youRan : R.theyRan;
-      const won = fill(R.theyPaid, { toll: r.toll[them], noHaul: run ? R.noHaul : '' });
-      lines.push(leaver === me ? fill(R.youPaid, { toll: r.toll[me] }) : won);
-    } else {
-      title = R.bothRan;
-      lines.push(fill(R.bothPaid, { toll: r.toll[me] }));
-    }
-    lines.push(v.enemy.pilot ? fill(R.pilot, { pilot: describePilot(v.enemy.pilot) }) : R.noPilot);
-    if (run?.status === 'destroyed') {
-      lines.push(fill(R.runOver, { haulLost: o?.lost ? fill(R.haulLost, { haul: o.lost }) : '' }));
-    } else if (run?.loot) {
-      lines.push(R.loot);
-    } else if (this.watch) {
-      lines.push(R.watchNext);
-    }
+    const { title, lines } = resultText(v, { run, outcome: this.outcome, watch: this.watch });
 
     // The box and its title in the winner's color: yours, theirs, or neither; danger red if your hull is gone.
     const lost = r.how === 'hull' && r.winner === them;
@@ -2370,7 +2308,7 @@ export class EncounterScene extends Phaser.Scene {
         return beat;
       case 'tackled':
         this.sfx.play('tackle');
-        if (ev.target === me) this.banner(fill(F.moments.tackledYou, { card: CARDS[ev.card].name.toUpperCase(), effect: tackleOf(ev.card) }), them);
+        if (ev.target === me) this.banner(fill(F.moments.tackledYou, { card: CARDS[ev.card].name.toUpperCase(), effect: tackleBannerEffect(ev.card) }), them);
         else this.effects.net(this.onShip(), { ...tint(P.you), ms: UI_TIMING.fx.netMs, ...this.shieldSize() });
         return beat;
       case 'shotDown':
@@ -3056,51 +2994,6 @@ const beamWidth = (id: CardId) => 2 + (CARDS[id].damage ?? 0) * 0.5;
 
 /** Whether a card works at a band: every weapon does, Tackle only where it reaches, other cards anywhere. */
 const reaches = (c: CardDef, r: RangeIndex) => rangesOf(c).length === 0 || firesAt(c, r);
-
-/**
- * What Tackle is doing to a ship, or '' if none: each card's effect, then what any of them does to
- * `whose` moves (pinText). A Scrambled ship can't Thrust or move unless a Jammer breaks every
- * Tackle on it, so under a Scrambler the Web's cost and the pin go unsaid.
- */
-function tackleText(t: TackleEffect, whose: string): string {
-  const H = F.held;
-  const parts: string[] = [];
-  if (t.web) parts.push(t.scramble ? H.web : fill(H.webCost, { web: t.web }));
-  if (t.tractor) parts.push(fill(H.tractor, { bands: t.tractor }));
-  if (t.scramble) parts.push(H.scrambler);
-  else if (parts.length && pinText(whose)) parts.push(pinText(whose));
-  return parts.join(' · ');
-}
-
-/** What a Tackle card does to the ship it lands on. */
-function tackleOf(id: CardId): string {
-  const c = CARDS[id];
-  if (c.scramble) return F.tackled.scrambler;
-  if (c.tractor) return fill(F.tackled.tractor, { bands: c.tractor });
-  return fill(F.tackled.web, { web: c.web ?? 0 });
-}
-
-/** "Railgun ×2" lines in card order. */
-function countLines(cards: CardId[]): { id: CardId; line: string }[] {
-  const counts = new Map<CardId, number>();
-  for (const id of cards) counts.set(id, (counts.get(id) ?? 0) + 1);
-  return [...counts.entries()]
-    .sort(([a], [b]) => CARD_ORDER.indexOf(a) - CARD_ORDER.indexOf(b))
-    .map(([id, n]) => ({ id, line: fill(F.deckLine, { card: CARDS[id].name, count: n }) }));
-}
-
-/** The plates for a commit's base actions in the face-off, in the order they resolve; NOTHING for an empty commit. */
-function plateTexts(c: { cards: unknown[]; thrust: -1 | 0 | 1; brace: boolean; disengage: boolean }, redrew: boolean): string[] {
-  const W = F.plates;
-  if (c.disengage) return [W.disengage];
-  const out: string[] = [];
-  if (redrew) out.push(W.redraw);
-  if (c.thrust === 1) out.push(W.in);
-  if (c.thrust === -1) out.push(W.out);
-  if (c.brace) out.push(fill(W.brace, { shield: TUNING.brace.shield }));
-  if (!out.length && !c.cards.length) out.push(W.nothing);
-  return out;
-}
 
 /** What the forecast says a shot landing on you does, when your draft changes it from a plain hit; null when it doesn't. */
 function changed(l: Landing | null): Landing | null {

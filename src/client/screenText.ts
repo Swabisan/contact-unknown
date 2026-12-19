@@ -1,6 +1,6 @@
 /**
- * The words on the run's screens: the how-to-play panel (a cheat sheet), what destroyed you, and
- * what a fight did to the run. The sentences are src/data/text.ts's; their numbers come from tuning.ts, as cardText
+ * The words on the screens: the how-to-play panel (a cheat sheet), what destroyed you, what a fight
+ * did to the run, and the fight screen's status line, result box, plates and Tackle warnings. The sentences are src/data/text.ts's; their numbers come from tuning.ts, as cardText
  * fills a card's text (src/rules/describe.ts), so the words follow any change to the numbers.
  * Plain text with no Phaser, so tests can read it.
  */
@@ -8,6 +8,7 @@ import {
   CARDS,
   CARD_ORDER,
   HULLS,
+  RANGE_NAMES,
   RUN,
   TUNING,
   WEAPON_KINDS,
@@ -20,9 +21,13 @@ import { TEXT } from '../data/text';
 import { RANGES } from '../rules/bands';
 import { bestRange, counterCard, damageAt, flightOf } from '../rules/cards';
 import { describePilot, landsIn, pinText } from '../rules/describe';
+import { commitCost, validateCommit } from '../rules/encounter';
+import type { Forecast } from '../rules/forecast';
+import { sum } from '../rules/math';
+import { countCards } from '../rules/view';
 import { aCard, capital, fill, joinAnd, joinCommas } from '../rules/words';
-import type { RunOutcome } from '../rules/run';
-import type { Pilot, ShotView } from '../rules/types';
+import type { Run, RunOutcome } from '../rules/run';
+import { other, type Commit, type Pilot, type PlayerView, type ShotView, type TackleEffect } from '../rules/types';
 
 /** One weapon kind's row of the how-to-play table. */
 export interface KindRow {
@@ -266,4 +271,122 @@ export function extractedText(encounters: number, haul: number, newBest: boolean
 /** A score or a haul: 1,230. */
 export function amount(n: number): string {
   return Math.round(n).toLocaleString('en-US');
+}
+
+// ── The fight screen ─────────────────────────────────────────────────
+
+/** The caption on the static over what your sensors don't show yet: the farthest band that shows it, or none where only a scan does. */
+export function staticCaption(level: number): string | undefined {
+  const band = RANGES.find((r) => TUNING.reveal.byRange[r] >= level);
+  return band === undefined ? undefined : fill(F.needs, { band: RANGE_NAMES[band] });
+}
+
+/**
+ * The status line over your hand. `draft`: the commit you're drafting while your prompt is up, null
+ * otherwise; `forecast`: what it would do if the enemy holds still.
+ */
+export function statusText(v: PlayerView, o: { watch: boolean; inRun: boolean; draft: Commit | null; forecast: Forecast | null }): string {
+  const S = F.status;
+  if (o.watch) return fill(S.watch, { turn: v.turn });
+  if (v.result) return o.inRun ? S.overContinue : S.over;
+  if (!o.draft) {
+    if (v.phase === 'commit') return S.waiting;
+    return resolvingText();
+  }
+  // What lands on you this turn, and what of it your draft lets through to the hull (forecast).
+  const landing = v.incoming.flatMap((s, i) => (s.landsIn === 0 ? [{ damage: s.damage, hull: o.forecast?.incoming[i]?.hull ?? s.damage }] : []));
+  const lands = sum(landing.map((s) => s.damage));
+  const take = sum(landing.map((s) => s.hull));
+  const warn = !landing.length ? '' : take === lands ? fill(S.landing, { damage: lands }) : fill(S.landingTake, { damage: lands, hull: take });
+  if (o.draft.disengage) return fill(S.disengaging, { turn: v.turn, toll: v.disengage.toll });
+  return fill(S.turn, { turn: v.turn, landing: warn, waste: wasteText(v, o.draft) });
+}
+
+/**
+ * A warning when the drafted commit leaves energy the cap will take next turn while a card in
+ * hand could still spend it; '' otherwise. Energy kept back under the cap is a choice, not waste.
+ */
+export function wasteText(v: PlayerView, draft: Commit): string {
+  const me = v.me;
+  const left = me.energy - commitCost(me.hand, draft, me.tackle);
+  const lost = left + TUNING.energyPerTurn - TUNING.energyMax;
+  if (lost <= 0) return '';
+  const playable = me.hand.some((_, i) => !draft.cards.includes(i) && !validateCommit(me, { ...draft, cards: [...draft.cards, i] }, v.disengage.blocked));
+  return playable ? fill(F.status.waste, { energy: lost }) : '';
+}
+
+/**
+ * What Tackle is holding a ship with, or '' if nothing: each card's effect, then what any of them does
+ * to `whose` moves (pinText). A Scrambled ship can't Thrust or move unless a Jammer breaks every
+ * Tackle on it, so under a Scrambler the Web's cost and the pin go unsaid.
+ */
+export function heldText(t: TackleEffect, whose: string): string {
+  const H = F.held;
+  const parts: string[] = [];
+  if (t.web) parts.push(t.scramble ? H.web : fill(H.webCost, { web: t.web }));
+  if (t.tractor) parts.push(fill(H.tractor, { bands: t.tractor }));
+  if (t.scramble) parts.push(H.scrambler);
+  else if (parts.length && pinText(whose)) parts.push(pinText(whose));
+  return parts.join(' · ');
+}
+
+/** What a Tackle card does to the ship it lands on, in the banner's words (describe.ts words it for the log). */
+export function tackleBannerEffect(id: CardId): string {
+  const c = CARDS[id];
+  if (c.scramble) return F.tackled.scrambler;
+  if (c.tractor) return fill(F.tackled.tractor, { bands: c.tractor });
+  return fill(F.tackled.web, { web: c.web ?? 0 });
+}
+
+/** The plates for a commit's base actions in the face-off, in the order they resolve; NOTHING for an empty commit. */
+export function plateTexts(c: { cards: readonly unknown[]; thrust: -1 | 0 | 1; brace: boolean; disengage: boolean }, redrew: boolean): string[] {
+  const W = F.plates;
+  if (c.disengage) return [W.disengage];
+  const out: string[] = [];
+  if (redrew) out.push(W.redraw);
+  if (c.thrust === 1) out.push(W.in);
+  if (c.thrust === -1) out.push(W.out);
+  if (c.brace) out.push(fill(W.brace, { shield: TUNING.brace.shield }));
+  if (!out.length && !c.cards.length) out.push(W.nothing);
+  return out;
+}
+
+/** Their deck list's lines, "Railgun ×2", in card order. */
+export function deckLines(cards: readonly CardId[]): { id: CardId; line: string }[] {
+  return countCards(cards).map(({ card, count }) => ({ id: card, line: fill(F.deckLine, { card: CARDS[card].name, count }) }));
+}
+
+/**
+ * How a fight ended, for the result box: its title, then what it did to you and the run, a line each.
+ * `run`: the run the fight belongs to, null outside one; `outcome`: what the fight did to it.
+ */
+export function resultText(v: PlayerView, o: { run: Run | null; outcome: RunOutcome | null; watch: boolean }): { title: string; lines: string[] } {
+  const r = v.result!;
+  const me = v.side;
+  const them = other(me);
+  const R = F.result;
+  let title: string;
+  const lines: string[] = [];
+  if (r.how === 'hull') {
+    title = r.winner === null ? R.mutual : r.winner === me ? R.killed : R.lost;
+    const won = o.outcome?.paid ? fill(R.winPaid, { paid: o.outcome.paid }) : R.win;
+    lines.push(r.winner === me ? won : r.winner === null ? R.bothZero : R.destroyed);
+  } else if (r.how === 'disengage') {
+    const leaver = r.winner === me ? them : me;
+    title = leaver === me ? R.youRan : R.theyRan;
+    const won = fill(R.theyPaid, { toll: r.toll[them], noHaul: o.run ? R.noHaul : '' });
+    lines.push(leaver === me ? fill(R.youPaid, { toll: r.toll[me] }) : won);
+  } else {
+    title = R.bothRan;
+    lines.push(fill(R.bothPaid, { toll: r.toll[me] }));
+  }
+  lines.push(v.enemy.pilot ? fill(R.pilot, { pilot: describePilot(v.enemy.pilot) }) : R.noPilot);
+  if (o.run?.status === 'destroyed') {
+    lines.push(fill(R.runOver, { haulLost: o.outcome?.lost ? fill(R.haulLost, { haul: o.outcome.lost }) : '' }));
+  } else if (o.run?.loot) {
+    lines.push(R.loot);
+  } else if (o.watch) {
+    lines.push(R.watchNext);
+  }
+  return { title, lines };
 }
