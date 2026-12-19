@@ -4,7 +4,8 @@
  * START RUN offers the tutorial), ship, loot, jump, extract (the jump's stash step) or destroyed.
  * Their choices lead on through the other samples, so the whole loop can be clicked through by
  * mouse or keys: title → ship → a real fight, loot → jump → fight on → destroyed → ship, or jump →
- * extract → stash → title. ?seed=<n> rolls different decks. ?screen=tutorial&step=N opens the
+ * extract → stash → title. ?screen=hyperspace plays the jump a live server's queue runs behind
+ * (slice 24), its queue answering after a few seconds, then opens a fight. ?seed=<n> rolls different decks. ?screen=tutorial&step=N opens the
  * guided first fight at step N (from 0), the steps before it played by themselves; leaving it goes
  * to the title, finishing it to the ship screen. Dev only: the release build never loads this file.
  */
@@ -16,6 +17,7 @@ import { lootOffer, shipChoices } from '../rules/run';
 import type { DestroyedData } from './DestroyedScene';
 import type { EncounterData } from './EncounterScene';
 import { ghosts } from './ghosts';
+import type { HyperspaceData } from './HyperspaceScene';
 import type { JumpData } from './JumpScene';
 import type { ShipData } from './ShipScene';
 import type { LootData } from './LootScene';
@@ -103,6 +105,16 @@ export function sampleScreen(name: string): Next | null {
     return { key: 'loot', data };
   };
 
+  // The jump to a fight, as a live server's queue runs it: the sample queue answers after `queueMs`, and the drop-out begins at once.
+  const hyperspace = (): Next => {
+    const queueMs = 4000;
+    const data: HyperspaceData = {
+      hullClass: 'frigate',
+      wait: () => new Promise((settle) => setTimeout(() => settle({ dropIn: 0, next: fight }), queueMs)),
+    };
+    return { key: 'hyperspace', data };
+  };
+
   // The jump's sample outcome: the enemy disengaged and the fight cost 3 hull, in the jump screen's own words.
   const ranOff = outcomeText({ kind: 'enemyRan', hullLost: 3, paid: 0, lost: 0 });
   switch (name) {
@@ -122,6 +134,8 @@ export function sampleScreen(name: string): Next | null {
       return jump([...you.cards, stash], ranOff, true);
     case 'destroyed':
       return destroyed();
+    case 'hyperspace':
+      return hyperspace();
     default:
       return null;
   }

@@ -489,6 +489,22 @@ export const UI_TIMING = {
     explodeHoldMs: 700, // how long the result waits for the explosion
   },
   // The screens around the fights: title, loot, jump, destroyed, and the how-to-play panel (src/client/ui.ts).
+  // The hyperspace jump between fights with a live server (src/client/HyperspaceScene.ts): it holds its
+  // stretch for as long as the queue runs, and drops out only once the fight's start is known.
+  jump: {
+    leaveMs: 1600, // your drive charging and the stars streaking, until the flash into hyperspace
+    minStretchMs: 600, // the shortest stretch of hyperspace, when the queue answers at once
+    dropMs: 1500, // dropping out: the tunnel rushes, a flash, the stars snap back to points
+    ringMs: 230, // a ring of the tunnel passes this often
+    ringLifeMs: 1900, // one ring, from the screen's edge to the vanishing point behind your ship
+    fadeMs: 300, // the fade to the fight at the end
+    flashMs: 380, // the flash into hyperspace, dying away
+    waveMs: 700, // the ring of light that runs out from your ship at each flash
+    dashMs: 900, // a dash of light, from the screen's edge to the vanishing point (quicker than a ring)
+    rushMs: 900, // how far ahead the tunnel races as you drop out, in its own time
+    pulseMs: 1000, // your drive's glow swelling and dimming in hyperspace
+    flashAt: 0.45, // where in the drop-out the flash and the thump come, as a share of dropMs
+  },
   screens: {
     fadeMs: 250, // a screen fading in from the page color
     inputDelayMs: 350, // a new screen ignores keys and clicks this long, so a press meant for the last screen doesn't choose on this one
@@ -562,6 +578,8 @@ const SOUND_TABLE = {
   deal: { from: 1800, to: 1100, ms: 45, noise: 0.6, volume: 0.06 }, // a card landing in your hand
   flip: { from: 500, to: 1300, ms: 90, noise: 0.5, volume: 0.12 }, // one of their cards turning face-up
   threat: { from: 120, to: 50, ms: 320, noise: 0.35, volume: 0.35 }, // one of their weapons turning face-up
+  jumpDrive: { from: 55, to: 330, ms: 1400, noise: 0.3, volume: 0.22, wave: 'sawtooth', bright: 2, body: 0.7, hold: 200, drive: 0.25, echo: 0.25, duck: 0.35 }, // your drive spooling up into the hyperspace jump
+  jumpDrop: { from: 150, to: 30, ms: 700, noise: 0.6, volume: 0.45, wave: 'sine', bright: 2, click: 0.9, body: 1, hold: 30, drive: 0.4, echo: 0.4, duck: 0.6 }, // dropping out of hyperspace: a thump
 } satisfies Record<string, SoundDef>;
 export type SoundId = keyof typeof SOUND_TABLE;
 export const SOUNDS: Record<SoundId, SoundDef> = SOUND_TABLE;

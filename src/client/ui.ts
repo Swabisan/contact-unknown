@@ -26,7 +26,7 @@ import { Starfield, type Sky } from './starfield';
 export const SCREEN = { w: 1280, h: 720 };
 
 /** The scenes, by key. */
-export type SceneKey = 'boot' | 'title' | 'ship' | 'encounter' | 'help' | 'loot' | 'jump' | 'destroyed';
+export type SceneKey = 'boot' | 'title' | 'ship' | 'hyperspace' | 'encounter' | 'help' | 'loot' | 'jump' | 'destroyed';
 
 /** Where a choice leads: the scene to open, and the data it opens with. */
 export interface Next {

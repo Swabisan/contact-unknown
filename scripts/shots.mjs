@@ -42,7 +42,7 @@ const MAX_TURNS = 60; // with --turns end: an encounter still going by then is s
  * The screens that ?screen= opens with sample data (src/client/sampleScreens.ts): the screens between
  * fights, and the guided first fight at a step (--query step=N).
  */
-const SCREENS = ['title', 'first', 'ship', 'loot', 'jump', 'extract', 'destroyed', 'tutorial'];
+const SCREENS = ['title', 'first', 'ship', 'loot', 'jump', 'extract', 'destroyed', 'tutorial', 'hyperspace'];
 
 /** WebDriver's codes for keys that aren't one character (WebDriver, "Keyboard actions"). */
 const KEY_CODES = {
