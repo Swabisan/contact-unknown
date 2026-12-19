@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/24-live-pvp-client
 worktree: .worktrees/24-live-pvp-client
 port: 5197
 started: 2026-12-19
+merged: 2026-12-19
 ---
 # A run's next fight can be another player, played live from the jump screen
 
