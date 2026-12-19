@@ -409,6 +409,9 @@ export const TEXT = {
       haulLost: ', and its haul of {haul} is lost',
       loot: 'Take a card from its wreck, then jump.',
       watchNext: 'Next encounter in a moment.',
+      /** Live PvP: your connection to the server dropped before the fight ended. For you it ends as a disengage with no toll. */
+      connectionLost: '[write: the result box title: your connection was lost]',
+      connectionLostLine: '[write: the fight ends for you as if you disengaged, with no toll and no winner; your run goes on with the hull you had]',
     },
 
     /** The log column. Each line is the turn, who acted, and the line (log, below). */

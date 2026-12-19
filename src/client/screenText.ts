@@ -371,16 +371,21 @@ export function deckLines(cards: readonly CardId[]): { id: CardId; line: string 
 
 /**
  * How a fight ended, for the result box: its title, then what it did to you and the run, a line each.
- * `run`: the run the fight belongs to, null outside one; `outcome`: what the fight did to it.
+ * `run`: the run the fight belongs to, null outside one; `outcome`: what the fight did to it; `lost`:
+ * a live fight your connection dropped out of.
  */
-export function resultText(v: PlayerView, o: { run: Run | null; outcome: RunOutcome | null; watch: boolean }): { title: string; lines: string[] } {
+export function resultText(v: PlayerView, o: { run: Run | null; outcome: RunOutcome | null; watch: boolean; lost?: boolean }): { title: string; lines: string[] } {
   const r = v.result!;
   const me = v.side;
   const them = other(me);
   const R = F.result;
   let title: string;
   const lines: string[] = [];
-  if (r.how === 'hull') {
+  if (o.lost) {
+    // Live PvP: your connection dropped, and the fight ended for you as a free disengage (lostEnd).
+    title = R.connectionLost;
+    lines.push(R.connectionLostLine);
+  } else if (r.how === 'hull') {
     title = r.winner === null ? R.mutual : r.winner === me ? R.killed : R.lost;
     const won = o.outcome?.paid ? fill(R.winPaid, { paid: o.outcome.paid }) : R.win;
     lines.push(r.winner === me ? won : r.winner === null ? R.bothZero : R.destroyed);

@@ -26,14 +26,16 @@ import {
   type RangeIndex,
 } from '../data/tuning';
 import { pilotTag } from '../rules/describe';
-import { runEncounter, type Controller } from '../rules/driver';
+import { runEncounter, type Controller, type Step } from '../rules/driver';
 import { EMPTY_COMMIT, commitCost, newEncounter, rollNpc, type Combatant } from '../rules/encounter';
 import { asItStands, forecast, type Forecast } from '../rules/forecast';
 import { mulberry32, rngFrom } from '../rules/rng';
-import { applyResult, newRun, nextEncounter, withGhost, type Run, type RunOutcome } from '../rules/run';
+import { lostEnd, remoteEnd } from '../rules/pvp';
+import { applyEnd, applyResult, newRun, nextEncounter, startLive, withGhost, type Run, type RunOutcome } from '../rules/run';
 import {
   other,
   type Encounter,
+  type GameEvent,
   type NamedCard,
   type PlayerView,
   type Side,
@@ -80,6 +82,7 @@ import { drawShotMark } from './marks';
 import { wave } from './motion';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { drawProjection, type Play, type Stage } from './projection';
+import type { RemoteFight } from './pvp';
 import { deckLines, heldText, resultText, revealsText, staticCaption, statusText } from './screenText';
 import { SensorStatic } from './sensorStatic';
 import { sfx } from './sfx';
@@ -118,10 +121,14 @@ export interface TutorialData {
   onDone: () => Next;
 }
 
-/** What the scene opens with: the run whose next encounter it plays (flow.ts), or the guided first fight. Neither: a new run. */
+/**
+ * What the scene opens with: the run whose next encounter it plays (flow.ts), or the guided first fight.
+ * Neither: a new run. `remote`: the run's next fight is against another player, run by the server (live PvP).
+ */
 export interface EncounterData {
   run?: Run;
   tutorial?: TutorialData;
+  remote?: RemoteFight;
 }
 
 export class EncounterScene extends Phaser.Scene {
@@ -168,6 +175,14 @@ export class EncounterScene extends Phaser.Scene {
   private lastHit: CardId | null = null; // the card whose hit last took your hull this fight: what destroyed you, if you were
   private resultBox: Rect | null = null; // where the result box is, set by each render that draws it
   private tutorial: TutorialData | null = null;
+  /** A live fight to play next, from the server, until it starts. */
+  private remote: RemoteFight | null = null;
+  /** The live fight under way, if this is one. */
+  private live: RemoteFight | null = null;
+  /** The server's number for the prompt open now, in a live fight. */
+  private promptSeq = -1;
+  /** A live fight your connection dropped out of: the result box says so. */
+  private lost = false;
   /** The guided first fight's steps, drawn over the screen, which hold every action to the one a step asks for. */
   private guided: GuidedFight | null = null;
 
@@ -184,6 +199,7 @@ export class EncounterScene extends Phaser.Scene {
   init(data: EncounterData) {
     this.run = data.run ?? null;
     this.tutorial = data.tutorial ?? null;
+    this.remote = data.remote ?? null;
     this.inspecting = false;
   }
 
@@ -214,6 +230,8 @@ export class EncounterScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', unlock);
+      this.live?.leave(); // a live fight left before its end: the server's AI flies the ship on
+      this.live = null;
     });
     this.startEncounter();
   }
@@ -238,6 +256,13 @@ export class EncounterScene extends Phaser.Scene {
     this.resetViewport();
     this.guided?.destroy();
     this.guided = null;
+    this.lost = false;
+    const remote = this.remote;
+    this.remote = null;
+    if (remote && !this.tutorial && !this.watch && this.run?.status === 'jump') {
+      void this.playRemote(id, remote);
+      return;
+    }
     const seed = (Math.random() * 2 ** 32) >>> 0;
     let e: Encounter;
     let npc: ReturnType<typeof rollNpc> | null = null;
@@ -267,45 +292,121 @@ export class EncounterScene extends Phaser.Scene {
     const enemy: Controller = them ? captainFor(them.pilot, rng) : scriptedEnemy();
 
     void runEncounter(e, [me, enemy], rng, {
-      onEvent: async (step, view, events) => {
-        if (id !== this.encounterId) return;
-        // The face-off plays on the screen as it was, before the turn's results show.
-        if (step === 'resolved') await this.table.faceOff(events(0), () => id === this.encounterId, (turn, evs) => this.guided?.at('faceOff', turn, evs));
-        if (id !== this.encounterId) return;
-        if (step === 'turnStart') this.table.newTurn();
-        if (step === 'committed') this.table.commitTaken();
-        this.view = view(0);
-        if (step === 'turnStart' && underThreat(this.view)) this.music.heatUp();
-        for (const ev of events(0)) if (ev.type === 'hit' && ev.target === 0 && ev.damage > ev.blocked) this.lastHit = ev.card;
-        if (step === 'over') {
+      onEvent: (step, view, events) =>
+        this.playStep(id, step, view(0), events(0), () => {
           if (this.run?.status === 'fighting') ({ run: this.run, outcome: this.outcome } = applyResult(this.run, e, 0));
-          this.resultReady = true;
-          this.focus.id = 'btn:primary';
-        }
-        this.render();
-        // Shots already in flight when a fight opens (a tutorial opened mid-script) fly to their places now.
-        if (step === 'turnStart') this.shots.launchAll();
-        if (step === 'resolved') {
-          await wait(UI_TIMING.cards.awayMs * 0.4);
-          await this.combat.play(events(0), this.view, () => id === this.encounterId);
-          await wait(UI_TIMING.resolvePauseMs);
-          // The guided first fight's steps about what this turn did, once it has played on screen.
-          if (this.guided && id === this.encounterId) await this.guided.at('resolved', view(0).turn, events(0));
-        } else if (step === 'over') {
-          if (this.guided && id === this.encounterId) await this.guided.at('over', view(0).turn, events(0));
-        } else if (step === 'committed') {
-          for (const ev of events(0)) {
-            if (ev.type === 'commitRejected' && ev.side === 0) this.combat.float(CX, 330, F.moments.rejected);
-            // A Redraw shows as a plate in the face-off. Your own new hand was dealt from the view.
-            if (ev.type === 'redraw') this.table.redrawn(ev.side);
-          }
-          await wait(this.table.untilRowLands()); // your commit reaches the face-off before the reveal
-        }
-        if (this.watch && step !== 'over') await wait(UI_TIMING.watchPauseMs);
-      },
+        }),
     }).then(() => {
       if (this.watch && id === this.encounterId) setTimeout(() => this.startEncounter(), UI_TIMING.watchRestartMs);
     });
+  }
+
+  /**
+   * One step of the fight as the driver hands it over, or the server in a live fight: your view, and
+   * your side's events since the step before. The face-off, the animations, the sound and the music
+   * play from these, the same wherever the fight runs. `end`: the run takes the fight's end, at its
+   * last step. Settles once the step has played on screen.
+   */
+  private async playStep(id: number, step: Step, view: PlayerView, events: GameEvent[], end: () => void): Promise<void> {
+    if (id !== this.encounterId) return;
+    const me = view.side;
+    // The face-off plays on the screen as it was, before the turn's results show.
+    if (step === 'resolved') await this.table.faceOff(events, () => id === this.encounterId, (turn, evs) => this.guided?.at('faceOff', turn, evs));
+    if (id !== this.encounterId) return;
+    if (step === 'turnStart') this.table.newTurn();
+    if (step === 'committed') this.table.commitTaken();
+    this.view = view;
+    if (step === 'turnStart' && underThreat(this.view)) this.music.heatUp();
+    for (const ev of events) if (ev.type === 'hit' && ev.target === me && ev.damage > ev.blocked) this.lastHit = ev.card;
+    if (step === 'over') {
+      end();
+      this.resultReady = true;
+      this.focus.id = 'btn:primary';
+    }
+    this.render();
+    // Shots already in flight when a fight opens (a tutorial opened mid-script) fly to their places now.
+    if (step === 'turnStart') this.shots.launchAll();
+    if (step === 'resolved') {
+      await wait(UI_TIMING.cards.awayMs * 0.4);
+      await this.combat.play(events, this.view, () => id === this.encounterId);
+      await wait(UI_TIMING.resolvePauseMs);
+      // The guided first fight's steps about what this turn did, once it has played on screen.
+      if (this.guided && id === this.encounterId) await this.guided.at('resolved', view.turn, events);
+    } else if (step === 'over') {
+      if (this.guided && id === this.encounterId) await this.guided.at('over', view.turn, events);
+    } else if (step === 'committed') {
+      for (const ev of events) {
+        if (ev.type === 'commitRejected' && ev.side === me) this.combat.float(CX, 330, F.moments.rejected);
+        // A Redraw shows as a plate in the face-off. Your own new hand was dealt from the view.
+        if (ev.type === 'redraw') this.table.redrawn(ev.side);
+      }
+      await wait(this.table.untilRowLands()); // your commit reaches the face-off before the reveal
+    }
+    if (this.watch && step !== 'over') await wait(UI_TIMING.watchPauseMs);
+  }
+
+  /**
+   * A live fight (slice 24): the server runs it, and this plays the steps it sends through playStep, as a
+   * local fight's, from the side the server gave you. Each prompt is your input as ever, and its answer
+   * goes to the server; each step played says so (ready). The run takes the end from the last step
+   * (remoteEnd). A connection that drops before any step leaves today's game: the run's own contact,
+   * here and now. One that drops mid-fight ends it for you as a free disengage (lostEnd).
+   */
+  private async playRemote(id: number, fight: RemoteFight) {
+    this.live = fight;
+    const me = new LocalController((p) => this.onPending(p));
+    let last: PlayerView | null = null;
+    for (;;) {
+      const msg = await fight.next();
+      if (id !== this.encounterId) return;
+      if (!msg) {
+        this.live = null;
+        if (last) this.connectionLost(last);
+        else this.startEncounter();
+        return;
+      }
+      if (msg.t === 'timeUp') {
+        if (this.pending && this.promptSeq === msg.seq) this.timeUp();
+        continue;
+      }
+      if (!last) this.run = startLive(this.run!); // the fight has begun: it is the run's next encounter
+      last = msg.view;
+      if (msg.t === 'prompt') {
+        this.promptSeq = msg.seq;
+        void me.commit(msg.view).then((answer) => id === this.encounterId && fight.answer(msg.seq, answer));
+      } else {
+        const v = msg.view;
+        await this.playStep(id, msg.step, v, msg.events, () => {
+          ({ run: this.run, outcome: this.outcome } = applyEnd(this.run!, remoteEnd(v, msg.enemyDeck), v.side));
+        });
+        if (msg.step === 'over') {
+          this.live = null;
+          return;
+        }
+        if (id === this.encounterId) fight.ready(msg.seq);
+      }
+    }
+  }
+
+  /** The round timer ran out on your open prompt: your ship commits nothing this round. */
+  private timeUp() {
+    this.pending = null;
+    this.detailMode = null;
+    this.draft.reset();
+    this.render();
+  }
+
+  /** Your connection dropped mid-fight: it ends for you as if you had disengaged, with no toll, at the hull you last saw. */
+  private connectionLost(last: PlayerView) {
+    if (!this.run) return;
+    const end = lostEnd(last);
+    ({ run: this.run, outcome: this.outcome } = applyEnd(this.run, end, last.side));
+    this.pending = null;
+    this.lost = true;
+    this.view = { ...last, phase: 'over', result: end.result };
+    this.resultReady = true;
+    this.focus.id = 'btn:primary';
+    this.render();
   }
 
   private resetViewport() {
@@ -1068,11 +1169,12 @@ export class EncounterScene extends Phaser.Scene {
     const me = v.side;
     const them = other(me);
     const run = this.watch ? null : this.run;
-    const { title, lines } = resultText(v, { run, outcome: this.outcome, watch: this.watch });
+    const { title, lines } = resultText(v, { run, outcome: this.outcome, watch: this.watch, lost: this.lost });
 
     // The box and its title in the winner's color: yours, theirs, or neither; danger red if your hull is gone.
+    // A lost connection has no winner.
     const lost = r.how === 'hull' && r.winner === them;
-    const tone = r.winner === me ? P.you : r.winner === null ? P.bright : lost ? P.danger : P.enemy;
+    const tone = this.lost || r.winner === null ? P.bright : r.winner === me ? P.you : lost ? P.danger : P.enemy;
     const o2 = this.overlay;
     const top = 104;
     this.label(194, top + 20, title, 26, tone, undefined, undefined, o2);
