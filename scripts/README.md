@@ -152,16 +152,20 @@ Writes [WIKI.md](../WIKI.md), the reference page of every ship, persona, card an
 
 `npm run server`
 
-Builds `src/server/server.ts` into one file, `dist-server/server.mjs` (`npm run build:server`), and runs it. It stores the build of every run that ends, under the player's callsign, and hands a few back, so later runs meet them as ghosts (slice 14; SPEC, Multiplayer). The fights still run in the browser: the server is no referee.
+Builds `src/server/server.ts` into one file, `dist-server/server.mjs` (`npm run build:server`), and runs it. It stores the build of every run that ends, under the player's callsign, and hands a few back, so later runs meet them as ghosts (slice 14; SPEC, Multiplayer). A fight against a ghost runs in the browser: there the server is no referee.
 
-To play against it, run `npm run server` in one terminal and `npm run dev` in another: the dev build looks for it at `http://localhost:8787` (`LOCAL_SERVER` in `src/client/ghosts.ts`) unless `VITE_GHOSTS_URL` says otherwise, and `VITE_GHOSTS_URL= npm run dev` turns ghosts off. Ghosts come from encounter 3 on (`GHOSTS` in tuning.ts; set `from` to 1 and `share` to 1 in the tuning panel to meet one in your first fight). With the server stopped, the game plays on against NPCs and shows no error.
+It also runs live PvP (slices 22 and 24), on a WebSocket at `/pvp`. With a server, each jump to a fight joins its queue while the hyperspace jump plays; two players whose runs are within `PVP.matchWithin` encounters meet, and the server runs their fight with the rules, sending each player only their own view. A player nobody meets fights the contact their run would have met anyway. The queue and the fights live in the server's memory: a restart ends the fights under way (each player's run takes it as a lost connection, a free disengage) and empties the queue.
+
+To play against it, run `npm run server` in one terminal and `npm run dev` in another: the dev build looks for it at `http://localhost:8787` (`LOCAL_SERVER` in `src/client/ghosts.ts`) unless `VITE_GHOSTS_URL` says otherwise, and `VITE_GHOSTS_URL= npm run dev` turns ghosts and live PvP off; `VITE_PVP=off npm run dev` turns off live PvP alone. To meet yourself live, open the game in two browsers (or one at `localhost:5173` and one at `127.0.0.1:5173`, which keep separate saves) and start a run in each within `PVP.waitMs` of the other. Ghosts come from encounter 3 on (`GHOSTS` in tuning.ts; set `from` to 1 and `share` to 1 in the tuning panel to meet one in your first fight). With the server stopped, the game plays on against NPCs and shows no error.
 
 **Endpoints**, both at `/ghosts` (`src/server/ghostServer.ts`):
 
 - `POST /ghosts` with a JSON body `{ "callsign", "hullClass", "cards", "reached" }` stores a build: `201 {"stored":true}`. It refuses anything that doesn't fit the game: a callsign the word lists in text.ts don't make, an unknown hull class or card, a deck missing its hull class's core cards or longer than a run reaching `reached` could hold, a body over `GHOSTS.server.maxBody` bytes. A refusal is `400` or `413` with a code, such as `{"error":"callsign"}`.
 - `GET /ghosts?near=N` hands out `GHOSTS.server.handOut` builds, those whose run reached nearest encounter N first.
 
-It keeps the newest `GHOSTS.server.cap` builds in one JSON file, the oldest going first, and starts from the hand-made builds in `src/server/seeds.ts`. A build keeps only those four fields: the server never sees the caller's address, stores no personal data, and logs one line when it starts and nothing per request. Browsers may call it from the itch.io embed (`https://*.itch.zone`) and any local port; any other page gets `403`.
+- `/pvp` takes a WebSocket (`src/server/pvpSocket.ts`): JSON messages each way, `ToServer` and `ToClient` in `src/rules/pvp.ts`. A player joins with their run's entry, which `checkEntry` holds to the rules, and is told how the queue ended and then each step of the fight.
+
+It keeps the newest `GHOSTS.server.cap` builds in one JSON file, the oldest going first, and starts from the hand-made builds in `src/server/seeds.ts`. A build keeps only those four fields: the server never sees the caller's address, stores no personal data, and logs one line when it starts and nothing per request. Browsers may call it, and connect to `/pvp`, from the itch.io embed (`https://*.itch.zone`) and any local port; any other page gets `403`.
 
 **Settings**, by environment variable:
 
@@ -175,10 +179,16 @@ It keeps the newest `GHOSTS.server.cap` builds in one JSON file, the oldest goin
 
 1. `npm run build:server`. `dist-server/server.mjs` is the whole server, with tuning.ts, the rules and the callsign word lists built in. It needs only Node, no `npm install`: tried on Node 24, the project's version.
 2. Copy that one file to the host and run it: `PORT=8080 GHOSTS_FILE=/data/ghosts.json node server.mjs`. Put `GHOSTS_FILE` on storage that outlasts a restart or a redeploy: a volume on Fly.io or Railway, a disk on Render, any folder on a VPS. Have the host restart it if it stops (a systemd unit, or the platform's own).
-3. Serve it over HTTPS. itch.io serves the game over HTTPS, so the browser blocks a plain-HTTP server as mixed content. On a VPS, put Caddy in front, which gets the certificate itself; its whole Caddyfile is `ghosts.example.com { reverse_proxy localhost:8080 }`. Fly.io, Render and Railway give HTTPS on their own address.
-4. Check it: `curl https://ghosts.example.com/ghosts?near=3` lists builds.
+3. Serve it over HTTPS, and pass WebSocket upgrades at `/pvp`. itch.io serves the game over HTTPS, so the browser blocks a plain-HTTP server as mixed content, and a plain `ws://` socket too: the game turns the server's `https://` address into `wss://` for live PvP, so whatever gives HTTPS must carry WebSockets. On a VPS, put Caddy in front, which gets the certificate itself and passes upgrades as it is; its whole Caddyfile is `ghosts.example.com { reverse_proxy localhost:8080 }`. Behind nginx, the `/pvp` location needs `proxy_http_version 1.1`, `proxy_set_header Upgrade $http_upgrade` and `proxy_set_header Connection "upgrade"`, and a `proxy_read_timeout` past `PVP.server.pingMs` (the server pings each connection that often, which keeps it open). Fly.io, Render and Railway give HTTPS on their own address and pass WebSockets.
+4. Check it: `curl https://ghosts.example.com/ghosts?near=3` lists builds. For live PvP, start a run in two browsers within `PVP.waitMs` of each other: both should meet. In the browser's console, the game opens a socket to `wss://ghosts.example.com/pvp` at the title and at each jump.
 5. Build the game with its address: `VITE_GHOSTS_URL=https://ghosts.example.com npm run package`. A release build without it makes no network call.
 6. Play the uploaded game on itch.io with the browser's console open: no CORS errors, and a request to `/ghosts` at the title. If itch.io serves the game from an origin other than `*.itch.zone`, the console names it: add it to `GHOSTS_ORIGINS`.
+
+**Where to host it, for live PvP.** Run one copy: the queue is in its memory, so two copies would split the players between them.
+
+- **A VPS, or Railway**: stays up, and keeps the queue and the fights under way. The choice for a game people play live.
+- **Render's free tier** sleeps after a while with no requests, and takes up to a minute to wake. The game gives up on a server that hasn't answered in `PVP.connectMs` and plays as if it had none until it answers again (it asks at the title and after each fight), so the first players after a quiet spell meet only NPCs. Fine for ghosts, poor for live PvP.
+- **A Cloudflare Quick Tunnel**, to play from the owner's machine for an evening: `npm run server` in one terminal, `cloudflared tunnel --url http://localhost:8787` in another. It gives an HTTPS address under `trycloudflare.com` that carries WebSockets, and a new address each time it starts, so build the game with that address (`VITE_GHOSTS_URL=https://….trycloudflare.com npm run package`) for each session. The ghosts file stays on the machine.
 
 The server checks builds against the cards, hull classes and word lists built into it. After changing any of those, rebuild and redeploy it along with the game: a build the game sends under new words would be refused by an old server, and a new server drops the stored builds the new rules refuse when it starts.
 
@@ -204,7 +214,7 @@ The pictures go to `shots/`, which git ignores: `seed-7-turn-3.png`, `watch-seed
 
 **The same options give the same pictures** (but `--seats 2`'s). The page runs on a game clock that the script drives. A preload script seeds `Math.random` (mulberry32, as in the rules) and replaces `performance.now`, `Date.now`, `requestAnimationFrame` and the timers with that clock. The clock advances one 1/60 s frame at a time, as fast as the page can draw. It holds still while the script presses keys or takes a shot, and while the game boots or a scene loads files. No frame therefore depends on how fast the machine is. Every turn gets the same keys and the same settle, shot or not, so a turn's picture doesn't depend on which other turns are shot. Checked by hashing: the same command gives byte-identical PNGs, run after run. Another machine may draw fonts differently.
 
-**No live PvP.** The script's dev server runs with `VITE_PVP=off`, so the game never joins a live server's queue (src/client/pvp.ts) and a jump goes straight to the fight, whether or not `npm run server` runs on this machine. Ghosts are left as they were.
+**No live PvP**, but with `--seats 2`. The script's dev server runs with `VITE_PVP=off`, so the game never joins a live server's queue (src/client/pvp.ts) and a jump goes straight to the fight, whether or not `npm run server` runs on this machine. Ghosts are left as they were.
 
 **How it reads the screen.** Under `npm run dev` only, `src/client/main.ts` puts the Phaser game on `window.__game`. The script's `probe` reads the `encounter` scene's `view` (turn, phase, result), `pending` (your prompt is up) and `resultReady`; with `--screen tutorial` it waits on the scene's `tutorialReady`, set once the step asked for shows. If the scene changes those, change `probe`. The release build has no `__game`.
 
