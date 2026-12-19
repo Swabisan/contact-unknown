@@ -21,18 +21,17 @@ import {
   TUNING,
   UI_TIMING,
   WEAPON_KINDS,
-  type CardDef,
   type CardId,
   type HullClassId,
   type RangeIndex,
   type SoundId,
   type WeaponKind,
 } from '../data/tuning';
-import { bestRange, counters, damageAt, firesAt, flightByBand, flightOf, launchDamage, rangesOf } from '../rules/cards';
-import { cardText, pilotTag } from '../rules/describe';
+import { bestRange, counters, damageAt, firesAt, flightByBand, flightOf } from '../rules/cards';
+import { pilotTag } from '../rules/describe';
 import { runEncounter, type Controller } from '../rules/driver';
 import { EMPTY_COMMIT, commitCost, newEncounter, rollNpc, type Combatant } from '../rules/encounter';
-import { asItStands, forecast, type Forecast, type Why } from '../rules/forecast';
+import { asItStands, forecast, type Forecast } from '../rules/forecast';
 import { mulberry32, rngFrom } from '../rules/rng';
 import { applyResult, newRun, nextEncounter, withGhost, type Run, type RunOutcome } from '../rules/run';
 import {
@@ -50,13 +49,14 @@ import {
 import { countCards } from '../rules/view';
 import { fill, joinCommas } from '../rules/words';
 import { loadBanked } from './bankedStore';
+import { drawCardFace, drawDeckLine, drawMiniCard } from './cardFace';
 import { cardGlyph, kindColor } from './cardList';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
 import { Draft } from './draft';
 import { afterFight } from './flow';
 import { drawFocusRing, FocusList, pastEdge } from './focus';
 import { ghosts } from './ghosts';
-import { CARD_TEXT, HAND, cardHeight, handSlot, hoverArea } from './handLayout';
+import { HAND, cardHeight, handSlot, hoverArea } from './handLayout';
 import {
   BAND_GHOST,
   BAND_Y,
@@ -232,8 +232,6 @@ export class EncounterScene extends Phaser.Scene {
   private overlay!: Phaser.GameObjects.Container; // the result box and the focus ring, over everything
   private cardLayer!: Phaser.GameObjects.Container; // your hand and the face-off: cards that live between renders
   private scrim!: Phaser.GameObjects.Rectangle; // dims the viewport behind the face-off
-  /** Where the shape helpers draw: `layer`, unless drawInto points them at a card's face. */
-  private target!: Phaser.GameObjects.Container;
   private hand = new Map<number, CardObj>(); // your hand's cards, by their ids
   private mineRow: Row | null = null; // your commit in the face-off
   private theirRow: Row | null = null; // theirs, from the reveal
@@ -316,7 +314,6 @@ export class EncounterScene extends Phaser.Scene {
     this.fx = this.add.container(0, 0).setDepth(3);
     this.scrim = this.add.rectangle(VIEW.x, VIEW.y, VIEW.w, VIEW.h, hex(P.space)).setOrigin(0, 0).setDepth(3.4).setAlpha(0);
     this.cardLayer = this.add.container(0, 0).setDepth(3.5);
-    this.target = this.layer;
     this.overlay = this.add.container(0, 0).setDepth(4);
     this.projection = this.add.container(0, 0).setDepth(2.7);
     this.details = this.add.container(0, 0).setDepth(4.5);
@@ -958,7 +955,7 @@ export class EncounterScene extends Phaser.Scene {
     if (e.deckList) {
       deckLines(e.deckList).forEach(({ id, line }, i) => {
         const cy = 96 + i * 19;
-        this.deckLine(id, line, 28, cy, 180, fire.range, moved);
+        drawDeckLine(this, this.layer, id, line, 28, cy, 180, fire.range, moved);
         if (!this.inspecting) this.cardSpot(`list:${i}`, { x: 24, y: cy - 9, w: 188, h: 18 }, id, foe);
       });
     } else {
@@ -971,7 +968,7 @@ export class EncounterScene extends Phaser.Scene {
     for (let i = 0; i < e.handCount; i++) {
       const x = 70 + i * 122;
       if (e.hand) {
-        this.miniCard(e.hand[i], x, 354, 116, 46, fire.range, moved);
+        drawMiniCard(this, this.layer, e.hand[i], x, 354, 116, 46, fire.range, moved);
         if (!this.inspecting) this.cardSpot(`them:${i}`, { x, y: 354, w: 116, h: 46 }, e.hand[i], foe);
       } else this.staticBlock(x, 354, 116, 46, i === 0 ? staticCaption(TUNING.reveal.hand) : undefined);
     }
@@ -1681,9 +1678,9 @@ export class EncounterScene extends Phaser.Scene {
       const dim = !!p && !picked && (this.draft.disengaging || CARDS[id].cost > me.energy - spend);
       const focused = !!p && this.focus.byKey && !this.watch && this.focus.id === `card:${i}`;
       o.picked = picked;
-      this.paintFace(o, `${paletteName()}|${id}|${i}|${picked}|${dim}|${focused}|${range}|${lock}|${why}`, () => {
-        this.card(id, -HAND.w / 2, -HAND.h / 2, HAND.w, HAND.h, { picked, dim, key: String(i + 1), range, lock, why });
-        if (focused) drawFocusRing(this.graphics(), { x: -HAND.w / 2, y: -HAND.h / 2, w: HAND.w, h: HAND.h });
+      this.paintFace(o, `${paletteName()}|${id}|${i}|${picked}|${dim}|${focused}|${range}|${lock}|${why}`, (face) => {
+        drawCardFace(this, face, id, -HAND.w / 2, -HAND.h / 2, HAND.w, HAND.h, { picked, dim, key: String(i + 1), range, lock, why });
+        if (focused) drawFocusRing(addGraphics(this, face), { x: -HAND.w / 2, y: -HAND.h / 2, w: HAND.w, h: HAND.h });
       });
       // One area for the pointer, the lift and the click. `clickable` adds the focus stop.
       const area = this.attachSpot(o, `card:${i}`, id, v.side, picked ? HAND.raise : HAND.lift, false);
@@ -1732,7 +1729,7 @@ export class EncounterScene extends Phaser.Scene {
     plateTexts(c, me.redraw.used).forEach((text, j) => {
       const at = slots.plates[j];
       const o = this.makeCard({ x: at.x, y: at.y + 40 }, FACEOFF.plateW, FACEOFF.plateH);
-      this.paintFace(o, text, () => this.plate(text, FACEOFF.plateW, FACEOFF.plateH, P.you));
+      this.paintFace(o, text, (face) => this.plate(face, text, FACEOFF.plateW, FACEOFF.plateH, P.you));
       o.at = at;
       o.root.setAlpha(0);
       this.tweens.add({ targets: o.root, y: at.y, alpha: 1, duration: t.toCommitMs, delay: j * t.dealGapMs, ease: 'Cubic.easeOut' });
@@ -1751,8 +1748,8 @@ export class EncounterScene extends Phaser.Scene {
       o.body.scaleX = 1;
       o.face.setVisible(true);
       o.back.setVisible(false);
-      this.paintFace(o, `${paletteName()}|${it.card}|you|${v.range}`, () =>
-        this.card(it.card, -HAND.w / 2, -HAND.h / 2, HAND.w, HAND.h, { picked: false, dim: false, key: '', range: v.range, side: P.you }),
+      this.paintFace(o, `${paletteName()}|${it.card}|you|${v.range}`, (face) =>
+        drawCardFace(this, face, it.card, -HAND.w / 2, -HAND.h / 2, HAND.w, HAND.h, { picked: false, dim: false, key: '', range: v.range, side: P.you }),
       );
       this.cardLayer.bringToTop(o.root);
       this.tweens.killTweensOf(o.root);
@@ -1824,14 +1821,14 @@ export class EncounterScene extends Phaser.Scene {
     const row: Row = { key: '', cards: [], plates: [], label: this.rowLabel(F.faceoff.enemy, P.enemy, slots.left, FACEOFF.theirs) };
     texts.forEach((text, j) => {
       const o = this.makeCard(from, FACEOFF.plateW, FACEOFF.plateH);
-      this.paintFace(o, text, () => this.plate(text, FACEOFF.plateW, FACEOFF.plateH, P.enemy));
+      this.paintFace(o, text, (face) => this.plate(face, text, FACEOFF.plateW, FACEOFF.plateH, P.enemy));
       o.at = slots.plates[j];
       row.plates.push(o);
     });
     theirs.cards.forEach((card, j) => {
       const o = this.makeCard(from, HAND.w, HAND.h);
-      this.paintFace(o, card, () =>
-        this.card(card, -HAND.w / 2, -HAND.h / 2, HAND.w, HAND.h, { picked: false, dim: false, key: '', range: v.range, side: P.enemy }),
+      this.paintFace(o, card, (face) =>
+        drawCardFace(this, face, card, -HAND.w / 2, -HAND.h / 2, HAND.w, HAND.h, { picked: false, dim: false, key: '', range: v.range, side: P.enemy }),
       );
       o.at = slots.cards[j];
       row.cards.push({ obj: o, card, handId: null, faceUp: false });
@@ -1993,11 +1990,11 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /** Draw a card's face again, centered on (0, 0), if its look has changed. */
-  private paintFace(o: CardObj, look: string, draw: () => void) {
+  private paintFace(o: CardObj, look: string, draw: (face: Phaser.GameObjects.Container) => void) {
     if (o.look === look) return;
     o.look = look;
     o.face.removeAll(true);
-    this.drawInto(o.face, draw);
+    draw(o.face);
   }
 
   private paintBack(o: CardObj, color: string) {
@@ -2006,9 +2003,9 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /** A base action in the face-off: its name on a plate edged in the side's color. */
-  private plate(text: string, w: number, h: number, color: string) {
-    this.rect(-w / 2, -h / 2, w, h, hex(P.card), hex(color), 2);
-    this.label(0, 0, text, 13, color).setOrigin(0.5, 0.5);
+  private plate(into: Phaser.GameObjects.Container, text: string, w: number, h: number, color: string) {
+    addRect(this, into, -w / 2, -h / 2, w, h, hex(P.card), hex(color), 2);
+    addText(this, into, 0, 0, text, 13, color).setOrigin(0.5, 0.5);
   }
 
   /**
@@ -2540,18 +2537,7 @@ export class EncounterScene extends Phaser.Scene {
   // ── Shape helpers ─────────────────────────────────────────────────
 
   private graphics() {
-    return addGraphics(this, this.target);
-  }
-
-  /** Point the shape helpers at `into` (a card's face) while `draw` runs. */
-  private drawInto(into: Phaser.GameObjects.Container, draw: () => void) {
-    const was = this.target;
-    this.target = into;
-    try {
-      draw();
-    } finally {
-      this.target = was;
-    }
+    return addGraphics(this, this.layer);
   }
 
   private rect(
@@ -2563,7 +2549,7 @@ export class EncounterScene extends Phaser.Scene {
     edge?: number,
     lineWidth = 1,
     alpha = 1,
-    into: Phaser.GameObjects.Container = this.target,
+    into: Phaser.GameObjects.Container = this.layer,
   ) {
     return addRect(this, into, x, y, w, h, fill, edge, lineWidth, alpha);
   }
@@ -2576,7 +2562,7 @@ export class EncounterScene extends Phaser.Scene {
     color = P.text,
     wrap?: number,
     bg?: string,
-    into: Phaser.GameObjects.Container = this.target,
+    into: Phaser.GameObjects.Container = this.layer,
   ) {
     return addText(this, into, x, y, s, size, color, wrap, bg);
   }
@@ -2605,7 +2591,7 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   private bar(x: number, y: number, w: number, h: number, value: number, max: number, color: string) {
-    addBar(this, this.target, x, y, w, h, value, max, color);
+    addBar(this, this.layer, x, y, w, h, value, max, color);
   }
 
   /** Energy pips in a side's color: 'spend' is energy the commit being drafted will use. */
@@ -2652,144 +2638,6 @@ export class EncounterScene extends Phaser.Scene {
       }
     }
   }
-
-  /**
-   * A card's face. `range`: the band it would fire from, boxed; `why`: your draft or a Tractor pull
-   * moves the ships there (Forecast.why). `lock`: your draft's Target Lock, in a weapon's damage. Where
-   * either changes the number in the box from the here-and-now, the box is the one mark: dashed.
-   */
-  private card(
-    id: CardId,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    o: { picked: boolean; dim: boolean; key: string; range: RangeIndex; lock?: number; why?: Why | null; side?: string },
-  ) {
-    const c = CARDS[id];
-    // A weapon wears its kind's color: a stripe along the top, its kind line and its damage where it hits hardest.
-    const kind = kindColor(id);
-    const ink = (color: string) => (o.dim ? P.off : color);
-    const fill = o.picked ? mix(P.card, P.you, 0.18) : hex(P.card);
-    // In the face-off (`side`), each side's cards are edged in its color.
-    const edge = o.side ? hex(o.side) : o.picked ? hex(P.you) : kind ? mix(P.card, kind, 0.55) : hex(P.cardEdge);
-    const r = this.rect(x, y, w, h, fill, edge, o.picked || o.side ? 2 : 1);
-    if (kind) this.rect(x + 1, y + 1, w - 2, 3, o.dim ? mix(P.card, kind, 0.35) : hex(kind));
-    if (o.key) this.label(x + 8, y + 6, o.key, 12, P.dim);
-    if (o.picked) this.label(x + 22, y + 6, F.inCommit, 12, P.you);
-    if (c.cost > 0) this.pips(x + w - 8 - (c.cost * 15 - 5), y + 8, Array(c.cost).fill('full'), 5, ink(o.side ?? P.you));
-    else this.label(x + w - 20, y + 5, '0', 12, P.dim);
-    this.label(x + 8, y + 22, c.name, 15, ink(P.bright), w - 16);
-
-    // The type line: a weapon's kind and when its shot lands if fired at this band; any other card's type, with the
-    // kind of shot it stops (the same icons a shot in flight wears).
-    const g = this.graphics();
-    const lineY = y + 52;
-    const right = x + w - 16;
-    if (c.kind) {
-      kindIcon(g, c.kind, x + 14, lineY, 13, hex(ink(kind!)));
-      this.label(x + 25, lineY - 8, TEXT.kinds[c.kind].toUpperCase(), 12, ink(kind!));
-      timeBadge(this, this.target, right, lineY, flightOf(c, o.range), ink(kind!));
-    } else {
-      const tackle = c.type === 'tackle';
-      if (tackle) tackleIcon(g, x + 14, lineY, 13, hex(ink(P.text)));
-      this.label(tackle ? x + 25 : x + 8, lineY - 8, TEXT.types[c.type].toUpperCase(), 12, ink(P.dim));
-      const stops = counters(c);
-      if (stops) {
-        counterIcon(g, stops, right - 8, lineY, 14, hex(ink(P.you)));
-        kindIcon(g, stops, right + 7, lineY, 10, hex(ink(P.kind[stops])), 1, true);
-      }
-      // Tackle's reach: the caps of the bands it fires at, lit; the band it would fire from boxed.
-      if (tackle) {
-        for (const r of [0, 1, 2] as RangeIndex[]) {
-          const cx = right - 32 + r * 16;
-          bandIcon(g, r, cx, lineY, 12, hex(firesAt(c, r) ? ink(P.text) : P.off));
-          if (r === o.range) bandBox(g, cx - 8, lineY - 8, 16, 16, hex(ink(P.bright)), { dashed: !!o.why, width: 1, radius: 3 });
-        }
-      }
-    }
-
-    // A weapon's card is its band row; any other card keeps its text, in the room below the type line.
-    if (c.type === 'weapon') this.bandRow(c, x + 6, y + 72, w - 12, 48, o);
-    else this.label(x + 8, y + CARD_TEXT.top, cardText(c), CARD_TEXT.size, ink(P.text), CARD_TEXT.wrap);
-    return r;
-  }
-
-  /**
-   * A weapon's damage at each band, Long to Close, under each band's key cap: the band where it
-   * hits hardest large, in its kind's color. The band it would fire from is boxed (bandBox).
-   */
-  private bandRow(c: CardDef, x: number, top: number, w: number, h: number, o: { range: RangeIndex; lock?: number; why?: Why | null; dim: boolean }) {
-    const g = this.graphics();
-    const cw = w / 3;
-    const best = bestRange(c);
-    const ink = (color: string) => (o.dim ? P.off : color);
-    for (const r of [0, 1, 2] as RangeIndex[]) {
-      const cx = x + cw * (r + 0.5);
-      const here = r === o.range;
-      if (here) bandBox(g, x + cw * r + 2, top, cw - 4, h, hex(ink(P.bright)), { dashed: !!o.why || (o.lock ?? 0) > 0 });
-      bandIcon(g, r, cx, top + 11, 16, hex(ink(here ? P.bright : P.dim)));
-      const big = r === best;
-      const t = this.label(cx, top + h - 14, String(launchDamage(c, r, o.lock ?? 0)), big ? 19 : 14, ink(big ? P.kind[c.kind!] : P.text));
-      t.setOrigin(0.5, 0.5);
-    }
-  }
-
-  /**
-   * One card of their hand, shown once your sensors reach it: framed in intel pink, striped in its
-   * kind's color, with the glyphs of their deck list: a weapon's damage at the band it would fire
-   * from (`moved`: your draft or a Tractor pull moves it there) and when it lands, or any other card's type.
-   */
-  private miniCard(id: CardId, x: number, y: number, w: number, h: number, range: RangeIndex, moved: boolean) {
-    const c = CARDS[id];
-    const kind = kindColor(id);
-    this.rect(x, y, w, h, hex(P.card), mix(P.card, P.intel, 0.6));
-    if (kind) this.rect(x + 1, y + 1, w - 2, 2, hex(kind));
-    this.label(x + 5, y + 4, c.name, 12, P.bright, w - 10);
-    const cy = y + h - 11;
-    const glyph = cardGlyph(this.graphics(), id, x + 10, cy, P.enemy);
-    if (c.type === 'weapon') {
-      this.bandPair(c, range, x + 19, cy, { moved });
-      timeBadge(this, this.layer, x + w - 11, cy, flightOf(c, range), kind!);
-    } else {
-      this.label(glyph ? x + 19 : x + 5, cy, TEXT.types[c.type].toUpperCase(), 12, reaches(c, range) ? P.dim : P.off).setOrigin(0, 0.5);
-    }
-  }
-
-  /**
-   * One line of their deck list: the card's glyph and name, and for a weapon its damage at the band
-   * it would fire from (`moved`: your draft or a Tractor pull moves it there) and when it lands. A
-   * Tackle card that can't reach that band is dimmed.
-   */
-  private deckLine(id: CardId, text: string, x: number, cy: number, w: number, range: RangeIndex, moved: boolean) {
-    const c = CARDS[id];
-    cardGlyph(this.graphics(), id, x + 5, cy, P.enemy);
-    this.label(x + 14, cy, text, 12, reaches(c, range) ? (kindColor(id) ?? P.text) : P.dim).setOrigin(0, 0.5);
-    if (c.type === 'weapon') {
-      this.bandPair(c, range, x + w - 46, cy, { moved });
-      timeBadge(this, this.layer, x + w - 6, cy, flightOf(c, range), P.kind[c.kind!]);
-    }
-  }
-
-  /**
-   * A band's key cap and a card's damage there, as on the hand card's band row: the number in the
-   * card's kind color at the band where it hits hardest. `moved`: the band isn't the one the ships are
-   * in, since your draft or a Tractor pull moves them there, so the pair wears the one mark, a dashed box.
-   * Returns its width.
-   */
-  private bandPair(c: CardDef, r: RangeIndex, x: number, cy: number, o: { moved?: boolean; into?: Phaser.GameObjects.Container } = {}): number {
-    const into = o.into ?? this.layer;
-    const size = 12;
-    const g = this.add.graphics();
-    into.add(g);
-    bandIcon(g, r, x + size / 2, cy, size, hex(o.moved ? P.bright : P.dim));
-    const best = r === bestRange(c);
-    const t = this.label(x + size + 3, cy, String(damageAt(c, r)), 12, best ? P.kind[c.kind!] : P.text, undefined, undefined, into);
-    t.setOrigin(0, 0.5);
-    const w = size + 3 + t.width;
-    if (o.moved) bandBox(g, x - 3, cy - size / 2 - 2, w + 6, size + 4, hex(P.bright), { dashed: true, width: 1, radius: 3 }); // clear of the next line's
-    return w;
-  }
 }
 
 /** A palette color as an effect's tint: the color, with the palette's brightest white in its middle. */
@@ -2801,9 +2649,6 @@ const salvo = (id: CardId) => ((CARDS[id].damage ?? 0) >= SALVO.heavyAt ? 1 : SA
 const heft = (id: CardId) => ((CARDS[id].damage ?? 0) >= SALVO.heavyAt ? 1.5 : 1);
 /** An energy beam's width: wider for a harder hit. */
 const beamWidth = (id: CardId) => 2 + (CARDS[id].damage ?? 0) * 0.5;
-
-/** Whether a card works at a band: every weapon does, Tackle only where it reaches, other cards anywhere. */
-const reaches = (c: CardDef, r: RangeIndex) => rangesOf(c).length === 0 || firesAt(c, r);
 
 /** What the forecast says a shot landing on you does, when your draft changes it from a plain hit; null when it doesn't. */
 function changed(l: Landing | null): Landing | null {
