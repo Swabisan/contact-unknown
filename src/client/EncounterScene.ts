@@ -101,6 +101,13 @@ import { wait } from './wait';
 const F = TEXT.fight;
 
 /** Under `npm run dev`, ?live fights the run's contact as a live fight with no server: the round timer, and its commits on a person's time. */
+
+/**
+ * The round timer's overlay (its edge glow, gutter bar and countdown): over the viewport, the enemy
+ * ship, the shots in flight, the effects and the inspector (overlay, 4), under only the card details
+ * docked in the log column (4.5).
+ */
+const TIMER_DEPTH = 4.2;
 const DEV_LIVE = import.meta.env.DEV && new URLSearchParams(location.search).has('live');
 
 /**
@@ -453,7 +460,7 @@ export class EncounterScene extends Phaser.Scene {
     const warn = left <= UI_TIMING.roundWarnMs;
     // How fresh the second is: 1 as it begins, falling to 0 as it ends. The warning beats with the countdown.
     const beat = (left % 1000) / 1000;
-    const bar = (this.timerBar ??= this.add.graphics().setDepth(0.6));
+    const bar = (this.timerBar ??= this.add.graphics().setDepth(TIMER_DEPTH));
     bar.clear();
     // COMMIT's background, the time left lit from its left, under its words.
     const c = this.commitFill;
@@ -483,11 +490,12 @@ export class EncounterScene extends Phaser.Scene {
     const count = (this.timerCount ??= this.add
       .text(CX, VIEW.y + VIEW.h / 2, '', { fontFamily: FONT, fontSize: `${T.count}px` })
       .setOrigin(0.5)
-      .setDepth(0.6));
+      .setDepth(TIMER_DEPTH));
     count.setVisible(warn);
     if (!warn) return;
-    count.setText(String(Math.ceil(left / 1000))).setColor(P.danger);
-    count.setAlpha(0.3 + 0.4 * beat ** 2).setScale(1 + 0.2 * beat ** 3);
+    // Over the ship and everything on the viewport, outlined in space's color so it stands clear of them.
+    count.setText(String(Math.ceil(left / 1000))).setColor(P.danger).setStroke(P.space, 8);
+    count.setAlpha(0.8 + 0.2 * beat ** 2).setScale(1 + 0.2 * beat ** 3);
   }
 
   /** Your connection dropped mid-fight: it ends for you as if you had disengaged, with no toll, at the hull you last saw. */
