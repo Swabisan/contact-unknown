@@ -489,7 +489,8 @@ async function main() {
       // load it from two hosts (127.0.0.1 and localhost), so each keeps its own callsign and saves.
       server: { hmr: false, ...(o.seats > 1 ? { host: '127.0.0.1' } : {}), ...(o.port ? { port: o.port, strictPort: true } : {}) },
       // The live server's ws package loads from node_modules, as Node's own: the build bundles it (vite.config.ts).
-      plugins: o.seats > 1 ? [{ name: 'shots-live', config: (c) => void (c.ssr = { ...c.ssr, noExternal: [] }) }] : [],
+      // That changes Vite's prebundled dependencies, so they go in this run's own folder, not the checkout's.
+      ...(o.seats > 1 ? { plugins: [{ name: 'shots-live', config: (c) => void (c.ssr = { ...c.ssr, noExternal: [] }) }], cacheDir: join(dir, 'vite') } : {}),
     });
     await vite.listen().catch((err) => {
       throw new Error(`${err.message}. Is npm run dev running here? Stop it, or pass --port with a free port.`);
