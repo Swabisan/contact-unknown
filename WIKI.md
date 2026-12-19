@@ -84,7 +84,7 @@ Resolve second.
 
 | Card | Cost | Text | Found in |
 | --- | --- | --- | --- |
-| **Active Scan** | 1 | Next round, see 1 reveal level deeper. | Frigate (pool 1), Monitor (pool 1), Ironclad (pool 1) |
+| **Active Scan** | 1 | Next round, see 1 reveal level deeper. | Frigate (pool 1), Monitor (core ×1), Ironclad (pool 1) |
 | **Target Lock** | 1 | Each weapon you fire this round deals +1 damage. | Corvette (pool 2), Frigate (pool 1), Interdictor (pool 1), Ironclad (pool 2) |
 | **Jammer** | 1 | Breaks the Tackle on you. Enemy sensors fail this round and see 1 level less next round. | Corvette (pool 1), Frigate (pool 1), Monitor (pool 1), Interdictor (pool 1), Ironclad (pool 1) |
 
@@ -135,8 +135,8 @@ Mixed: kinetic guns at Medium, with Tackle, a missile, and lasers for a brawler 
 A missile boat: stays at Long and lands its volleys two rounds out. It holds Long with Thrust, so a brawler with an Afterburner can still reach it.
 
 - **Hull:** 13
-- **Core** (always in the deck): Deflector, Point Defense, Swarm Missile ×2, Torpedo ×2
-- **Pool:** the other 6 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Hard Reverse 1 (9%), Station Keep 1 (9%), Active Scan 1 (9%), Jammer 1 (9%), Deflector 1 (9%), Aegis Screen 2 (18%), Point Defense 1 (9%), Swarm Missile 1 (9%), Torpedo 1 (9%), Railgun 1 (9%)
+- **Core** (always in the deck): Active Scan, Deflector, Point Defense, Swarm Missile ×2, Torpedo ×2
+- **Pool:** the other 5 cards of its 12-card deck are drawn from these, by weight (no more than 3 of a card in all): Hard Reverse 1 (10%), Station Keep 1 (10%), Jammer 1 (10%), Deflector 1 (10%), Aegis Screen 2 (20%), Point Defense 1 (10%), Swarm Missile 1 (10%), Torpedo 1 (10%), Railgun 1 (10%)
 - **Core weapons together deal:** 26 at Long, 14 at Medium, 6 at Close
 
 ### Interdictor

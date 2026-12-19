@@ -107,8 +107,8 @@ export const HULLS: Record<HullClassId, HullDef> = {
     name: 'Monitor',
     about: 'A missile boat: stays at Long and lands its volleys two rounds out. It holds Long with Thrust, so a brawler with an Afterburner can still reach it.',
     hull: 13,
-    core: ['torpedo', 'torpedo', 'swarm', 'swarm', 'pointDefense', 'deflector'],
-    pool: { torpedo: 1, swarm: 1, aegis: 2, deflector: 1, pointDefense: 1, reverse: 1, stationKeep: 1, scan: 1, jammer: 1, railgun: 1 },
+    core: ['torpedo', 'torpedo', 'swarm', 'swarm', 'pointDefense', 'deflector', 'scan'],
+    pool: { torpedo: 1, swarm: 1, aegis: 2, deflector: 1, pointDefense: 1, reverse: 1, stationKeep: 1, jammer: 1, railgun: 1 },
   },
   interdictor: {
     name: 'Interdictor',
