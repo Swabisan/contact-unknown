@@ -2,19 +2,19 @@
  * Live PvP (SPEC, Multiplayer; slice 22): what a player brings to the queue, the server's check of
  * it, and the messages the server and a client send each other over a WebSocket, as JSON.
  *
- * The server (src/server/lobby.ts, pvpFight.ts) matches two players whose runs are within
- * PVP.matchWithin encounters, builds the encounter from their builds and run hulls, and runs it
- * with this folder's own runEncounter. It sends each client only its own PlayerView and the events
- * its side may see (eventsFor), so the full Encounter never leaves the server. Each client keeps
- * its own run (src/rules/run.ts), which takes the fight's end as it takes an NPC fight's.
+ * The server (src/server/lobby.ts, pvpFight.ts) matches any two players in its queue, builds the
+ * encounter from their builds and run hulls, and runs it with this folder's own runEncounter. It
+ * sends each client only its own PlayerView and the events its side may see (eventsFor), so the
+ * full Encounter never leaves the server. Each client keeps its own run (src/rules/run.ts), which
+ * takes the fight's end as it takes an NPC fight's.
  *
  * No network here: the rules only check and shape what is handed to them.
  */
 import { CARDS, type CardId, type HullClassId } from '../data/tuning';
 import type { CommitAnswer, Step } from './driver';
 import { checkGhost, type GhostError } from './ghost';
-import { runHull } from './run';
-import type { Commit, GameEvent, PlayerView, Side } from './types';
+import { runHull, type EncounterEnd, type Run } from './run';
+import { other, type Commit, type GameEvent, type PlayerView, type Side } from './types';
 
 /**
  * A player waiting for their next fight: their callsign, their run's build and hull, and the
@@ -51,6 +51,29 @@ export function checkEntry(raw: unknown): { entry: PvpEntry } | { error: EntryEr
   return { entry: { callsign, hullClass, cards, encounter: reached, hp } };
 }
 
+/** What a run brings to the queue: its build and hull, the encounter it is about to start, under your callsign. */
+export function entryFor(run: Run, callsign: string): PvpEntry {
+  return { callsign, hullClass: run.build.hullClass, cards: [...run.build.cards], encounter: run.encounter + 1, hp: run.hp };
+}
+
+/**
+ * A live fight's end, for your run (applyEnd), from the server's last step: its view's result and your
+ * hull, and after a kill the enemy's deck, for the loot pick, which only that step carries.
+ */
+export function remoteEnd(view: PlayerView, enemyDeck: readonly CardId[] | null | undefined): EncounterEnd {
+  if (!view.result) throw new Error('the fight has not ended');
+  return { result: view.result, hp: view.me.hp, enemyDeck: enemyDeck ? [...enemyDeck] : null };
+}
+
+/**
+ * Your connection dropped before the fight ended (the owner, 2026-12-18): for you it ends as if you
+ * had disengaged, with no toll, at the hull you last saw. No win and no loss: your run counts it as
+ * a disengage (applyEnd), and the enemy sees your ship disengage at its first chance (src/server/pvpFight.ts).
+ */
+export function lostEnd(view: PlayerView): EncounterEnd {
+  return { result: { winner: other(view.side), how: 'disengage', destroyed: [false, false], toll: [0, 0] }, hp: view.me.hp, enemyDeck: null };
+}
+
 /**
  * A commit prompt's answer from outside, in the shape the driver takes: a redraw, or a commit whose
  * fields have the right types. The rules check what it holds (validateCommit), and refuse a commit
@@ -78,7 +101,9 @@ export type ToServer =
   /** The answer to prompt `seq`: a commit, or a redraw (then a second prompt comes). */
   | { t: 'answer'; seq: number; answer: CommitAnswer }
   /** The screen has played step `seq`: the server waits for both screens (at most PVP.stepMs) before it goes on. */
-  | { t: 'ready'; seq: number };
+  | { t: 'ready'; seq: number }
+  /** What you have drafted for prompt `seq` so far, sent on each change: the server commits it if the round timer runs out first. */
+  | { t: 'draft'; seq: number; draft: Commit };
 
 /** What the server sends a client. Every message after the match carries `seq`, counted per client. */
 export type ToClient =
@@ -89,10 +114,10 @@ export type ToClient =
   /** The entry was refused (checkEntry), or the server is full. The server closes. */
   | { t: 'refused'; error: EntryError | 'full' | 'join' }
   /**
-   * You are matched, flying side `side`. The fight's first step comes in `startIn` ms: both jumps
-   * end then. The enemy's callsign isn't here: sensors name them, as they would anyone.
+   * You are matched, flying side `side`, and the fight has started: its steps follow. The enemy's
+   * callsign isn't here: sensors name them, as they would anyone.
    */
-  | { t: 'matched'; side: Side; startIn: number }
+  | { t: 'matched'; side: Side }
   /**
    * A step of the fight, as the driver hands it out (DriverHooks.onEvent): your view and your
    * side's events since the last step. After a kill, `enemyDeck` is the enemy's deck, for the loot
@@ -101,7 +126,7 @@ export type ToClient =
   | { t: 'step'; seq: number; step: Step; view: PlayerView; events: GameEvent[]; enemyDeck?: CardId[] }
   /** Commit now: `ms` is what's left of the round timer (PVP.turnMs). A redraw is answered with a second prompt. */
   | { t: 'prompt'; seq: number; view: PlayerView; ms: number }
-  /** The round timer ran out on prompt `seq`: your ship commits nothing this round. */
+  /** The round timer ran out on prompt `seq`: your ship commits the last draft you sent, or nothing if you sent none. */
   | { t: 'timeUp'; seq: number };
 
 /** A message from the server, parsed, or null when it isn't one. The client trusts the server's content. */
@@ -139,6 +164,10 @@ export function asToServer(text: string): ToServer | { t: 'join'; error: EntryEr
     }
     case 'ready':
       return isSeq ? { t: 'ready', seq: seq as number } : null;
+    case 'draft': {
+      const draft = asAnswer(raw.draft);
+      return isSeq && draft && !('redraw' in draft) ? { t: 'draft', seq: seq as number, draft } : null;
+    }
     default:
       return null;
   }

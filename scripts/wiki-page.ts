@@ -186,6 +186,7 @@ export function wiki(tuningSource: string): string {
     [R.deckList, 'their deck list'],
     [R.hand, 'their hand'],
     [R.pilot, 'who the pilot is'],
+    [R.hull, 'their hull'],
     [R.energy, 'their stored energy'],
   ];
   const levelRows = Array.from({ length: R.max - R.min + 1 }, (_, i) => R.min + i).map((level) => {

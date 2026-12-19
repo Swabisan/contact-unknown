@@ -103,5 +103,11 @@ export class GhostClient {
  */
 const LOCAL_SERVER = 'http://localhost:8787';
 
-/** The game's one client, on the address the build was made with. VITE_GHOSTS_URL= (empty) turns it off under `npm run dev`. */
-export const ghosts = new GhostClient(import.meta.env.VITE_GHOSTS_URL ?? (import.meta.env.MODE === 'development' ? LOCAL_SERVER : undefined));
+/**
+ * The server's address the build was made with: VITE_GHOSTS_URL, else under `npm run dev` this machine's
+ * `npm run server`. VITE_GHOSTS_URL= (empty) turns it off under `npm run dev`. Live PvP (pvp.ts) calls the same server.
+ */
+export const SERVER_URL: string | undefined = import.meta.env.VITE_GHOSTS_URL ?? (import.meta.env.MODE === 'development' ? LOCAL_SERVER : undefined);
+
+/** The game's one client, on the server's address. */
+export const ghosts = new GhostClient(SERVER_URL);

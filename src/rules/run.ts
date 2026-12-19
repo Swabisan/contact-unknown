@@ -217,6 +217,16 @@ export function nextEncounter(run: Run): { run: Run; encounter: Encounter; conta
 }
 
 /**
+ * Fight on against another player (live PvP, src/rules/pvp.ts): the run's next encounter, which the
+ * server runs, so no contact is rolled and the run's stream and ghost are kept for the next one. A
+ * loot pick still owed lapses. The end comes back through applyEnd, from what the server sends.
+ */
+export function startLive(run: Run): Run {
+  if (run.status !== 'jump') throw new Error(`cannot start an encounter while the run is ${run.status}`);
+  return { ...run, status: 'fighting', encounter: run.encounter + 1, loot: null };
+}
+
+/**
  * What a finished encounter tells the run of the ship on one side: how it ended, the hull that ship
  * has left, and the enemy's deck after a kill, for the loot pick (null otherwise). A fight the
  * client doesn't run (live PvP, src/client/pvp.ts) hands this over from its view and the server's

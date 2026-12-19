@@ -1,35 +1,31 @@
 /**
- * Who meets whom (SPEC, Multiplayer, Queue; slice 22), as plain functions on plain data, so tests
- * call them with the clock they choose. The lobby (lobby.ts) keeps the queue and calls these.
+ * Who meets whom (SPEC, Multiplayer, Queue; slices 22 and 24), as plain functions on plain data, so
+ * tests call them with the clock they choose. The lobby (lobby.ts) keeps the queue and calls these.
  *
- * - Two players waiting to start encounters a and b may meet when |a − b| ≤ PVP.matchWithin.
- *   Encounters count from 1, as Run.encounter + 1 does.
- * - A player joining meets, of those they may meet, the one who has waited longest.
+ * - Any two players may meet, wherever their runs are (the owner, 2026-12-19: a player late in a
+ *   run brings more cards but less hull).
+ * - A player joining meets the one who has waited longest.
  * - A player nobody has met within PVP.waitMs leaves the queue, to fight the contact their run
  *   would have met anyway (nextEncounter in src/rules/run.ts).
  *
- * Each join is matched as it comes, so the queue never holds two players who may meet.
+ * Each join is matched as it comes, so the queue never holds two players whose waits are running.
  */
 import { PVP } from '../data/tuning';
 
-/** A player in the queue: an id the lobby gives them, the encounter they are about to start, and when they joined (ms). */
+/** A player in the queue: an id the lobby gives them, and when they joined (ms). */
 export interface Waiting {
   id: number;
-  encounter: number;
   since: number;
 }
-
-/** Whether players about to start encounters `a` and `b` may meet. */
-export const mayMeet = (a: number, b: number) => Math.abs(a - b) <= PVP.matchWithin;
 
 /** Whether `w`'s wait has run out at `now`. */
 export const waitedOut = (w: Waiting, now: number) => now - w.since >= PVP.waitMs;
 
-/** Who `w` meets in `queue` at `now`: of those still waiting that `w` may meet, the one who joined first; null if nobody. */
+/** Who `w` meets in `queue` at `now`: of those still waiting, the one who joined first; null if nobody. */
 export function partnerFor(queue: readonly Waiting[], w: Waiting, now: number): Waiting | null {
   let best: Waiting | null = null;
   for (const q of queue) {
-    if (q.id === w.id || waitedOut(q, now) || !mayMeet(q.encounter, w.encounter)) continue;
+    if (q.id === w.id || waitedOut(q, now)) continue;
     if (!best || q.since < best.since) best = q;
   }
   return best;

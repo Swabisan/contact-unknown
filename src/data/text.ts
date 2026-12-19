@@ -264,8 +264,11 @@ export const TEXT = {
     threatTo: '→',
     /** {seen}: the reveals up to your level, joined with commas. */
     sensors: 'Sensors {level}/{max} at {band}: {seen}.',
-    /** What each sensors level shows, level 1 first. */
-    reveals: ['hull class', 'deck list', 'hand and pilot', 'stored energy'],
+    /**
+     * What sensors show of the enemy, by the name TUNING.reveal gives each one's level. A line of what
+     * a level shows joins its things with "and" (screenText.ts's revealsText): at Close, "hand, pilot and hull".
+     */
+    reveals: { hullClass: 'hull class', deckList: 'deck list', hand: 'hand', pilot: 'pilot', hull: 'hull', energy: 'stored energy' },
     /** The Tackle on the enemy. */
     onThem: 'On them: {tackle}',
     deckList: 'DECK LIST',
@@ -334,6 +337,7 @@ export const TEXT = {
       waste: '  {energy} energy will be wasted.',
       disengaging: 'ROUND {turn} · DISENGAGE: you leave before anything else resolves, paying {toll} hull. Space commits; D takes it back.',
       waiting: 'Waiting for the enemy to commit…',
+      timeUp: '[write: the round timer is up: your ship commits the actions you had picked (none, if you had picked none), and you wait for the enemy]',
       /** {steps}: the how-to-play panel's names for the steps (help.steps), all but the last, joined with commas. */
       resolving: 'Resolving: {steps}…',
       over: 'Encounter over.',
@@ -406,6 +410,9 @@ export const TEXT = {
       haulLost: ', and its haul of {haul} is lost',
       loot: 'Take a card from its wreck, then jump.',
       watchNext: 'Next encounter in a moment.',
+      /** Live PvP: your connection to the server dropped before the fight ended. For you it ends as a disengage with no toll. */
+      connectionLost: '[write: the result box title: your connection was lost]',
+      connectionLostLine: '[write: the fight ends for you as if you disengaged, with no toll and no winner; your run goes on with the hull you had]',
     },
 
     /** The log column. Each line is the turn, who acted, and the line (log, below). */
@@ -623,6 +630,16 @@ export const TEXT = {
     /** After the outcome, once you have looted. {card}: the card with "A" or "An". */
     lootTaken: ' {card} is added to your deck.',
     lootLeft: ' You left its cards behind.',
+  },
+
+  /** The hyperspace jump to a fight, with a live server: the navigation hologram, and your deck to read on the way. */
+  hyperspace: {
+    active: '[JUMP DRIVE ACTIVE]',
+    /** {countdown}: the time left until you arrive, as 00:08. */
+    arriving: 'ARRIVING IN {countdown}',
+    interdicted: '[write: the hologram once another player pulls your ship out of hyperspace early: the jump is interdicted, something is waiting]',
+    deck: '[write: the heading over your deck list during the jump]',
+    footer: '[write: the keys on the jump: the arrows or the pointer show a card of your deck in full]',
   },
 
   /** The jump's extract step: stashing a card. */

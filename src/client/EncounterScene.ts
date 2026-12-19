@@ -14,10 +14,12 @@
  */
 import * as Phaser from 'phaser';
 import { captainFor } from '../ai/captain';
+import { thinking } from '../ai/thinking';
 import { TEXT } from '../data/text';
 import {
   CARDS,
   HULLS,
+  PVP,
   RANGE_NAMES,
   TUNING,
   UI_TIMING,
@@ -26,19 +28,21 @@ import {
   type RangeIndex,
 } from '../data/tuning';
 import { pilotTag } from '../rules/describe';
-import { runEncounter, type Controller } from '../rules/driver';
+import { runEncounter, type Controller, type Step } from '../rules/driver';
 import { EMPTY_COMMIT, commitCost, newEncounter, rollNpc, type Combatant } from '../rules/encounter';
 import { asItStands, forecast, type Forecast } from '../rules/forecast';
 import { mulberry32, rngFrom } from '../rules/rng';
-import { applyResult, newRun, nextEncounter, withGhost, type Run, type RunOutcome } from '../rules/run';
+import { lostEnd, remoteEnd } from '../rules/pvp';
+import { applyEnd, applyResult, newRun, nextEncounter, startLive, withGhost, type Run, type RunOutcome } from '../rules/run';
 import {
   other,
   type Encounter,
+  type GameEvent,
   type NamedCard,
   type PlayerView,
   type Side,
 } from '../rules/types';
-import { fill, joinCommas } from '../rules/words';
+import { fill } from '../rules/words';
 import { loadBanked } from './bankedStore';
 import { drawDeckLine, drawMiniCard } from './cardFace';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
@@ -59,6 +63,7 @@ import {
   LOG,
   PANEL,
   RAIL_SPREAD,
+  ROUND_TIMER,
   SHIP_AT,
   THEIR_HAND,
   VIEW,
@@ -73,14 +78,15 @@ import type { Rect } from './geometry';
 import { ghosts } from './ghosts';
 import { GuidedFight } from './guidedFight';
 import { HAND } from './handLayout';
-import { bandBox, bandIcon, kindIcon, meter, runIcon, tackleIcon } from './icons';
+import { bandBox, bandIcon, FONT, kindIcon, meter, runIcon, tackleIcon } from './icons';
 import { drawInspector } from './inspector';
 import { LocalController, type Pending } from './LocalController';
 import { drawShotMark } from './marks';
 import { wave } from './motion';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { drawProjection, type Play, type Stage } from './projection';
-import { deckLines, heldText, resultText, staticCaption, statusText } from './screenText';
+import type { RemoteFight } from './pvp';
+import { deckLines, heldText, resultText, revealsText, staticCaption, statusText } from './screenText';
 import { SensorStatic } from './sensorStatic';
 import { sfx } from './sfx';
 import { ShipArt } from './ships';
@@ -93,6 +99,16 @@ import { wait } from './wait';
 
 /** The fight screen's words (src/data/text.ts). */
 const F = TEXT.fight;
+
+/** Under `npm run dev`, ?live fights the run's contact as a live fight with no server: the round timer, and its commits on a person's time. */
+
+/**
+ * The round timer's overlay (its edge glow, gutter bar and countdown): over the viewport, the enemy
+ * ship, the shots in flight, the effects and the inspector (overlay, 4), under only the card details
+ * docked in the log column (4.5).
+ */
+const TIMER_DEPTH = 4.2;
+const DEV_LIVE = import.meta.env.DEV && new URLSearchParams(location.search).has('live');
 
 /**
  * A card on screen whose details show while the pointer is over it or it has focus (slice 04):
@@ -118,10 +134,17 @@ export interface TutorialData {
   onDone: () => Next;
 }
 
-/** What the scene opens with: the run whose next encounter it plays (flow.ts), or the guided first fight. Neither: a new run. */
+/**
+ * What the scene opens with: the run whose next encounter it plays (flow.ts), or the guided first fight.
+ * Neither: a new run. `remote`: the run's next fight is against another player, run by the server (live PvP).
+ * `live`: the queue met nobody, so the run's own contact is fought as a live fight is: it commits on a
+ * person's time (thinking), and the round timer runs (PVP.turnMs), so nothing tells it from a player.
+ */
 export interface EncounterData {
   run?: Run;
   tutorial?: TutorialData;
+  remote?: RemoteFight;
+  live?: boolean;
 }
 
 export class EncounterScene extends Phaser.Scene {
@@ -168,6 +191,26 @@ export class EncounterScene extends Phaser.Scene {
   private lastHit: CardId | null = null; // the card whose hit last took your hull this fight: what destroyed you, if you were
   private resultBox: Rect | null = null; // where the result box is, set by each render that draws it
   private tutorial: TutorialData | null = null;
+  /** A live fight to play next, from the server, until it starts. */
+  private remote: RemoteFight | null = null;
+  /** The live fight under way, if this is one. */
+  private live: RemoteFight | null = null;
+  /** The server's number for the prompt open now, in a live fight. */
+  private promptSeq = -1;
+  /** A live fight your connection dropped out of: the result box says so. */
+  private lost = false;
+  /** The next fight is against the run's own contact after a queue that met nobody, until it starts. */
+  private liveNext = false;
+  /** This fight is against the run's own contact, played as a live fight: its commits on a person's time, and the round timer. */
+  private asLive = false;
+  /** When the round timer runs out on your open prompt, in the scene's time; null with no timer running (every fight but a live one). */
+  private roundEnds: number | null = null;
+  private roundTurn = -1; // the round the timer runs for, in a fight against the run's own contact
+  private timedOut = false; // the round timer ran out on your prompt this round: the status line says so
+  private timerBar: Phaser.GameObjects.Graphics | null = null; // the round timer, made by the first prompt that has one
+  private timerCount: Phaser.GameObjects.Text | null = null; // the seconds left in the viewport's middle, once the round is nearly up
+  private timerAt: Rect | null = null; // the COMMIT button, whose background drains; set by each render
+  private commitFill: Phaser.GameObjects.Graphics | null = null; // in the layer between COMMIT's box and its words; made by each render with a prompt
   /** The guided first fight's steps, drawn over the screen, which hold every action to the one a step asks for. */
   private guided: GuidedFight | null = null;
 
@@ -184,6 +227,8 @@ export class EncounterScene extends Phaser.Scene {
   init(data: EncounterData) {
     this.run = data.run ?? null;
     this.tutorial = data.tutorial ?? null;
+    this.remote = data.remote ?? null;
+    this.liveNext = (data.live ?? false) || DEV_LIVE;
     this.inspecting = false;
   }
 
@@ -205,6 +250,8 @@ export class EncounterScene extends Phaser.Scene {
     this.overlay = this.add.container(0, 0).setDepth(4);
     this.projection = this.add.container(0, 0).setDepth(2.7);
     this.details = this.add.container(0, 0).setDepth(4.5);
+    this.timerBar = null; // the scene's objects went with its last shutdown
+    this.timerCount = null;
     this.input.on('pointermove', () => (this.detailMode = 'hover'));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => p.wasTouch && (this.detailMode = 'hover'));
     const onKey = (ev: KeyboardEvent) => this.onKey(ev);
@@ -214,6 +261,8 @@ export class EncounterScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', unlock);
+      this.live?.leave(); // a live fight left before its end: the server disengages the ship
+      this.live = null;
     });
     this.startEncounter();
   }
@@ -238,6 +287,18 @@ export class EncounterScene extends Phaser.Scene {
     this.resetViewport();
     this.guided?.destroy();
     this.guided = null;
+    this.lost = false;
+    this.roundEnds = null;
+    this.roundTurn = -1;
+    this.timedOut = false;
+    this.asLive = this.liveNext && !this.tutorial && !this.watch;
+    this.liveNext = false;
+    const remote = this.remote;
+    this.remote = null;
+    if (remote && !this.tutorial && !this.watch && this.run?.status === 'jump') {
+      void this.playRemote(id, remote);
+      return;
+    }
     const seed = (Math.random() * 2 ** 32) >>> 0;
     let e: Encounter;
     let npc: ReturnType<typeof rollNpc> | null = null;
@@ -264,48 +325,190 @@ export class EncounterScene extends Phaser.Scene {
     }
     const rng = rngFrom(e.rng);
     const me = npc ? captainFor(npc.pilot, rng) : new LocalController((p) => this.onPending(p));
-    const enemy: Controller = them ? captainFor(them.pilot, rng) : scriptedEnemy();
+    const captain: Controller | null = them ? captainFor(them.pilot, rng) : null;
+    const enemy: Controller = !captain ? scriptedEnemy() : this.asLive ? thinking(captain) : captain;
 
     void runEncounter(e, [me, enemy], rng, {
-      onEvent: async (step, view, events) => {
-        if (id !== this.encounterId) return;
-        // The face-off plays on the screen as it was, before the turn's results show.
-        if (step === 'resolved') await this.table.faceOff(events(0), () => id === this.encounterId, (turn, evs) => this.guided?.at('faceOff', turn, evs));
-        if (id !== this.encounterId) return;
-        if (step === 'turnStart') this.table.newTurn();
-        if (step === 'committed') this.table.commitTaken();
-        this.view = view(0);
-        if (step === 'turnStart' && underThreat(this.view)) this.music.heatUp();
-        for (const ev of events(0)) if (ev.type === 'hit' && ev.target === 0 && ev.damage > ev.blocked) this.lastHit = ev.card;
-        if (step === 'over') {
+      onEvent: (step, view, events) =>
+        this.playStep(id, step, view(0), events(0), () => {
           if (this.run?.status === 'fighting') ({ run: this.run, outcome: this.outcome } = applyResult(this.run, e, 0));
-          this.resultReady = true;
-          this.focus.id = 'btn:primary';
-        }
-        this.render();
-        // Shots already in flight when a fight opens (a tutorial opened mid-script) fly to their places now.
-        if (step === 'turnStart') this.shots.launchAll();
-        if (step === 'resolved') {
-          await wait(UI_TIMING.cards.awayMs * 0.4);
-          await this.combat.play(events(0), this.view, () => id === this.encounterId);
-          await wait(UI_TIMING.resolvePauseMs);
-          // The guided first fight's steps about what this turn did, once it has played on screen.
-          if (this.guided && id === this.encounterId) await this.guided.at('resolved', view(0).turn, events(0));
-        } else if (step === 'over') {
-          if (this.guided && id === this.encounterId) await this.guided.at('over', view(0).turn, events(0));
-        } else if (step === 'committed') {
-          for (const ev of events(0)) {
-            if (ev.type === 'commitRejected' && ev.side === 0) this.combat.float(CX, 330, F.moments.rejected);
-            // A Redraw shows as a plate in the face-off. Your own new hand was dealt from the view.
-            if (ev.type === 'redraw') this.table.redrawn(ev.side);
-          }
-          await wait(this.table.untilRowLands()); // your commit reaches the face-off before the reveal
-        }
-        if (this.watch && step !== 'over') await wait(UI_TIMING.watchPauseMs);
-      },
+        }),
     }).then(() => {
       if (this.watch && id === this.encounterId) setTimeout(() => this.startEncounter(), UI_TIMING.watchRestartMs);
     });
+  }
+
+  /**
+   * One step of the fight as the driver hands it over, or the server in a live fight: your view, and
+   * your side's events since the step before. The face-off, the animations, the sound and the music
+   * play from these, the same wherever the fight runs. `end`: the run takes the fight's end, at its
+   * last step. Settles once the step has played on screen.
+   */
+  private async playStep(id: number, step: Step, view: PlayerView, events: GameEvent[], end: () => void): Promise<void> {
+    if (id !== this.encounterId) return;
+    const me = view.side;
+    // The face-off plays on the screen as it was, before the turn's results show.
+    if (step === 'resolved') await this.table.faceOff(events, () => id === this.encounterId, (turn, evs) => this.guided?.at('faceOff', turn, evs));
+    if (id !== this.encounterId) return;
+    if (step === 'turnStart') this.table.newTurn();
+    if (step === 'committed') this.table.commitTaken();
+    this.view = view;
+    if (step === 'turnStart' && underThreat(this.view)) this.music.heatUp();
+    for (const ev of events) if (ev.type === 'hit' && ev.target === me && ev.damage > ev.blocked) this.lastHit = ev.card;
+    if (step === 'over') {
+      end();
+      this.resultReady = true;
+      this.focus.id = 'btn:primary';
+    }
+    this.render();
+    // Shots already in flight when a fight opens (a tutorial opened mid-script) fly to their places now.
+    if (step === 'turnStart') this.shots.launchAll();
+    if (step === 'resolved') {
+      await wait(UI_TIMING.cards.awayMs * 0.4);
+      await this.combat.play(events, this.view, () => id === this.encounterId);
+      await wait(UI_TIMING.resolvePauseMs);
+      // The guided first fight's steps about what this turn did, once it has played on screen.
+      if (this.guided && id === this.encounterId) await this.guided.at('resolved', view.turn, events);
+    } else if (step === 'over') {
+      if (this.guided && id === this.encounterId) await this.guided.at('over', view.turn, events);
+    } else if (step === 'committed') {
+      for (const ev of events) {
+        if (ev.type === 'commitRejected' && ev.side === me) this.combat.float(CX, 330, F.moments.rejected);
+        // A Redraw shows as a plate in the face-off. Your own new hand was dealt from the view.
+        if (ev.type === 'redraw') this.table.redrawn(ev.side);
+      }
+      await wait(this.table.untilRowLands()); // your commit reaches the face-off before the reveal
+    }
+    if (this.watch && step !== 'over') await wait(UI_TIMING.watchPauseMs);
+  }
+
+  /**
+   * A live fight (slice 24): the server runs it, and this plays the steps it sends through playStep, as a
+   * local fight's, from the side the server gave you. Each prompt is your input as ever, and its answer
+   * goes to the server; each step played says so (ready). The run takes the end from the last step
+   * (remoteEnd). A connection that drops before any step leaves today's game: the run's own contact,
+   * here and now. One that drops mid-fight ends it for you as a free disengage (lostEnd).
+   */
+  private async playRemote(id: number, fight: RemoteFight) {
+    this.live = fight;
+    const me = new LocalController((p) => this.onPending(p));
+    let last: PlayerView | null = null;
+    for (;;) {
+      const msg = await fight.next();
+      if (id !== this.encounterId) return;
+      if (!msg) {
+        this.live = null;
+        if (last) this.connectionLost(last);
+        else this.startEncounter();
+        return;
+      }
+      if (msg.t === 'timeUp') {
+        if (this.pending && this.promptSeq === msg.seq) this.timeUp();
+        continue;
+      }
+      if (!last) this.run = startLive(this.run!); // the fight has begun: it is the run's next encounter
+      last = msg.view;
+      if (msg.t === 'prompt') {
+        this.promptSeq = msg.seq;
+        this.roundEnds = this.time.now + msg.ms; // what is left of the round on the server's timer
+        void me.commit(msg.view).then((answer) => id === this.encounterId && fight.answer(msg.seq, answer));
+      } else {
+        const v = msg.view;
+        await this.playStep(id, msg.step, v, msg.events, () => {
+          ({ run: this.run, outcome: this.outcome } = applyEnd(this.run!, remoteEnd(v, msg.enemyDeck), v.side));
+        });
+        if (msg.step === 'over') {
+          this.live = null;
+          return;
+        }
+        if (id === this.encounterId) fight.ready(msg.seq);
+      }
+    }
+  }
+
+  /**
+   * The round timer ran out on your open prompt: your ship commits what you had drafted (the owner,
+   * 2026-12-19), as COMMIT would. Against a player the server already took the last draft it was sent.
+   */
+  private timeUp() {
+    const p = this.pending;
+    if (!p) return;
+    this.roundEnds = null;
+    this.timedOut = true;
+    this.commitDraft(p);
+  }
+
+  /**
+   * Every frame of a prompt with a round timer: COMMIT's background and a bar across the gutter
+   * between their hand and your panel drain, and the edge of the screen left of the log glows and
+   * dims (ROUND_TIMER). With UI_TIMING.roundWarnMs left they turn danger red, the edge beats once
+   * a second, and the seconds left count down in the viewport's middle. In a fight against the run's
+   * own contact the scene keeps the timer itself, and once it runs out your draft is committed, as
+   * the server's would.
+   */
+  private drawTimer(now: number) {
+    const ends = this.roundEnds;
+    if (!this.pending || ends === null || !this.timerAt) {
+      this.timerBar?.clear();
+      this.timerCount?.setVisible(false);
+      return;
+    }
+    if (this.asLive && now >= ends) return this.timeUp();
+    const T = ROUND_TIMER;
+    const left = Math.max(0, ends - now);
+    const share = Math.min(1, left / PVP.turnMs);
+    const warn = left <= UI_TIMING.roundWarnMs;
+    // How fresh the second is: 1 as it begins, falling to 0 as it ends. The warning beats with the countdown.
+    const beat = (left % 1000) / 1000;
+    const bar = (this.timerBar ??= this.add.graphics().setDepth(TIMER_DEPTH));
+    bar.clear();
+    // COMMIT's background, the time left lit from its left, under its words.
+    const c = this.commitFill;
+    if (c) {
+      const { x, y, w, h } = this.timerAt;
+      c.clear();
+      c.fillStyle(warn ? hex(P.danger) : mix(P.button, P.you, 0.65), warn ? 0.45 + 0.25 * beat : 1);
+      c.fillRect(x + 1, y + 1, (w - 2) * share, h - 2);
+    }
+    // Across the gutter between their hand and your panel.
+    const tone = hex(warn ? P.danger : P.text);
+    bar.fillStyle(hex(P.edge));
+    bar.fillRect(VIEW.x, T.gutter.y, VIEW.w, T.gutter.h);
+    bar.fillStyle(tone, warn ? 0.6 + 0.4 * beat : 0.7);
+    bar.fillRect(VIEW.x, T.gutter.y, VIEW.w * share, T.gutter.h);
+    // The screen's edge: a slow glow while the timer runs, a beat a second once it turns red.
+    const strength = warn ? 0.25 + 0.5 * beat ** 2 : 0.05 + 0.1 * wave(now, UI_TIMING.roundPulseMs);
+    const rings = 6;
+    const lw = T.glow / rings;
+    const edge = T.edge;
+    for (let i = 0; i < rings; i++) {
+      const d = i * lw + lw / 2;
+      bar.lineStyle(lw, tone, strength * (1 - i / rings) ** 2);
+      bar.strokeRect(edge.x + d, edge.y + d, edge.w - 2 * d, edge.h - 2 * d);
+    }
+    // The seconds left, in the viewport's middle, once the round is nearly up.
+    const count = (this.timerCount ??= this.add
+      .text(CX, VIEW.y + VIEW.h / 2, '', { fontFamily: FONT, fontSize: `${T.count}px` })
+      .setOrigin(0.5)
+      .setDepth(TIMER_DEPTH));
+    count.setVisible(warn);
+    if (!warn) return;
+    // Over the ship and everything on the viewport, outlined in space's color so it stands clear of them.
+    count.setText(String(Math.ceil(left / 1000))).setColor(P.danger).setStroke(P.space, 8);
+    count.setAlpha(0.8 + 0.2 * beat ** 2).setScale(1 + 0.2 * beat ** 3);
+  }
+
+  /** Your connection dropped mid-fight: it ends for you as if you had disengaged, with no toll, at the hull you last saw. */
+  private connectionLost(last: PlayerView) {
+    if (!this.run) return;
+    const end = lostEnd(last);
+    ({ run: this.run, outcome: this.outcome } = applyEnd(this.run, end, last.side));
+    this.pending = null;
+    this.lost = true;
+    this.view = { ...last, phase: 'over', result: end.result };
+    this.resultReady = true;
+    this.focus.id = 'btn:primary';
+    this.render();
   }
 
   private resetViewport() {
@@ -318,6 +521,12 @@ export class EncounterScene extends Phaser.Scene {
   private onPending(p: Pending) {
     this.pending = p;
     this.view = p.view;
+    this.timedOut = false;
+    // Against the run's own contact, the round timer starts with the round's first prompt, as the server's does.
+    if (this.asLive && p.view.turn !== this.roundTurn) {
+      this.roundTurn = p.view.turn;
+      this.roundEnds = this.time.now + PVP.turnMs;
+    }
     this.draft.reset();
     this.focus.id = p.view.me.hand.length === 0 ? 'btn:primary' : 'card:0';
     this.render();
@@ -396,6 +605,7 @@ export class EncounterScene extends Phaser.Scene {
     if (!this.pending || !v || i < 0 || i >= v.me.hand.length) return;
     if (!this.allowed({ do: 'pick', card: v.me.hand[i], on: !this.draft.picked.has(i) })) return;
     this.draft.toggleCard(v, i);
+    this.shareDraft();
     this.render();
   }
 
@@ -403,6 +613,7 @@ export class EncounterScene extends Phaser.Scene {
     const v = this.view;
     if (!this.pending || !v || !this.allowed({ do: 'thrust', dir })) return;
     this.draft.toggleThrust(v, dir);
+    this.shareDraft();
     this.render();
   }
 
@@ -410,6 +621,7 @@ export class EncounterScene extends Phaser.Scene {
     const v = this.view;
     if (!this.pending || !v || !this.allowed({ do: 'brace' })) return;
     this.draft.toggleBrace(v);
+    this.shareDraft();
     this.render();
   }
 
@@ -418,7 +630,13 @@ export class EncounterScene extends Phaser.Scene {
     const v = this.view;
     if (!this.pending || !v || !this.allowed({ do: 'disengage' })) return;
     this.draft.toggleDisengage(v);
+    this.shareDraft();
     this.render();
+  }
+
+  /** In a fight against a player, the server holds your draft as it changes: it commits it if the round timer runs out first. */
+  private shareDraft() {
+    if (this.live && this.pending) this.live.draft(this.promptSeq, this.draft.commit());
   }
 
   /** R: redraw the hand. It happens at once: the rules draw a new hand, and the prompt comes back with it. */
@@ -444,11 +662,17 @@ export class EncounterScene extends Phaser.Scene {
       return;
     }
     if (!this.allowed({ do: 'commit' })) return;
+    this.commitDraft(p);
+  }
+
+  /** Commit the draft: its cards go to the face-off, and the prompt closes. */
+  private commitDraft(p: Pending) {
     this.pending = null;
     this.detailMode = null;
     sfx.play('commit');
-    this.table.send(this.draft.commit());
-    p.resolve(this.draft.commit());
+    const commit = this.draft.commit();
+    this.table.send(commit);
+    p.resolve(commit);
     this.draft.reset();
     this.render();
   }
@@ -587,6 +811,7 @@ export class EncounterScene extends Phaser.Scene {
     this.shots.update(now, this.view?.turn ?? -1);
     this.table.update(now);
     this.sensorStatic.update(now);
+    this.drawTimer(now);
   }
 
   /** The active band's line breathes, and a ping runs out from the middle to the rails. */
@@ -679,11 +904,18 @@ export class EncounterScene extends Phaser.Scene {
     const hull = e.hullClass ? HULLS[e.hullClass] : null;
     const contact = { pilot: e.pilot ? pilotTag(e.pilot) : F.unknownPilot, hull: hull ? hull.name.toUpperCase() : F.unknownHull };
     this.label(24, 16, fill(F.contact, contact), 16, them);
+    // Their hull is sensor information: static over the bar and its number until the sensors show it.
     this.label(560, 18, F.hull, 13, P.dim);
-    this.bar(602, 18, 150, 14, e.hp, e.maxHp, them);
-    this.label(758, 17, fill(F.hp, { hp: e.hp, max: e.maxHp }), 13);
+    if (e.hp !== null && e.maxHp !== null) {
+      this.bar(602, 18, 150, 14, e.hp, e.maxHp, them);
+      this.label(758, 17, fill(F.hp, { hp: e.hp, max: e.maxHp }), 13);
+    } else {
+      const screen = { x: 602, y: 16, w: 208, h: 18 };
+      this.sensorStatic.add(this.layer, screen, staticCaption(TUNING.reveal.hull));
+      this.hidden.push({ ...screen, level: TUNING.reveal.hull });
+    }
     this.threat(e.threat, this.fc?.threat ?? e.threat, them);
-    const seen = joinCommas(F.reveals.slice(0, v.revealLevel));
+    const seen = revealsText(0, v.revealLevel);
     this.label(24, 40, fill(F.sensors, { level: v.revealLevel, max: TUNING.reveal.max, band: RANGE_NAMES[v.range], seen }), 12, P.intel);
     const held = heldText(e.tackle, TEXT.tackle.their);
     if (held) this.label(AREA.onThem.x + 4, AREA.onThem.y + 4, fill(F.onThem, { tackle: held }), 12, P.you, AREA.onThem.w - 6);
@@ -931,7 +1163,7 @@ export class EncounterScene extends Phaser.Scene {
     this.button('btn:deck', 744, top + 5, 192, fill(F.deck, { deck: me.deckCount, discard: me.discardCount }), this.inspecting ? 'on' : 'idle', () =>
       this.toggleInspector(), 26, 12);
 
-    const status = statusText(v, { watch: this.watch, inRun: !!this.run, draft: p ? this.draft.commit() : null, forecast: this.fc });
+    const status = statusText(v, { watch: this.watch, inRun: !!this.run, draft: p ? this.draft.commit() : null, forecast: this.fc, timedOut: this.timedOut });
     this.label(24, top + 34, status, 13, P.bright, 910);
 
     const inHand = this.table.syncHand(v, {
@@ -962,6 +1194,8 @@ export class EncounterScene extends Phaser.Scene {
     if (warning && warning.height > 20) warning.setY(top + 238 - warning.height); // two lines: clear of the cards, above the buttons
 
     const by = top + 240;
+    this.timerAt = null;
+    this.commitFill = null; // gone with the layer's last contents
     if (p && !v.result) {
       const web = me.tackle.web ? fill(F.webCost, { web: me.tackle.web }) : '';
       this.button('btn:out', 24, by, 118, fill(F.out, { web }), this.draft.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
@@ -984,7 +1218,11 @@ export class EncounterScene extends Phaser.Scene {
       this.button('btn:disengage', 564, by, 168, runLabel, runState, () => this.toggleDisengage());
       // Commit, with the energy the drafted commit leaves you: what you could still spend.
       const left = this.draft.disengaging ? undefined : fill(F.energyLeft, { energy: me.energy - spend });
-      this.button('btn:primary', 738, by, 198, this.draft.disengaging ? F.commitDisengage : F.commit, 'main', () => this.primary(), 44, 15, left);
+      const commit = this.button('btn:primary', 738, by, 198, this.draft.disengaging ? F.commitDisengage : F.commit, 'main', () => this.primary(), 44, 15, left);
+      // The round timer drains COMMIT's background, under its words (drawTimer).
+      this.timerAt = { x: commit.x, y: commit.y, w: commit.width, h: commit.height };
+      this.commitFill = this.graphics();
+      this.layer.moveTo(this.commitFill, this.layer.getIndex(commit) + 1);
     }
   }
 
@@ -1061,11 +1299,12 @@ export class EncounterScene extends Phaser.Scene {
     const me = v.side;
     const them = other(me);
     const run = this.watch ? null : this.run;
-    const { title, lines } = resultText(v, { run, outcome: this.outcome, watch: this.watch });
+    const { title, lines } = resultText(v, { run, outcome: this.outcome, watch: this.watch, lost: this.lost });
 
     // The box and its title in the winner's color: yours, theirs, or neither; danger red if your hull is gone.
+    // A lost connection has no winner.
     const lost = r.how === 'hull' && r.winner === them;
-    const tone = r.winner === me ? P.you : r.winner === null ? P.bright : lost ? P.danger : P.enemy;
+    const tone = this.lost || r.winner === null ? P.bright : r.winner === me ? P.you : lost ? P.danger : P.enemy;
     const o2 = this.overlay;
     const top = 104;
     this.label(194, top + 20, title, 26, tone, undefined, undefined, o2);
@@ -1150,6 +1389,7 @@ export class EncounterScene extends Phaser.Scene {
   ) {
     const r = drawButton(this, into, x, y, w, h, text, state, size, sub);
     if (state !== 'off') this.clickable(r, id, act);
+    return r;
   }
 
   private bar(x: number, y: number, w: number, h: number, value: number, max: number, color: string) {

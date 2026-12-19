@@ -67,7 +67,7 @@ const SEEDS: Seed[] = [
     // A missile boat that picked up Railguns for anyone who closes to Medium.
     words: [6, 13],
     hullClass: 'monitor',
-    cards: ['torpedo', 'torpedo', 'swarm', 'swarm', 'pointDefense', 'deflector', 'torpedo', 'swarm', 'aegis', 'aegis', 'reverse', 'jammer', 'railgun', 'railgun', 'stationKeep', 'pointDefense'],
+    cards: ['torpedo', 'torpedo', 'swarm', 'swarm', 'pointDefense', 'deflector', 'scan', 'torpedo', 'swarm', 'aegis', 'aegis', 'reverse', 'jammer', 'railgun', 'railgun', 'stationKeep', 'pointDefense'],
     reached: 9,
   },
   {

@@ -107,8 +107,8 @@ export const HULLS: Record<HullClassId, HullDef> = {
     name: 'Monitor',
     about: 'A missile boat: stays at Long and lands its volleys two rounds out. It holds Long with Thrust, so a brawler with an Afterburner can still reach it.',
     hull: 13,
-    core: ['torpedo', 'torpedo', 'swarm', 'swarm', 'pointDefense', 'deflector'],
-    pool: { torpedo: 1, swarm: 1, aegis: 2, deflector: 1, pointDefense: 1, reverse: 1, stationKeep: 1, scan: 1, jammer: 1, railgun: 1 },
+    core: ['torpedo', 'torpedo', 'swarm', 'swarm', 'pointDefense', 'deflector', 'scan'],
+    pool: { torpedo: 1, swarm: 1, aegis: 2, deflector: 1, pointDefense: 1, reverse: 1, stationKeep: 1, jammer: 1, railgun: 1 },
   },
   interdictor: {
     name: 'Interdictor',
@@ -174,6 +174,7 @@ export const TUNING = {
     deckList: 2,
     hand: 3,
     pilot: 3, // whether the enemy pilot is a human or a ghost; once seen, it stays known
+    hull: 2, // the enemy's hull: what it has left, its max and what it started the fight with (an Active Scan shows it from Long)
     energy: 4, // their stored energy: how much they can spend this turn
   },
 };
@@ -385,11 +386,10 @@ export const GHOSTS = {
  * First guesses from 2026-12-18, to tune.
  */
 export const PVP = {
-  matchWithin: 3, // players waiting to start encounters this far apart or closer may meet
   waitMs: 10000, // the queue: a player nobody meets by then fights the contact they'd have met anyway
-  onTime: 0.5, // share of unmatched jumps that end at waitMs; the rest run up to waitMs longer, as a matched player's does when the other joined later
-  turnMs: 30000, // the round timer: a ship whose player hasn't committed by then commits nothing
+  turnMs: 30000, // the round timer: a ship whose player hasn't committed by then commits the actions they had picked
   stepMs: 20000, // the server waits at most this long for a screen to play a step before going on
+  connectMs: 3000, // the client gives up joining the queue after this long, and plays on without the server
   think: {
     minMs: 2500, // with a server live, an NPC or ghost commits no sooner than this into the round
     maxMs: 12000, // and no later than this: a random time between, as a person takes
@@ -446,6 +446,8 @@ export const UI_TIMING = {
   resolvePauseMs: 600, // pause after each exchange resolves
   watchPauseMs: 900, // extra pause per step in ?watch mode (AI vs AI)
   watchRestartMs: 3000,
+  roundWarnMs: 10000, // in a live fight, the round timer along COMMIT turns danger red with this long left
+  roundPulseMs: 2400, // in a live fight, the screen's edge glows and dims this slowly while the round timer runs (once a second, with the countdown, once it turns red)
   effectGapMs: 140, // between one effect of a resolving turn and the next
   moveMs: 450, // the enemy silhouette and the shots in flight sliding along the grid
   flashMs: 380, // a hit, shield or interception flash
@@ -487,6 +489,25 @@ export const UI_TIMING = {
     explodeHoldMs: 700, // how long the result waits for the explosion
   },
   // The screens around the fights: title, loot, jump, destroyed, and the how-to-play panel (src/client/ui.ts).
+  // The hyperspace jump between fights with a live server (src/client/HyperspaceScene.ts): it holds its
+  // stretch for as long as the queue runs, and drops out only once the fight's start is known.
+  jump: {
+    leaveMs: 1600, // your drive charging and the stars streaking, until the flash into hyperspace
+    minStretchMs: 600, // the shortest stretch of hyperspace, when the queue answers at once
+    dropMs: 1500, // dropping out: the tunnel rushes, a flash, the stars snap back to points
+    ringMs: 230, // a ring of the tunnel passes this often
+    ringLifeMs: 1900, // one ring, from the screen's edge to the vanishing point behind your ship
+    fadeMs: 300, // the fade to the fight at the end
+    flashMs: 380, // the flash into hyperspace, dying away
+    waveMs: 700, // the ring of light that runs out from your ship at each flash
+    dashMs: 900, // a dash of light, from the screen's edge to the vanishing point (quicker than a ring)
+    rushMs: 900, // how far ahead the tunnel races as you drop out, in its own time
+    pulseMs: 1000, // your drive's glow swelling and dimming in hyperspace
+    flashAt: 0.45, // where in the drop-out the flash and the thump come, as a share of dropMs
+    tearMs: 900, // an interdiction: the tunnel buckles and tears in the enemy's color this long before the drop-out
+    tearPulseMs: 160, // the violet light from the tear, and the hologram, stuttering while it tears
+    holoMs: 400, // the navigation hologram flickering on as the jump begins
+  },
   screens: {
     fadeMs: 250, // a screen fading in from the page color
     inputDelayMs: 350, // a new screen ignores keys and clicks this long, so a press meant for the last screen doesn't choose on this one
@@ -560,6 +581,9 @@ const SOUND_TABLE = {
   deal: { from: 1800, to: 1100, ms: 45, noise: 0.6, volume: 0.06 }, // a card landing in your hand
   flip: { from: 500, to: 1300, ms: 90, noise: 0.5, volume: 0.12 }, // one of their cards turning face-up
   threat: { from: 120, to: 50, ms: 320, noise: 0.35, volume: 0.35 }, // one of their weapons turning face-up
+  jumpDrive: { from: 55, to: 330, ms: 1400, noise: 0.3, volume: 0.22, wave: 'sawtooth', bright: 2, body: 0.7, hold: 200, drive: 0.25, echo: 0.25, duck: 0.35 }, // your drive spooling up into the hyperspace jump
+  jumpDrop: { from: 150, to: 30, ms: 700, noise: 0.6, volume: 0.45, wave: 'sine', bright: 2, click: 0.9, body: 1, hold: 30, drive: 0.4, echo: 0.4, duck: 0.6 }, // dropping out of hyperspace: a thump
+  jumpInterdict: { from: 440, to: 45, ms: 900, noise: 0.55, volume: 0.4, wave: 'sawtooth', bright: 3, click: 0.7, body: 0.8, hold: 120, drive: 0.7, echo: 0.35, duck: 0.7 }, // another player tearing your jump open: a wrench
 } satisfies Record<string, SoundDef>;
 export type SoundId = keyof typeof SOUND_TABLE;
 export const SOUNDS: Record<SoundId, SoundDef> = SOUND_TABLE;

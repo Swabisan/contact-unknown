@@ -11,7 +11,7 @@
  * file models it from SPEC.md (Run, Goal). PACE and PLAYERS describe the simulated people,
  * not the game, so they live here and not in tuning.ts.
  */
-import { npcCaptain, preferredRange } from '../src/ai/captain';
+import { enemyHull, npcCaptain, preferredRange } from '../src/ai/captain';
 import {
   CAPTAINS,
   CARDS,
@@ -177,7 +177,7 @@ class GoodPlayer implements Controller {
     const jams = defs.some((d) => (d.jam ?? 0) > 0);
     return (
       out +
-      (out >= v.enemy.hp ? 10 : 0) +
+      (out >= enemyHull(v) ? 10 : 0) +
       0.9 * blocked +
       0.5 * carried +
       (scans ? 0.6 : 0) +

@@ -9,7 +9,7 @@ import { TEXT } from '../src/data/text';
 import { CARDS, CARD_ORDER, HULLS, PERSONAS, RANGE_NAMES, TUNING, type RangeIndex } from '../src/data/tuning';
 import { getAt, setAt } from '../src/dev/tunables';
 import { bestRange, damageAt, flightOf } from '../src/rules/cards';
-import { aCard, capital, fill, joinCommas } from '../src/rules/words';
+import { aCard, capital, fill, joinAnd, joinCommas } from '../src/rules/words';
 import { EMPTY_COMMIT } from '../src/rules/encounter';
 import { asItStands, forecast } from '../src/rules/forecast';
 import { newRun, NOTHING_BANKED, type RunOutcome } from '../src/rules/run';
@@ -27,6 +27,7 @@ import {
   plateTexts,
   RESOLVE_STEPS,
   resultText,
+  revealsText,
   share,
   staticCaption,
   statusText,
@@ -147,19 +148,30 @@ describe('how to play: the cheat sheet', () => {
   });
 
   it("says what your sensors show at each band, in the fight's words, and what a scan adds", () => {
-    const [hullClass, deckList, hand, energy] = F.reveals;
+    const { hullClass, deckList, hand, pilot, hull, energy } = F.reveals;
+    const medium = joinAnd([deckList, hull]);
+    const close = joinAnd([hand, pilot]);
     expect(cheatSheet().sensors).toEqual([
       { band: 0, seen: hullClass },
-      { band: 1, seen: deckList },
-      { band: 2, seen: hand },
+      { band: 1, seen: medium },
+      { band: 2, seen: close },
     ]);
     expect(cheatSheet().scan).toEqual({ card: CARDS.scan.name, seen: energy });
     // A band that shows nothing more than the one before it gets no entry; one that shows two levels names both.
     tune('TUNING.reveal.byRange.1', 1);
     expect(cheatSheet().sensors).toEqual([
       { band: 0, seen: hullClass },
-      { band: 2, seen: joinCommas([deckList, hand]) },
+      { band: 2, seen: joinCommas([medium, close]) },
     ]);
+  });
+
+  it('names each thing your sensors show at the level tuning.ts gives it', () => {
+    const { deckList, hand, pilot, hull } = F.reveals;
+    // One part a level, joined with commas: no level shows three things today, so none holds a comma of its own.
+    expect(revealsText(0, TUNING.reveal.max).split(TEXT.list.comma)).toHaveLength(TUNING.reveal.max);
+    tune('TUNING.reveal.hull', TUNING.reveal.hand);
+    expect(cheatSheet().sensors[1].seen).toBe(deckList);
+    expect(cheatSheet().sensors[2].seen).toBe(joinAnd([hand, pilot, hull]));
   });
 
   it('names what raises a shield', () => {
@@ -245,6 +257,8 @@ describe("the fight screen's words", () => {
     const v = view();
     expect(statusText(v, { watch: true, inRun: false, draft: null, forecast: null })).toBe(fill(S.watch, { turn: 1 }));
     expect(statusText(v, { watch: false, inRun: true, draft: null, forecast: null })).toBe(S.waiting);
+    // A live fight's round timer was up before you committed: your ship commits nothing, and you wait.
+    expect(statusText(v, { watch: false, inRun: true, draft: null, forecast: null, timedOut: true })).toBe(S.timeUp);
     const over = { ...v, result: { winner: 0 as const, how: 'hull' as const, destroyed: [false, true] as [boolean, boolean], toll: [0, 0] as [number, number] } };
     expect(statusText(over, { watch: false, inRun: true, draft: null, forecast: null })).toBe(S.overContinue);
     expect(statusText(over, { watch: false, inRun: false, draft: null, forecast: null })).toBe(S.over);

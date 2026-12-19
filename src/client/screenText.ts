@@ -150,16 +150,15 @@ export interface CheatSheet {
 export function cheatSheet(): CheatSheet {
   const t = TUNING;
   const reveal = t.reveal;
-  const seenAt = (from: number, to: number) => joinCommas(F.reveals.slice(from, to));
   const sensors: CheatSheet['sensors'] = [];
   let seen = 0;
   for (const band of RANGES) {
-    const level = Math.min(reveal.byRange[band], F.reveals.length);
-    if (level > seen) sensors.push({ band, seen: seenAt(seen, level) });
+    const level = Math.min(reveal.byRange[band], reveal.max);
+    if (level > seen) sensors.push({ band, seen: revealsText(seen, level) });
     seen = Math.max(seen, level);
   }
   const scanner = cardsWith((c) => (c.scan ?? 0) > 0)[0];
-  const scanTo = scanner ? Math.min(seen + (CARDS[scanner].scan ?? 0), F.reveals.length) : seen;
+  const scanTo = scanner ? Math.min(seen + (CARDS[scanner].scan ?? 0), reveal.max) : seen;
   const breaker = cardsWith((c) => (c.jam ?? 0) > 0)[0];
   const missile = cardsWith((c) => c.kind === 'missile')[0];
   const best = bestRange(CARDS[missile]);
@@ -185,7 +184,7 @@ export function cheatSheet(): CheatSheet {
     },
     kinds: kindRows(),
     sensors,
-    scan: scanner && scanTo > seen ? { card: CARDS[scanner].name, seen: seenAt(seen, scanTo) } : null,
+    scan: scanner && scanTo > seen ? { card: CARDS[scanner].name, seen: revealsText(seen, scanTo) } : null,
     shields: {
       cards: joinCommas([TEXT.played.brace, ...cardsWith((c) => c.type === 'shield' && (c.shield ?? 0) > 0).map((id) => CARDS[id].name)]),
       note: H.shieldsNote,
@@ -273,7 +272,27 @@ export function amount(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }
 
+/** The jump's countdown on the navigation hologram: the whole seconds left until it arrives, as 00:08. */
+export function arrivingText(seconds: number): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return fill(TEXT.hyperspace.arriving, { countdown: `${two(Math.floor(seconds / 60))}:${two(seconds % 60)}` });
+}
+
 // ── The fight screen ─────────────────────────────────────────────────
+
+/**
+ * What sensors levels above `from` and up to `to` show of the enemy, in the fight's words: each
+ * level's things joined with "and" (TUNING.reveal says which level shows each), the levels with commas.
+ */
+export function revealsText(from: number, to: number): string {
+  const things = Object.keys(F.reveals) as (keyof typeof F.reveals)[];
+  const levels: string[] = [];
+  for (let level = from + 1; level <= to; level++) {
+    const at = things.filter((k) => TUNING.reveal[k] === level).map((k) => F.reveals[k]);
+    if (at.length) levels.push(joinAnd(at));
+  }
+  return joinCommas(levels);
+}
 
 /** The caption on the static over what your sensors don't show yet: the farthest band that shows it, or none where only a scan does. */
 export function staticCaption(level: number): string | undefined {
@@ -285,12 +304,12 @@ export function staticCaption(level: number): string | undefined {
  * The status line over your hand. `draft`: the commit you're drafting while your prompt is up, null
  * otherwise; `forecast`: what it would do if the enemy holds still.
  */
-export function statusText(v: PlayerView, o: { watch: boolean; inRun: boolean; draft: Commit | null; forecast: Forecast | null }): string {
+export function statusText(v: PlayerView, o: { watch: boolean; inRun: boolean; draft: Commit | null; forecast: Forecast | null; timedOut?: boolean }): string {
   const S = F.status;
   if (o.watch) return fill(S.watch, { turn: v.turn });
   if (v.result) return o.inRun ? S.overContinue : S.over;
   if (!o.draft) {
-    if (v.phase === 'commit') return S.waiting;
+    if (v.phase === 'commit') return o.timedOut ? S.timeUp : S.waiting;
     return resolvingText();
   }
   // What lands on you this turn, and what of it your draft lets through to the hull (forecast).
@@ -358,16 +377,21 @@ export function deckLines(cards: readonly CardId[]): { id: CardId; line: string 
 
 /**
  * How a fight ended, for the result box: its title, then what it did to you and the run, a line each.
- * `run`: the run the fight belongs to, null outside one; `outcome`: what the fight did to it.
+ * `run`: the run the fight belongs to, null outside one; `outcome`: what the fight did to it; `lost`:
+ * a live fight your connection dropped out of.
  */
-export function resultText(v: PlayerView, o: { run: Run | null; outcome: RunOutcome | null; watch: boolean }): { title: string; lines: string[] } {
+export function resultText(v: PlayerView, o: { run: Run | null; outcome: RunOutcome | null; watch: boolean; lost?: boolean }): { title: string; lines: string[] } {
   const r = v.result!;
   const me = v.side;
   const them = other(me);
   const R = F.result;
   let title: string;
   const lines: string[] = [];
-  if (r.how === 'hull') {
+  if (o.lost) {
+    // Live PvP: your connection dropped, and the fight ended for you as a free disengage (lostEnd).
+    title = R.connectionLost;
+    lines.push(R.connectionLostLine);
+  } else if (r.how === 'hull') {
     title = r.winner === null ? R.mutual : r.winner === me ? R.killed : R.lost;
     const won = o.outcome?.paid ? fill(R.winPaid, { paid: o.outcome.paid }) : R.win;
     lines.push(r.winner === me ? won : r.winner === null ? R.bothZero : R.destroyed);

@@ -41,7 +41,7 @@ describe('a fight over WebSockets', () => {
       res.writeHead(404, {});
       res.end();
     });
-    attachPvp(server, new Lobby({ rng: mulberry32(3), think: () => 0 }), []);
+    attachPvp(server, new Lobby({ rng: mulberry32(3) }), []);
     await new Promise<void>((done) => server.listen(0, done));
     port = (server.address() as { port: number }).port;
   });
@@ -73,7 +73,7 @@ describe('a fight over WebSockets', () => {
     const [a, b] = await Promise.all([play(entry(1, 2), 'rook'), play(entry(2, 3), 'marrow')]);
     for (const got of [a, b]) {
       expect(got[0]).toEqual({ t: 'queued' });
-      expect(got.find((m) => m.t === 'matched')).toMatchObject({ t: 'matched', startIn: PVP.waitMs });
+      expect(got.find((m) => m.t === 'matched')).toMatchObject({ t: 'matched' });
       const last = got.filter((m) => m.t === 'step').at(-1) as Extract<ToClient, { t: 'step' }>;
       expect(last.step).toBe('over');
       expect(last.view.result).not.toBeNull();

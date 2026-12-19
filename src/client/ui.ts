@@ -26,7 +26,7 @@ import { Starfield, type Sky } from './starfield';
 export const SCREEN = { w: 1280, h: 720 };
 
 /** The scenes, by key. */
-export type SceneKey = 'boot' | 'title' | 'ship' | 'encounter' | 'help' | 'loot' | 'jump' | 'destroyed';
+export type SceneKey = 'boot' | 'title' | 'ship' | 'hyperspace' | 'encounter' | 'help' | 'loot' | 'jump' | 'destroyed';
 
 /** Where a choice leads: the scene to open, and the data it opens with. */
 export interface Next {
@@ -192,6 +192,8 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
   protected readonly helpKey: boolean = true;
   /** The music this screen plays (music.ts): the theme, or the battle song's bridge between fights. */
   protected readonly music: Track = 'theme';
+  /** Whether the kit draws its starfield behind the screen: the hyperspace jump draws a sky of its own. */
+  protected readonly sky: boolean = true;
 
   init(data: D) {
     this.props = data;
@@ -211,7 +213,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
   create() {
     // The game loop's clock: a scene's own clock still holds the time it last ran until its first update.
     this.openedAt = this.game.loop.time;
-    this.stars = this.overlay ? null : new Starfield(this, SCREEN_SKY);
+    this.stars = this.overlay || !this.sky ? null : new Starfield(this, SCREEN_SKY);
     this.layer = this.add.container(0, 0);
     const onKey = (ev: KeyboardEvent) => this.handleKey(ev);
     const unlock = () => sfx.unlock();

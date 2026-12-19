@@ -112,6 +112,20 @@ export function theirHandArea(count: number): Rect {
   return { x: left, y: THEIR_HAND.y - 6, w: right - left, h: THEIR_HAND.h + 10 };
 }
 
+/**
+ * The round timer's tells in a live fight (slice 24), beside COMMIT's background draining: a bar
+ * across the gutter between their hand and your panel (`gutter`: its top and height), the edge of
+ * the screen left of the log glowing `glow` deep (`edge`: the viewport and your panel, so the
+ * countdown sits in its middle), and once the round is nearly up, the seconds left in the
+ * viewport's middle, `count` high.
+ */
+export const ROUND_TIMER = {
+  gutter: { y: VIEW.y + VIEW.h + 2, h: 4 },
+  edge: { x: 0, y: 0, w: (VIEW.x + VIEW.w + LOG.x) / 2, h: PANEL.y + PANEL.h + VIEW.y },
+  glow: 18,
+  count: 120,
+};
+
 /** Where your cards come from and go: the DECK and DISCARD words on the deck button. */
 export const PILE = { deck: { x: 790, y: 434 }, discard: { x: 884, y: 434 } };
 /**

@@ -6,11 +6,11 @@
  *
  * - A connection that hasn't joined within PVP.server.joinMs, or sends an entry checkEntry
  *   refuses, is told why and closed; past PVP.server.maxPlayers connections, a new one is refused.
- * - Matched players are both told so, with the time their fight starts: PVP.waitMs after the match,
- *   the end of the later one's jump, so the earlier one's jump runs as long as an unmatched one
- *   can (PVP.onTime). The server keeps nothing about a player once their connection closes.
+ * - Matched players are both told so, and their fight starts at once (the owner, 2026-12-19): its
+ *   first step waits for both screens to play it (pvpFight.ts), so a jump still dropping out holds
+ *   nothing up. The server keeps nothing about a player once their connection closes.
  * - A player whose wait runs out is told so and closed. One whose connection drops leaves the
- *   queue, or once matched, leaves their ship to the AI.
+ *   queue or, once matched, disengages from their fight (pvpFight.ts).
  */
 import { PVP } from '../data/tuning';
 import { asToServer, type PvpEntry, type ToClient } from '../rules/pvp';
@@ -36,8 +36,6 @@ export interface LobbyOptions {
   rng: Rng;
   /** The clock, in ms. */
   now?: () => number;
-  /** A person's time to commit, for the AI that takes over a dropped ship. Tests pass () => 0. */
-  think?: () => number;
 }
 
 interface Player {
@@ -110,7 +108,7 @@ export class Lobby {
     p.state = 'queued';
     this.send(p, { t: 'queued' });
     const now = this.now();
-    const out = join(this.queue, { id: p.id, encounter: msg.entry.encounter, since: now }, now);
+    const out = join(this.queue, { id: p.id, since: now }, now);
     this.queue = out.queue;
     if (out.match) return this.startFight(out.match);
     p.timer = setTimeout(() => this.expireWaits(), PVP.waitMs);
@@ -131,22 +129,20 @@ export class Lobby {
     if (Number.isFinite(next) && next <= 0) setTimeout(() => this.expireWaits(), 1);
   }
 
-  /** Two players met: tell both, and start their fight when their jumps end. */
+  /** Two players met: tell both, and start their fight. */
   private startFight([first, second]: [Waiting, Waiting]) {
     const pair = [this.players.get(first.id)!, this.players.get(second.id)!];
     for (const p of pair) if (p.timer) clearTimeout(p.timer);
     const sides = this.options.rng() < 0.5 ? pair : [pair[1], pair[0]];
     const seed = Math.floor(this.options.rng() * 2 ** 32);
-    const fight = new PvpFight([sides[0].entry!, sides[1].entry!], [(m) => this.send(sides[0], m), (m) => this.send(sides[1], m)], { seed, think: this.options.think, now: this.now });
+    const fight = new PvpFight([sides[0].entry!, sides[1].entry!], [(m) => this.send(sides[0], m), (m) => this.send(sides[1], m)], { seed, now: this.now });
     sides.forEach((p, side) => {
       p.state = 'matched';
       p.timer = null;
       p.fight = { fight, side: side as Side };
-      this.send(p, { t: 'matched', side: side as Side, startIn: PVP.waitMs });
+      this.send(p, { t: 'matched', side: side as Side });
     });
-    setTimeout(() => {
-      void fight.run().then(() => sides.forEach((p) => p.state !== 'done' && this.end(p)));
-    }, PVP.waitMs);
+    void fight.run().then(() => sides.forEach((p) => p.state !== 'done' && this.end(p)));
   }
 
   private closed(p: Player) {
