@@ -149,10 +149,11 @@ describe('how to play: the cheat sheet', () => {
 
   it("says what your sensors show at each band, in the fight's words, and what a scan adds", () => {
     const { hullClass, deckList, hand, pilot, hull, energy } = F.reveals;
-    const close = joinAnd([hand, pilot, hull]);
+    const medium = joinAnd([deckList, hull]);
+    const close = joinAnd([hand, pilot]);
     expect(cheatSheet().sensors).toEqual([
       { band: 0, seen: hullClass },
-      { band: 1, seen: deckList },
+      { band: 1, seen: medium },
       { band: 2, seen: close },
     ]);
     expect(cheatSheet().scan).toEqual({ card: CARDS.scan.name, seen: energy });
@@ -160,16 +161,17 @@ describe('how to play: the cheat sheet', () => {
     tune('TUNING.reveal.byRange.1', 1);
     expect(cheatSheet().sensors).toEqual([
       { band: 0, seen: hullClass },
-      { band: 2, seen: joinCommas([deckList, close]) },
+      { band: 2, seen: joinCommas([medium, close]) },
     ]);
   });
 
   it('names each thing your sensors show at the level tuning.ts gives it', () => {
     const { deckList, hand, pilot, hull } = F.reveals;
-    tune('TUNING.reveal.hull', TUNING.reveal.deckList);
-    expect(cheatSheet().sensors[1].seen).toBe(joinAnd([deckList, hull]));
-    expect(cheatSheet().sensors[2].seen).toBe(joinAnd([hand, pilot]));
+    // One part a level, joined with commas: no level shows three things today, so none holds a comma of its own.
     expect(revealsText(0, TUNING.reveal.max).split(TEXT.list.comma)).toHaveLength(TUNING.reveal.max);
+    tune('TUNING.reveal.hull', TUNING.reveal.hand);
+    expect(cheatSheet().sensors[1].seen).toBe(deckList);
+    expect(cheatSheet().sensors[2].seen).toBe(joinAnd([hand, pilot, hull]));
   });
 
   it('names what raises a shield', () => {

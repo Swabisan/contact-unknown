@@ -83,8 +83,8 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 
 - Thrust is two actions, in and out. Range is one shared distance, and both ships' moves add up.
 - Energy carries over: +3 per turn, capped at 6. The hand refills to 5 each turn.
-- Reveal levels: 1 hull class (Long), 2 deck list (Medium), 3 hand and hull (Close), 4 the enemy's stored energy (Close plus Active Scan). Jammers lower the enemy's level.
-- The enemy's hull is sensor information (slice 24, the owner, 2026-12-18): hidden until `TUNING.reveal.hull`, the hand's level, so a contact's hull, low as it arrives mid-run, doesn't tell an NPC from a player. The view always carries `taken`, the hull your hits took, since each hit's event is public. The AI guesses a hidden hull as its class's hull less `taken` (`enemyHull`).
+- Reveal levels: 1 hull class (Long), 2 deck list and hull (Medium), 3 hand (Close), 4 the enemy's stored energy (Close plus Active Scan). Jammers lower the enemy's level.
+- The enemy's hull is sensor information (slice 24, the owner, 2026-12-18): hidden until `TUNING.reveal.hull`, the deck list's level (Medium; moved from Close on 2026-12-19, so an Active Scan at Long shows it, a reason for the Monitor to carry one). The view always carries `taken`, the hull your hits took, since each hit's event is public. The AI guesses a hidden hull as its class's hull less `taken` (`enemyHull`).
 - Disengaging drops the rest of the commit and spends no energy. A toll that would take a ship's last hull is refused. `TUNING.disengage.closest` (2: anywhere) is the closest band where it is allowed, so the "no disengaging up close" rule is one number away.
 - Tackle lands during one resolution and holds the target the next turn (`Ship.tackle`, replaced each resolution, like `revealMod`). A Jammer breaks the Tackle on its own ship the turn it is played, so it can Thrust or play maneuvers that turn, but not disengage: a disengage drops the Jammer with the rest of the commit.
 - Point Defense and Evasive Roll each stop a count of shots (`intercept`, `dodge`): the hardest missiles or kinetic shots landing on their ship that turn.

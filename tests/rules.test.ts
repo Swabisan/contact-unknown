@@ -735,28 +735,34 @@ describe('sensors and range reveal', () => {
     expect(viewFor(e, 1).enemy.energy).toBeNull();
   });
 
-  it('their hull, its max and where it started show from TUNING.reveal.hull on: at Close, or at Medium after a scan; a jammer hides them again', () => {
+  /** The bands where your sensors show their hull, and the farthest where they don't, from tuning.ts. */
+  const R = TUNING.reveal;
+  const hullBand = R.byRange.findIndex((level) => level >= R.hull) as RangeIndex;
+  const blindBand = (hullBand - 1) as RangeIndex;
+
+  it('their hull, its max and where it started show from TUNING.reveal.hull on: from Medium, or at Long after a scan; a jammer hides them again', () => {
     const them = { hp: 11, maxHp: 30, startHp: 14 };
     const hidden = { hp: null, maxHp: null, startHp: null };
-    const shown = (e: Encounter) => (viewFor(e, 0).revealLevel >= TUNING.reveal.hull ? them : hidden);
-    expect(TUNING.reveal.hull).toBe(TUNING.reveal.hand); // the owner's choice (slice 24): their hull shows with their hand
+    const shown = (e: Encounter) => (viewFor(e, 0).revealLevel >= R.hull ? them : hidden);
+    expect(R.hull).toBe(R.deckList); // the owner's choice (2026-12-19): their hull shows with their deck list, at Medium
+    expect(blindBand).toBeGreaterThanOrEqual(0); // somewhere it is hidden
     for (const r of [0, 1, 2] as RangeIndex[]) {
       const e = encounter(r, {}, them);
       expect(viewFor(e, 0).enemy, RANGE_NAMES[r]).toMatchObject(shown(e));
     }
-    expect(viewFor(encounter(1, {}, them), 0).enemy).toMatchObject(hidden);
-    expect(viewFor(encounter(2, {}, them), 0).enemy).toMatchObject(them);
-    const scanned = encounter(1, { hand: ['scan'] }, them);
+    expect(viewFor(encounter(blindBand, {}, them), 0).enemy).toMatchObject(hidden);
+    expect(viewFor(encounter(hullBand, {}, them), 0).enemy).toMatchObject(them);
+    const scanned = encounter(blindBand, { hand: ['scan'] }, them);
     exchange(scanned, { cards: [0] }, {});
-    expect(viewFor(scanned, 0).revealLevel).toBe(TUNING.reveal.hull);
+    expect(viewFor(scanned, 0).revealLevel).toBe(R.hull);
     expect(viewFor(scanned, 0).enemy).toMatchObject(them);
-    const jammed = encounter(2, {}, { ...them, hand: ['jammer'] });
+    const jammed = encounter(hullBand, {}, { ...them, hand: ['jammer'] });
     exchange(jammed, {}, { cards: [0] });
     expect(viewFor(jammed, 0).enemy).toMatchObject(hidden);
   });
 
   it('their hull lost to your hits shows at every range, as the hits do: what their shields let through', () => {
-    const e = encounter(1, {}, { hp: 15 });
+    const e = encounter(blindBand, {}, { hp: 15 });
     e.shots.push({ from: 0, card: 'railgun', damage: 5, launched: 0, lands: 1 });
     exchange(e, {}, { brace: true });
     const v = viewFor(e, 0).enemy;

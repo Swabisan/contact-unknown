@@ -169,8 +169,10 @@ describe('the AI’s kinetic shots and Tackle', () => {
 
 describe("the AI and the enemy's hull, which sensors show only from TUNING.reveal.hull", () => {
   const them = { hullClass: 'corvette' as const, hp: 30, maxHp: 36, startHp: 30 };
+  /** The farthest band where sensors hide their hull. */
+  const blind = (TUNING.reveal.byRange.findIndex((level) => level >= TUNING.reveal.hull) - 1) as RangeIndex;
   const hitFor = (damage: number) => {
-    const e = encounter(1, {}, them);
+    const e = encounter(blind, {}, them);
     e.shots.push({ from: 0, card: 'railgun', damage, launched: 0, lands: 1 });
     exchange(e, {}, {});
     return viewFor(e, 0);
@@ -181,8 +183,8 @@ describe("the AI and the enemy's hull, which sensors show only from TUNING.revea
   });
 
   it("guesses it elsewhere from what they do show: their class's hull, less the hits it has seen land, and never below 1", () => {
-    expect(viewFor(encounter(1, {}, them), 0).enemy.hp).toBeNull();
-    expect(enemyHull(viewFor(encounter(1, {}, them), 0))).toBe(HULLS.corvette.hull);
+    expect(viewFor(encounter(blind, {}, them), 0).enemy.hp).toBeNull();
+    expect(enemyHull(viewFor(encounter(blind, {}, them), 0))).toBe(HULLS.corvette.hull);
     expect(enemyHull(hitFor(5))).toBe(HULLS.corvette.hull - 5);
     expect(enemyHull(hitFor(HULLS.corvette.hull + 1))).toBe(1);
   });

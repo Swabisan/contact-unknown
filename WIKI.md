@@ -36,8 +36,8 @@ Range sets how deep your sensors see; an Active Scan sees one level deeper next 
 | Level | Reached at | Shows |
 | --- | --- | --- |
 | 1 | Long | their hull class |
-| 2 | Medium | their deck list |
-| 3 | Close | their hand, who the pilot is, their hull |
+| 2 | Medium | their deck list, their hull |
+| 3 | Close | their hand, who the pilot is |
 | 4 | Close, with an Active Scan | their stored energy |
 
 ## Weapon kinds
