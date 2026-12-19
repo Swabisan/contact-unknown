@@ -32,6 +32,20 @@ import type { Commit, Pilot, Played, PlayerView, ShotView } from '../rules/types
 /** What a ship whose energy it cannot see is likely to have: halfway between one turn's charge and the cap. */
 const TYPICAL_ENERGY = (TUNING.energyPerTurn + TUNING.energyMax) / 2;
 
+/** A ship's hull when sensors don't show its class: the classes' average. */
+const TYPICAL_HULL = sum(Object.values(HULLS).map((h) => h.hull)) / Object.keys(HULLS).length;
+
+/**
+ * Their hull, as far as it can tell: what sensors show from TUNING.reveal.hull on, else a guess from
+ * what they do show: their class's hull, the hull a ship starts a fight with outside a run, less what
+ * its hits have taken this encounter. Never below 1: they are still flying.
+ */
+export function enemyHull(v: PlayerView): number {
+  if (v.enemy.hp !== null) return v.enemy.hp;
+  const full = v.enemy.hullClass ? HULLS[v.enemy.hullClass].hull : TYPICAL_HULL;
+  return Math.max(1, full - v.enemy.taken);
+}
+
 /** Total weapon damage these cards fire at range r. */
 function deckDamageAt(cards: readonly CardId[], r: RangeIndex): number {
   return sum(cards.map((id) => damageAt(CARDS[id], r)));
@@ -206,8 +220,9 @@ export class Captain implements Controller {
    * Run when the shots landing this turn would destroy it, past what its hand can stop, or
    * when it has fewer than runHorizon turns of hull left and the enemy would destroy it
    * `courage` times faster than it destroys them. Each side's damage per turn is what it has
-   * dealt so far this encounter (from the hull each ship started it with, not its max: in a
-   * run, ships start fights hurt), with priorTurns turns of its read of the deck.
+   * dealt so far this encounter (the hull each ship lost since it started, not since its max: in
+   * a run, ships start fights hurt), with priorTurns turns of its read of the deck. Their hull
+   * left is its guess (enemyHull) until sensors show it.
    */
   private shouldRun(v: PlayerView): boolean {
     if (v.disengage.blocked) return false;
@@ -221,9 +236,9 @@ export class Captain implements Controller {
     const rate = (dealt: number, read: number) => Math.max(0.5, (dealt + d.priorTurns * read) / (played + d.priorTurns));
     const deck = enemyDeck(v);
     const theirs = rate(v.me.startHp - v.me.hp, damagePerTurn(deck.cards, deck.size)) * noise;
-    const mine = rate(v.enemy.startHp - v.enemy.hp, damagePerTurn(v.me.build));
+    const mine = rate(v.enemy.taken, damagePerTurn(v.me.build));
     const myLife = (v.me.hp - inFlight) / theirs;
-    const theirLife = Math.max(0, v.enemy.hp - sum(v.outgoing.map((s) => s.damage))) / mine;
+    const theirLife = Math.max(0, enemyHull(v) - sum(v.outgoing.map((s) => s.damage))) / mine;
     return myLife < d.runHorizon && theirLife > d.courage * myLife;
   }
 
@@ -281,6 +296,7 @@ export class Captain implements Controller {
     const spare = Math.max(0, dodgesOf(v, defs, c.thrust) - landing.filter(isKinetic).length);
     const shield = (c.brace ? TUNING.brace.shield : 0) + sum(defs.map((x) => x.shield ?? 0));
     const hurt = v.me.hp < v.me.startHp * d.hurtBelow;
+    const theirHull = enemyHull(v);
     const guardWorth = d.guardWorth + (hurt ? d.hurtGuardBonus : 0);
 
     /** The part of the score that depends on the range the turn ends at, and on whether the enemy moves this turn. */
@@ -301,7 +317,7 @@ export class Captain implements Controller {
       // The shots it fired earlier that land now are dodged or not whatever it commits, so they don't count here.
       const attack = sum(fired.map((s) => s.damage)) - dodgedLater - (dodgedNow - (dodgesNow ? dodgeable(v.outgoing, 0) : 0));
       const landsNow = sum(shots.filter((s) => s.landsIn === 0).map((s) => s.damage)) - dodgedNow;
-      const finish = landsNow >= v.enemy.hp ? d.finishWorth : 0;
+      const finish = landsNow >= theirHull ? d.finishWorth : 0;
       // Guard: what counters and shields stop of the shots landing now, and of a volley it expects there that
       // lands at once (energy, and kinetic at Close, where a spare dodge meets the hardest kinetic shot).
       const seen = !!v.enemy.hand;

@@ -174,6 +174,7 @@ export const TUNING = {
     deckList: 2,
     hand: 3,
     pilot: 3, // whether the enemy pilot is a human or a ghost; once seen, it stays known
+    hull: 3, // the enemy's hull: what it has left, its max and what it started the fight with
     energy: 4, // their stored energy: how much they can spend this turn
   },
 };

@@ -24,7 +24,7 @@ export interface GuideStage {
   /** Where a part of the screen is now, or null if it isn't showing. */
   area(t: Target): Rect | null;
   /** Values for the sentences' slots (TEXT.tutorial.steps), from the view and tuning.ts. */
-  slots: { band: string; to: string; hand: number; energy: number; max: number; toll: number; hp: number };
+  slots: { band: string; to: string; hand: number; energy: number; max: number; toll: number; hp: number | string };
 }
 
 /**

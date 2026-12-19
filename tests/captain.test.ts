@@ -3,14 +3,14 @@
  * commit. It knows Tackle stops that dodge, for its own ship and for the ship it shoots at.
  */
 import { describe, expect, it } from 'vitest';
-import { Captain } from '../src/ai/captain';
-import { CAPTAINS, CARDS, TUNING, type CaptainDef, type CardId, type RangeIndex } from '../src/data/tuning';
+import { Captain, enemyHull } from '../src/ai/captain';
+import { CAPTAINS, CARDS, HULLS, TUNING, type CaptainDef, type CardId, type RangeIndex } from '../src/data/tuning';
 import type { CommitAnswer } from '../src/rules/driver';
 import { NO_TACKLE } from '../src/rules/encounter';
 import { mulberry32 } from '../src/rules/rng';
 import type { Commit, Played, Ship } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
-import { encounter, pinBands, pinMoveDodge } from './fixtures';
+import { encounter, exchange, pinBands, pinMoveDodge } from './fixtures';
 
 pinBands();
 pinMoveDodge();
@@ -164,5 +164,26 @@ describe('the AI’s kinetic shots and Tackle', () => {
     const enemy: Partial<Ship> = { hp: 30, maxHp: 30, hand: ['laser'] };
     expect(await plays(['autocannon', 'laser'], { def, energy: 1, enemy })).toEqual(['laser']);
     expect(await plays(['autocannon', 'laser'], { def, energy: 1, enemy: { ...enemy, tackle: WEB } })).toEqual(['autocannon']);
+  });
+});
+
+describe("the AI and the enemy's hull, which sensors show only from TUNING.reveal.hull", () => {
+  const them = { hullClass: 'corvette' as const, hp: 30, maxHp: 36, startHp: 30 };
+  const hitFor = (damage: number) => {
+    const e = encounter(1, {}, them);
+    e.shots.push({ from: 0, card: 'railgun', damage, launched: 0, lands: 1 });
+    exchange(e, {}, {});
+    return viewFor(e, 0);
+  };
+
+  it('reads their hull where its sensors show it', () => {
+    expect(enemyHull(viewFor(encounter(2, {}, them), 0))).toBe(them.hp);
+  });
+
+  it("guesses it elsewhere from what they do show: their class's hull, less the hits it has seen land, and never below 1", () => {
+    expect(viewFor(encounter(1, {}, them), 0).enemy.hp).toBeNull();
+    expect(enemyHull(viewFor(encounter(1, {}, them), 0))).toBe(HULLS.corvette.hull);
+    expect(enemyHull(hitFor(5))).toBe(HULLS.corvette.hull - 5);
+    expect(enemyHull(hitFor(HULLS.corvette.hull + 1))).toBe(1);
   });
 });

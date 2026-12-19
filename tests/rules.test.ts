@@ -53,7 +53,7 @@ describe('builds', () => {
     expect(seen.size).toBe(Object.keys(HULLS).length * Object.keys(PERSONAS).length);
   });
 
-  it('a ship starts at its class hull, or at the hull its side brings, and both views show where it started', () => {
+  it('a ship starts at its class hull, or at the hull its side brings, and its view shows where it started, as the enemy’s does once its sensors show their hull', () => {
     const rng = mulberry32(4);
     const corvette = rollBuild(rng, 'corvette');
     const e = newEncounter([{ ...human(corvette), hull: { hp: 20, maxHp: 36 } }, npc(rollBuild(rng, 'monitor'))], rng);
@@ -62,6 +62,9 @@ describe('builds', () => {
     expect(e.ships[1]).toMatchObject({ hp: full, maxHp: full, startHp: full });
     e.ships[0].hp = 15; // hit during the fight
     expect(viewFor(e, 0).me).toMatchObject({ hp: 15, maxHp: 36, startHp: 20 });
+    e.range = 0;
+    expect(viewFor(e, 1).enemy).toMatchObject({ hp: null, maxHp: null, startHp: null });
+    e.range = 2;
     expect(viewFor(e, 1).enemy).toMatchObject({ hp: 15, maxHp: 36, startHp: 20 });
   });
 });
@@ -730,6 +733,37 @@ describe('sensors and range reveal', () => {
     expect(viewFor(e, 0).revealLevel).toBe(TUNING.reveal.energy);
     expect(viewFor(e, 0).enemy.energy).toBe(5);
     expect(viewFor(e, 1).enemy.energy).toBeNull();
+  });
+
+  it('their hull, its max and where it started show from TUNING.reveal.hull on: at Close, or at Medium after a scan; a jammer hides them again', () => {
+    const them = { hp: 11, maxHp: 30, startHp: 14 };
+    const hidden = { hp: null, maxHp: null, startHp: null };
+    const shown = (e: Encounter) => (viewFor(e, 0).revealLevel >= TUNING.reveal.hull ? them : hidden);
+    expect(TUNING.reveal.hull).toBe(TUNING.reveal.hand); // the owner's choice (slice 24): their hull shows with their hand
+    for (const r of [0, 1, 2] as RangeIndex[]) {
+      const e = encounter(r, {}, them);
+      expect(viewFor(e, 0).enemy, RANGE_NAMES[r]).toMatchObject(shown(e));
+    }
+    expect(viewFor(encounter(1, {}, them), 0).enemy).toMatchObject(hidden);
+    expect(viewFor(encounter(2, {}, them), 0).enemy).toMatchObject(them);
+    const scanned = encounter(1, { hand: ['scan'] }, them);
+    exchange(scanned, { cards: [0] }, {});
+    expect(viewFor(scanned, 0).revealLevel).toBe(TUNING.reveal.hull);
+    expect(viewFor(scanned, 0).enemy).toMatchObject(them);
+    const jammed = encounter(2, {}, { ...them, hand: ['jammer'] });
+    exchange(jammed, {}, { cards: [0] });
+    expect(viewFor(jammed, 0).enemy).toMatchObject(hidden);
+  });
+
+  it('their hull lost to your hits shows at every range, as the hits do: what their shields let through', () => {
+    const e = encounter(1, {}, { hp: 15 });
+    e.shots.push({ from: 0, card: 'railgun', damage: 5, launched: 0, lands: 1 });
+    exchange(e, {}, { brace: true });
+    const v = viewFor(e, 0).enemy;
+    expect(v.hp).toBeNull();
+    expect(v.taken).toBe(5 - Math.min(5, TUNING.brace.shield));
+    expect(e.ships[1].hp).toBe(15 - v.taken);
+    expect(viewFor(e, 1).enemy.taken).toBe(0);
   });
 
   it('a jammer lowers the enemy reveal level next turn', () => {

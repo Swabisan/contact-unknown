@@ -180,7 +180,7 @@ describe('a fight the server runs', () => {
     expect(kills).toBeGreaterThan(0);
   });
 
-  it('sends each side only its own view and events: never the other’s hidden cards or, before Close names them, their callsign', async () => {
+  it('sends each side only its own view and events: never the other’s hidden cards or hull or, before Close names them, their callsign', async () => {
     const R = TUNING.reveal;
     for (let seed = 1; seed <= 4; seed++) {
       const a = entry(seed, 1);
@@ -191,9 +191,15 @@ describe('a fight the server runs', () => {
       await fight.run();
       for (const c of clients) {
         const foe = c.side === 0 ? b : a;
+        let hullSeen = false;
         let named = false;
         for (const [i, text] of c.wire.entries()) {
           const msg = JSON.parse(text) as ToClient;
+          // Their run's hull, and its max, appear in no message until sensors first show their hull: the
+          // text without your own ship's numbers (the start of "me", up to its first nested object) holds neither.
+          if ((msg.t === 'step' || msg.t === 'prompt') && msg.view.revealLevel >= R.hull) hullSeen = true;
+          const theirs = new RegExp(`"(hp|maxHp|startHp)":(${foe.hp}|${runHull(foe.hullClass)})[,}]`);
+          if (!hullSeen) expect(theirs.test(text.replace(/"me":\{[^}]*\}/, '')), `their hull in message ${i}`).toBe(false);
           // The encounter's private parts never leave the server.
           for (const key of ['ships', 'deck', 'pilots', 'rng', 'commits']) expect(keysOf(msg).has(key), `${key} in message ${i}`).toBe(false);
           if (msg.t === 'step' || msg.t === 'prompt') {
@@ -201,6 +207,7 @@ describe('a fight the server runs', () => {
             expect(v.side).toBe(c.side);
             if (v.revealLevel < R.hand && v.phase === 'commit') expect(v.enemy.hand).toBeNull();
             if (v.revealLevel < R.deckList && v.phase === 'commit') expect(v.enemy.deckList).toBeNull();
+            if (v.revealLevel < R.hull) expect([v.enemy.hp, v.enemy.maxHp, v.enemy.startHp], `hull in message ${i}`).toEqual([null, null, null]);
             if (msg.t === 'step' && msg.events.some((ev) => ev.type === 'identified' && ev.side === c.side)) named = true;
           }
           if (!named) expect(text.includes(foe.callsign), `callsign in message ${i} before identification`).toBe(false);

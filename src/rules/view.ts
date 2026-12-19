@@ -1,11 +1,12 @@
 /**
- * What one ship is allowed to see (SPEC, architecture rule 4). The server will send
- * exactly this. Range sets the base level: hull class at Long, deck list at Medium,
- * hand at Close. Scans can push one level further: the enemy's stored energy.
+ * What one ship is allowed to see (SPEC, architecture rule 4). The server sends exactly
+ * this. Range sets the base level: hull class at Long, deck list at Medium, hand, pilot and
+ * hull at Close. Scans can push one level further: the enemy's stored energy.
  */
 import { CARD_ORDER, TUNING, type CardId } from '../data/tuning';
 import { logLines } from './describe';
 import { buildList, disengageBlock, disengageToll, revealLevel } from './encounter';
+import { sum } from './math';
 import { threatAt } from './threat';
 import { other, seenPilot, type CardCount, type Encounter, type GameEvent, type PlayerView, type Shot, type ShotView, type Side } from './types';
 
@@ -29,6 +30,7 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
       .sort((a, b) => a.lands - b.lands)
       .map((s: Shot) => ({ card: s.card, damage: s.damage, landsIn: s.lands - e.turn }));
   const theirEnergy = level >= R.energy ? them.energy : null;
+  const hull = level >= R.hull;
   return {
     side,
     turn: e.turn,
@@ -56,9 +58,10 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
     enemy: {
       hullClass: level >= R.hullClass ? them.hullClass : null,
       pilot: e.identified[side] ? seenPilot(e.pilots[foe]) : null,
-      hp: them.hp,
-      maxHp: them.maxHp,
-      startHp: them.startHp,
+      hp: hull ? them.hp : null,
+      maxHp: hull ? them.maxHp : null,
+      startHp: hull ? them.startHp : null,
+      taken: hullTaken(e, foe),
       handCount: them.hand.length,
       deckList: level >= R.deckList ? buildList(them) : null,
       hand: level >= R.hand ? [...them.hand] : null,
@@ -72,6 +75,11 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
     log: logLines(e.events).slice(-40),
     result: e.result,
   };
+}
+
+/** Hull ship `side` has lost to hits this encounter, from the hits every ship sees land: no more than the events tell. */
+function hullTaken(e: Encounter, side: Side): number {
+  return sum(e.events.map((ev) => (ev.type === 'hit' && ev.target === side ? ev.damage - ev.blocked : 0)));
 }
 
 /**

@@ -119,7 +119,7 @@ describe('the forecast, by hand', () => {
 });
 
 describe('the forecast, against the rules', () => {
-  it('says what resolveTurn does with your commit and an enemy that plays nothing, at every prompt of 150 AI fights', async () => {
+  it('says what resolveTurn does with your commit and an enemy that plays nothing, at every prompt of 150 AI fights, whether or not your sensors show their hull', async () => {
     const wrong: string[] = [];
     const seen = new Set<string>();
     let checked = 0;
@@ -152,6 +152,9 @@ describe('the forecast, against the rules', () => {
 /** What the forecast gets wrong about `draft` on side 0's prompt, or null. `seen` collects what the rules did. */
 function disagreement(e: Encounter, v: PlayerView, draft: Commit, seen: Set<string>): string | null {
   const f = forecast(v, draft);
+  // Their hull, shown or hidden, changes nothing projected: no forecast lets the true one through.
+  const blind = forecast({ ...v, enemy: { ...v.enemy, hp: null, maxHp: null, startHp: null } }, draft);
+  if (JSON.stringify(blind) !== JSON.stringify(f)) return JSON.stringify({ turn: v.turn, theirHull: v.enemy.hp, draft, shown: f, hidden: blind });
   const truth = structuredClone(e);
   const inFlight = new Set(truth.shots);
   const from = truth.events.length;

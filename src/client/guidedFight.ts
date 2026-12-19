@@ -5,6 +5,7 @@
  * (?screen=tutorial&step=N), played as the player would.
  */
 import type * as Phaser from 'phaser';
+import { TEXT } from '../data/text';
 import { RANGE_NAMES, TUNING, type CardId } from '../data/tuning';
 import type { Forecast } from '../rules/forecast';
 import type { GameEvent, PlayerView } from '../rules/types';
@@ -133,7 +134,8 @@ export class GuidedFight {
         energy: TUNING.energyPerTurn,
         max: TUNING.energyMax,
         toll: v.disengage.toll,
-        hp: v.enemy.hp,
+        // Their hull, once sensors show it (the finish step is at Close, where they do), else the unknown mark.
+        hp: v.enemy.hp ?? TEXT.fight.unknownThreat,
       },
     });
   }

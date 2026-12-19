@@ -275,10 +275,16 @@ export interface PlayerView {
     hullClass: HullClassId | null;
     /** Their pilot once your sensors identify it, as sensors show it: a ghost shows as a human (seenPilot). */
     pilot: SeenPilot | null;
-    hp: number;
-    maxHp: number;
-    /** Hull at the start of this encounter: public, like their hull. */
-    startHp: number;
+    /**
+     * Their hull, its max and what they started the encounter with: sensor information, null below
+     * reveal level TUNING.reveal.hull, so the bar names no pilot from afar (a player arrives with their
+     * run's hull, a contact partly damaged).
+     */
+    hp: number | null;
+    maxHp: number | null;
+    startHp: number | null;
+    /** Hull they have lost to your hits this encounter: public, since every hit is (the 'hit' events). */
+    taken: number;
     handCount: number;
     deckList: CardId[] | null;
     hand: CardId[] | null;

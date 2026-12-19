@@ -144,6 +144,13 @@ describe('the guided first fight', () => {
     expect(commits.find((c) => c.turn === turn)!.view.enemy.threat).not.toBeNull();
   });
 
+  it("shows their hull on every turn a step's sentence names it", async () => {
+    const { commits } = await walk();
+    const naming = TUTORIAL_STEPS.filter((s) => TEXT.tutorial.steps[s.say].includes('{hp}'));
+    expect(naming.length).toBeGreaterThan(0);
+    for (const s of naming) expect(commits.find((c) => c.turn === s.turn)!.view.enemy.hp, s.say).not.toBeNull();
+  });
+
   it('deals every card the script plays, and never shuffles a deck', () => {
     const e = tutorialEncounter();
     const rng = rngFrom(e.rng);

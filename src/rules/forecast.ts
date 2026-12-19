@@ -5,10 +5,12 @@
  * rules' own steps (applyCommits, then resolveTurn's order of operations), the enemy committing
  * nothing. So a projection can't disagree with the resolution, and a new card needs no new code here.
  *
- * Your view holds everything a turn reads when the enemy plays nothing: the range, both ships' hull
- * and Tackle, your hand and energy, and every shot in flight. What it hides (their deck, and their
- * hand short of Close) a turn they sit out never reads. tests/forecast.test.ts holds the forecast to
- * resolveTurn on the full encounter, turn by turn through AI fights.
+ * Your view holds everything a turn reads when the enemy plays nothing: the range, your hull, both
+ * ships' Tackle, your hand and energy, and every shot in flight. What it hides (their deck, and their
+ * hand short of Close) a turn they sit out never reads. Their hull a turn reads only to see whether it
+ * hits 0, which no projected number shows, so they sit at a stand-in (STAND_IN) whether your sensors
+ * show their hull or not: nothing here can let the true one through. tests/forecast.test.ts holds the
+ * forecast to resolveTurn on the full encounter, turn by turn through AI fights.
  */
 import { CARDS, type CardId, type RangeIndex } from '../data/tuning';
 import { lockOf } from './cards';
@@ -62,7 +64,7 @@ export function forecast(v: PlayerView, draft: Commit, what: WhatIf = {}): Forec
   const ships: Ship[] = [];
   const energy = added.length ? Math.max(v.me.energy, commitCost(hand, commits[me], v.me.tackle)) : v.me.energy;
   ships[me] = seat({ ...v.me, hand, energy });
-  ships[foe] = seat({ ...v.enemy, hullClass: v.enemy.hullClass ?? v.me.hullClass, hand: [...theirs], energy: commitCost(theirs, commits[foe], v.enemy.tackle) });
+  ships[foe] = seat({ ...v.enemy, ...STAND_IN, hullClass: v.enemy.hullClass ?? v.me.hullClass, hand: [...theirs], energy: commitCost(theirs, commits[foe], v.enemy.tackle) });
   const incoming = v.incoming.map((s) => shot(v, foe, s));
   const outgoing = v.outgoing.map((s) => shot(v, me, s));
   const e: Encounter = {
@@ -106,6 +108,9 @@ export function asItStands(v: PlayerView): Forecast {
   const none = (shots: ShotView[]) => shots.map(() => null);
   return { range: v.range, why: null, lock: 0, shield: 0, incoming: none(v.incoming), outgoing: none(v.outgoing), threat: v.enemy.threat, refused: null };
 }
+
+/** The enemy's hull in the forecast: more than any turn deals, so they are never destroyed in it. Not a number anyone sees. */
+const STAND_IN = { hp: Number.MAX_SAFE_INTEGER, maxHp: Number.MAX_SAFE_INTEGER, startHp: Number.MAX_SAFE_INTEGER };
 
 /** A ship as your view shows it. What a resolution never reads (its draw and discard piles, next turn's reveal change) is left empty. */
 function seat(s: Pick<Ship, 'hullClass' | 'hp' | 'maxHp' | 'startHp' | 'energy' | 'hand' | 'tackle'>): Ship {
