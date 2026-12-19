@@ -7,10 +7,10 @@
  *   connection dropped before a match, or nothing came within PVP.connectMs. Play today's game.
  * - none: queued, and nobody came within PVP.waitMs: fight the contact the run would have met anyway.
  * - match: another player is the enemy. Their fight is a RemoteFight: the server's messages in order,
- *   and the way to answer them. The fight starts `startIn` ms after the match, when both jumps end.
+ *   and the way to answer them. The fight has started; the server waits for the screen to play its
+ *   first step.
  *
- * jumpTail says when the jump's drop-out begins, so every jump takes the same time however the queue
- * ends (the owner, 2026-12-18). check, ahead of each jump, sees whether the server takes connections,
+ * check, ahead of each jump, sees whether the server takes connections,
  * so a jump to a server that is down goes straight to the fight as today (flow.ts). No Phaser here:
  * tests run the queue against fakes and the real server.
  */
@@ -60,7 +60,7 @@ export const webSocket: Connect = (url, on) => {
 };
 
 /** How the queue ended. */
-export type QueueAnswer = { kind: 'offline' } | { kind: 'none' } | { kind: 'match'; fight: RemoteFight; startIn: number };
+export type QueueAnswer = { kind: 'offline' } | { kind: 'none' } | { kind: 'match'; fight: RemoteFight };
 
 /** What the server sends during a fight. */
 export type FightMessage = Extract<ToClient, { t: 'step' | 'prompt' | 'timeUp' }>;
@@ -216,7 +216,7 @@ export class PvpClient {
             finish({ kind: 'offline' });
           } else if (msg.t === 'matched') {
             fight = new RemoteFight(msg.side, link!);
-            finish({ kind: 'match', fight, startIn: msg.startIn });
+            finish({ kind: 'match', fight });
           }
         },
         closed: () => {
@@ -232,18 +232,6 @@ export class PvpClient {
       }
     });
   }
-}
-
-/**
- * When the jump's drop-out begins, in ms after the queue's answer came (the owner, 2026-12-18:
- * every jump varies the same way). A match drops out when the fight starts, `startIn` after it was
- * made: up to twice PVP.waitMs after joining, for the player who waited for the other. So a jump
- * nobody met ends at PVP.waitMs with chance PVP.onTime, else up to PVP.waitMs later. Offline, at once.
- */
-export function jumpTail(answer: QueueAnswer, random: () => number = Math.random): number {
-  if (answer.kind === 'match') return Math.max(0, answer.startIn);
-  if (answer.kind === 'offline') return 0;
-  return random() < PVP.onTime ? 0 : random() * PVP.waitMs;
 }
 
 /** The game's one client, on the ghost server's address, unless VITE_PVP=off turns live PvP off (the shots tool does). */

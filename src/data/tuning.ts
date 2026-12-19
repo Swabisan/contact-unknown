@@ -386,9 +386,7 @@ export const GHOSTS = {
  * First guesses from 2026-12-18, to tune.
  */
 export const PVP = {
-  matchWithin: 3, // players waiting to start encounters this far apart or closer may meet
   waitMs: 10000, // the queue: a player nobody meets by then fights the contact they'd have met anyway
-  onTime: 0.5, // share of unmatched jumps that end at waitMs; the rest run up to waitMs longer, as a matched player's does when the other joined later
   turnMs: 30000, // the round timer: a ship whose player hasn't committed by then commits nothing
   stepMs: 20000, // the server waits at most this long for a screen to play a step before going on
   connectMs: 3000, // the client gives up joining the queue after this long, and plays on without the server

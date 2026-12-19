@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PVP, UI_TIMING } from '../src/data/tuning';
 import { JumpClock } from '../src/client/hyperspace';
-import { jumpTail, type QueueAnswer } from '../src/client/pvp';
 
 const J = UI_TIMING.jump;
 
@@ -38,21 +37,5 @@ describe('the hyperspace jump', () => {
     clock.dropAt(at);
     clock.dropAt(at + 5000);
     expect(clock.at(at)).toMatchObject({ part: 'drop', p: 0 });
-  });
-
-  it('lasts as long whoever you meet: every queue that answers drops out between waitMs and twice it', () => {
-    // When each answer comes, in ms from the jump's start, and how long after it the drop-out begins.
-    const unmatched = (r: number) => PVP.waitMs + jumpTail({ kind: 'none' }, () => r);
-    const fight = {} as Extract<QueueAnswer, { kind: 'match' }>['fight'];
-    const matched = (joinedAt: number) => joinedAt + jumpTail({ kind: 'match', fight, startIn: PVP.waitMs });
-    const drops = [unmatched(0), unmatched(0.99), unmatched(0.6), matched(0), matched(PVP.waitMs / 3), matched(PVP.waitMs)];
-    for (const at of drops) {
-      const clock = new JumpClock(0);
-      clock.dropAt(at);
-      expect(clock.at(at - 1).part).toBe('stretch');
-      expect(clock.at(at).part).toBe('drop');
-      expect(at).toBeGreaterThanOrEqual(PVP.waitMs);
-      expect(at).toBeLessThanOrEqual(2 * PVP.waitMs);
-    }
   });
 });

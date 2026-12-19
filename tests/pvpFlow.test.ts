@@ -5,7 +5,7 @@
  * runs the real one.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PVP, type HullClassId } from '../src/data/tuning';
+import type { HullClassId } from '../src/data/tuning';
 import { loadCallsign } from '../src/client/bankedStore';
 import type { EncounterData } from '../src/client/EncounterScene';
 import { afterFight, titleScreen } from '../src/client/flow';
@@ -86,13 +86,13 @@ describe('the jump to a fight with a live server', () => {
     expect(entry).toMatchObject({ callsign: loadCallsign(), hullClass: 'interdictor', encounter: 1 });
   });
 
-  it('lands against another player when the queue makes a match, as the fight starts', async () => {
+  it('lands against another player when the queue makes a match, at once', async () => {
     const fight = { side: 1 } as RemoteFight;
-    fake.answer = { kind: 'match', fight, startIn: PVP.waitMs } satisfies QueueAnswer;
+    fake.answer = { kind: 'match', fight } satisfies QueueAnswer;
     const { dropIn, data } = await land(launch());
     expect(data.remote).toBe(fight);
     expect(data.run?.status).toBe('jump');
-    expect(dropIn).toBe(PVP.waitMs);
+    expect(dropIn).toBe(0);
   });
 
   it("lands in the run's own contact when nobody came, fought as a live fight; or as today, when the server was lost on the way", async () => {
@@ -101,13 +101,9 @@ describe('the jump to a fight with a live server', () => {
       const { dropIn, data } = await land(launch());
       expect(data.remote).toBeUndefined();
       expect(data.run?.encounter).toBe(0);
-      if (answer.kind === 'offline') {
-        expect(dropIn).toBe(0);
-        expect(data.live).toBeUndefined(); // today's fight
-      } else {
-        expect(dropIn).toBeLessThan(PVP.waitMs);
-        expect(data.live).toBe(true); // a person's time, and the round timer
-      }
+      expect(dropIn).toBe(0);
+      if (answer.kind === 'offline') expect(data.live).toBeUndefined(); // today's fight
+      else expect(data.live).toBe(true); // a person's time, and the round timer
     }
   });
 

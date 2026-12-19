@@ -2,11 +2,11 @@
  * Live PvP (SPEC, Multiplayer; slice 22): what a player brings to the queue, the server's check of
  * it, and the messages the server and a client send each other over a WebSocket, as JSON.
  *
- * The server (src/server/lobby.ts, pvpFight.ts) matches two players whose runs are within
- * PVP.matchWithin encounters, builds the encounter from their builds and run hulls, and runs it
- * with this folder's own runEncounter. It sends each client only its own PlayerView and the events
- * its side may see (eventsFor), so the full Encounter never leaves the server. Each client keeps
- * its own run (src/rules/run.ts), which takes the fight's end as it takes an NPC fight's.
+ * The server (src/server/lobby.ts, pvpFight.ts) matches any two players in its queue, builds the
+ * encounter from their builds and run hulls, and runs it with this folder's own runEncounter. It
+ * sends each client only its own PlayerView and the events its side may see (eventsFor), so the
+ * full Encounter never leaves the server. Each client keeps its own run (src/rules/run.ts), which
+ * takes the fight's end as it takes an NPC fight's.
  *
  * No network here: the rules only check and shape what is handed to them.
  */
@@ -112,10 +112,10 @@ export type ToClient =
   /** The entry was refused (checkEntry), or the server is full. The server closes. */
   | { t: 'refused'; error: EntryError | 'full' | 'join' }
   /**
-   * You are matched, flying side `side`. The fight's first step comes in `startIn` ms: both jumps
-   * end then. The enemy's callsign isn't here: sensors name them, as they would anyone.
+   * You are matched, flying side `side`, and the fight has started: its steps follow. The enemy's
+   * callsign isn't here: sensors name them, as they would anyone.
    */
-  | { t: 'matched'; side: Side; startIn: number }
+  | { t: 'matched'; side: Side }
   /**
    * A step of the fight, as the driver hands it out (DriverHooks.onEvent): your view and your
    * side's events since the last step. After a kill, `enemyDeck` is the enemy's deck, for the loot

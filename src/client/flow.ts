@@ -27,7 +27,7 @@ import { ghosts } from './ghosts';
 import type { HyperspaceData } from './HyperspaceScene';
 import type { JumpData } from './JumpScene';
 import type { LootData } from './LootScene';
-import { jumpTail, pvp, type QueueAnswer } from './pvp';
+import { pvp, type QueueAnswer } from './pvp';
 import { extractedText, outcomeText } from './screenText';
 import type { ShipData } from './ShipScene';
 import type { TitleData } from './TitleScene';
@@ -59,7 +59,7 @@ function fight(run: Run): Next {
     hullClass: run.build.hullClass,
     wait: async () => {
       const answer = await pvp.queue(entryFor(run, loadCallsign()));
-      return { dropIn: jumpTail(answer), next: () => landing(run, answer) };
+      return { dropIn: 0, next: () => landing(run, answer) };
     },
   };
   return { key: 'hyperspace', data };
@@ -67,8 +67,7 @@ function fight(run: Run): Next {
 
 /**
  * Where the jump lands, by how the queue ended: another player; the run's own contact fought as a live
- * fight is (the round timer, and its commits on a person's time), so nothing tells it from a player;
- * or, with the server lost, today's fight.
+ * fight is (the round timer, and its commits on a person's time); or, with the server lost, today's fight.
  */
 function landing(run: Run, answer: QueueAnswer): Next {
   const data: EncounterData = answer.kind === 'match' ? { run, remote: answer.fight } : answer.kind === 'none' ? { run, live: true } : { run };

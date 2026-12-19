@@ -7,7 +7,7 @@
 import { createServer, type Server } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PVP } from '../src/data/tuning';
-import { PvpClient, jumpTail, webSocket, type Connect, type LinkEvents, type QueueAnswer } from '../src/client/pvp';
+import { PvpClient, webSocket, type Connect, type LinkEvents, type QueueAnswer } from '../src/client/pvp';
 import { callsigns } from '../src/rules/ghost';
 import { entryFor, lostEnd, remoteEnd, type PvpEntry, type ToClient } from '../src/rules/pvp';
 import { mulberry32 } from '../src/rules/rng';
@@ -122,14 +122,14 @@ describe('the queue', () => {
     expect(g.closed).toBe(true);
   });
 
-  it('answers a match with your side and the start, and the fight hands over the server’s messages in order until the connection closes', async () => {
+  it('answers a match with your side, and the fight hands over the server’s messages in order until the connection closes', async () => {
     const f = fake();
     const answer = new PvpClient('http://x.test', f.connect).queue(entry(1));
     f.open();
     f.say({ t: 'queued' });
-    f.say({ t: 'matched', side: 1, startIn: PVP.waitMs });
+    f.say({ t: 'matched', side: 1 });
     const a = await answer;
-    expect(a).toMatchObject({ kind: 'match', startIn: PVP.waitMs });
+    expect(a).toMatchObject({ kind: 'match' });
     if (a.kind !== 'match') return;
     expect(a.fight.side).toBe(1);
     expect(f.closed).toBe(false);
@@ -220,24 +220,6 @@ describe('whether the server is up', () => {
   });
 });
 
-describe('the jump’s length', () => {
-  it('a match drops out when its fight starts; offline, at once', () => {
-    const fight = {} as never;
-    expect(jumpTail({ kind: 'match', fight, startIn: PVP.waitMs })).toBe(PVP.waitMs);
-    expect(jumpTail({ kind: 'offline' })).toBe(0);
-  });
-
-  it('a jump nobody met ends on time with chance PVP.onTime, else up to PVP.waitMs later, as a match’s can', () => {
-    const rng = mulberry32(5);
-    const tails = Array.from({ length: 4000 }, () => jumpTail({ kind: 'none' }, rng));
-    const onTime = tails.filter((t) => t === 0).length / tails.length;
-    expect(onTime).toBeGreaterThan(PVP.onTime - 0.03);
-    expect(onTime).toBeLessThan(PVP.onTime + 0.03);
-    expect(Math.max(...tails)).toBeLessThanOrEqual(PVP.waitMs);
-    expect(Math.max(...tails)).toBeGreaterThan(PVP.waitMs * 0.95);
-  });
-});
-
 describe('the end of a fight the client doesn’t run', () => {
   const run = startLive(newRun({ best: 0, stash: null }, 4));
   const view = (over: Partial<PlayerView>): PlayerView => ({ side: 1, ...over }) as PlayerView;
@@ -286,12 +268,11 @@ describe('the queue against the real server', () => {
     await new Promise<void>((done) => server.close(() => done()));
   });
 
-  it('matches two clients within reach, one on each side; a lone one hears nobody came; no server at the address is offline', async () => {
-    const [a, b] = await Promise.all([new PvpClient(base, webSocket).queue(entry(1, 2)), new PvpClient(base, webSocket).queue(entry(2, 4))]);
+  it('matches two clients, one on each side; a lone one hears nobody came; no server at the address is offline', async () => {
+    const [a, b] = await Promise.all([new PvpClient(base, webSocket).queue(entry(1, 2)), new PvpClient(base, webSocket).queue(entry(2, 11))]);
     expect([a.kind, b.kind]).toEqual(['match', 'match']);
     if (a.kind === 'match' && b.kind === 'match') {
       expect([a.fight.side, b.fight.side].sort()).toEqual([0, 1]);
-      expect(a.startIn).toBe(PVP.waitMs);
       a.fight.leave();
       b.fight.leave();
     }

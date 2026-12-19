@@ -15,7 +15,7 @@ import { mulberry32 } from '../src/rules/rng';
 import { applyEnd, newRun, runHull, type Run } from '../src/rules/run';
 import type { PlayerView, Side } from '../src/rules/types';
 import { Lobby, type Conn, type ConnEvents } from '../src/server/lobby';
-import { expire, join, leave, mayMeet, partnerFor, type Waiting } from '../src/server/match';
+import { expire, join, leave, partnerFor, type Waiting } from '../src/server/match';
 import { PvpFight } from '../src/server/pvpFight';
 
 /** A real run's player about to start encounter `encounter`, at full run hull. */
@@ -24,34 +24,31 @@ function entry(seed: number, encounter = 1, hullClass?: HullClassId): PvpEntry {
   return { callsign: callsigns()[seed % callsigns().length], hullClass: run.build.hullClass, cards: run.build.cards, encounter, hp: run.hp };
 }
 
-const waiting = (id: number, encounter: number, since = 0): Waiting => ({ id, encounter, since });
+const waiting = (id: number, since = 0): Waiting => ({ id, since });
 
 describe('the matching rule', () => {
-  it(`pairs players whose encounters are within ${PVP.matchWithin}, and nobody farther apart`, () => {
-    expect(mayMeet(2, 2 + PVP.matchWithin)).toBe(true);
-    expect(mayMeet(2 + PVP.matchWithin, 2)).toBe(true);
-    expect(mayMeet(2, 3 + PVP.matchWithin)).toBe(false);
-    const near = join([waiting(1, 2)], waiting(2, 2 + PVP.matchWithin, 50), 50);
-    expect(near.match?.map((w) => w.id)).toEqual([1, 2]);
-    expect(near.queue).toEqual([]);
-    const far = join([waiting(1, 2)], waiting(2, 3 + PVP.matchWithin, 50), 50);
-    expect(far.match).toBeNull();
-    expect(far.queue.map((w) => w.id)).toEqual([1, 2]);
+  it('pairs a player joining with anyone waiting', () => {
+    const out = join([waiting(1)], waiting(2, 50), 50);
+    expect(out.match?.map((w) => w.id)).toEqual([1, 2]);
+    expect(out.queue).toEqual([]);
+    const alone = join([], waiting(1), 0);
+    expect(alone.match).toBeNull();
+    expect(alone.queue.map((w) => w.id)).toEqual([1]);
   });
 
-  it('meets the one who has waited longest, of those a player may meet', () => {
-    const queue = [waiting(1, 9, 0), waiting(2, 5, 100), waiting(3, 4, 200), waiting(4, 1, 300)];
-    // A player about to start encounter 5 may meet 2 and 3, not 1 or 4 (4 apart): 2 joined first.
-    expect(partnerFor(queue, waiting(5, 5, 400), 400)?.id).toBe(2);
-    const out = join(queue, waiting(5, 5, 400), 400);
-    expect(out.match?.map((w) => w.id)).toEqual([2, 5]);
-    expect(out.queue.map((w) => w.id)).toEqual([1, 3, 4]);
+  it('meets the one who has waited longest', () => {
+    // Each join is matched as it comes, so the queue holds one player at most; the rule doesn't count on it.
+    const queue = [waiting(3, 200), waiting(1, 0), waiting(2, 100)];
+    expect(partnerFor(queue, waiting(5, 400), 400)?.id).toBe(1);
+    const out = join(queue, waiting(5, 400), 400);
+    expect(out.match?.map((w) => w.id)).toEqual([1, 5]);
+    expect(out.queue.map((w) => w.id)).toEqual([3, 2]);
   });
 
   it(`lets a wait run out after ${PVP.waitMs} ms: that player is matched with nobody, and leaves the queue`, () => {
-    const queue = [waiting(1, 3, 0), waiting(2, 30, 500)];
-    expect(partnerFor(queue, waiting(3, 3, PVP.waitMs - 1), PVP.waitMs - 1)?.id).toBe(1);
-    expect(partnerFor(queue, waiting(3, 3, PVP.waitMs), PVP.waitMs)).toBeNull();
+    const queue = [waiting(1, 0), waiting(2, 500)];
+    expect(partnerFor(queue, waiting(3, PVP.waitMs - 1), PVP.waitMs - 1)?.id).toBe(1);
+    expect(partnerFor(queue, waiting(3, PVP.waitMs), PVP.waitMs)?.id).toBe(2);
     const out = expire(queue, PVP.waitMs);
     expect(out.expired.map((w) => w.id)).toEqual([1]);
     expect(out.queue.map((w) => w.id)).toEqual([2]);
@@ -340,45 +337,40 @@ describe('the lobby', () => {
     return c;
   };
 
-  it('matches two players within the window, tells both their side and when the fight starts, then starts it', async () => {
+  it('matches two players however far apart their runs are, tells both their side, and starts their fight at once', async () => {
     const lobby = lobbyOf();
-    const a = joinAs(lobby, entry(1, 2));
+    const a = joinAs(lobby, entry(1, 1));
     await vi.advanceTimersByTimeAsync(3000);
-    const b = joinAs(lobby, entry(2, 2 + PVP.matchWithin));
+    const b = joinAs(lobby, entry(2, 12));
     const matched = [a, b].map((c) => c.got.find((m) => m.t === 'matched') as Extract<ToClient, { t: 'matched' }>);
     expect(matched.map((m) => m.side).sort()).toEqual([0, 1]);
-    expect(matched.every((m) => m.startIn === PVP.waitMs)).toBe(true);
     expect(a.got[0]).toEqual({ t: 'queued' });
-    await vi.advanceTimersByTimeAsync(PVP.waitMs - 1);
-    expect(a.got.some((m) => m.t === 'step')).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(0);
     for (const c of [a, b]) expect(c.got.find((m) => m.t === 'step')).toMatchObject({ t: 'step', step: 'turnStart' });
     expect(lobby.counts).toEqual({ players: 2, waiting: 0 });
   });
 
-  it('meets the one who has waited longest', async () => {
+  it('meets the one who has waited longest, and the third waits on', async () => {
     const lobby = lobbyOf();
     const first = joinAs(lobby, entry(1, 2));
     await vi.advanceTimersByTimeAsync(100);
-    const far = joinAs(lobby, entry(2, 2 + 2 * PVP.matchWithin));
+    const second = joinAs(lobby, entry(2, 9));
     await vi.advanceTimersByTimeAsync(100);
-    const both = joinAs(lobby, entry(3, 2 + PVP.matchWithin));
+    const third = joinAs(lobby, entry(3, 4));
     expect(first.got.some((m) => m.t === 'matched')).toBe(true);
-    expect(both.got.some((m) => m.t === 'matched')).toBe(true);
-    expect(far.got.some((m) => m.t === 'matched')).toBe(false);
+    expect(second.got.some((m) => m.t === 'matched')).toBe(true);
+    expect(third.got).toEqual([{ t: 'queued' }]);
+    expect(lobby.counts).toEqual({ players: 3, waiting: 1 });
   });
 
-  it(`tells a player nobody met within ${PVP.waitMs} ms so, and closes; players too far apart meet nobody`, async () => {
+  it(`tells a player nobody met within ${PVP.waitMs} ms so, and closes`, async () => {
     const lobby = lobbyOf();
     const a = joinAs(lobby, entry(1, 1));
-    const b = joinAs(lobby, entry(2, 2 + PVP.matchWithin));
     await vi.advanceTimersByTimeAsync(PVP.waitMs - 1);
     expect(a.closed).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    for (const c of [a, b]) {
-      expect(c.got).toEqual([{ t: 'queued' }, { t: 'noMatch' }]);
-      expect(c.closed).toBe(true);
-    }
+    expect(a.got).toEqual([{ t: 'queued' }, { t: 'noMatch' }]);
+    expect(a.closed).toBe(true);
     expect(lobby.counts).toEqual({ players: 0, waiting: 0 });
   });
 
