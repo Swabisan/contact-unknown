@@ -94,7 +94,7 @@ import { ShotsInFlight } from './shotsInFlight';
 import { Starfield } from './starfield';
 import { scriptedEnemy, tutorialAt } from './tutorialFight';
 import type { Action } from './tutorialGuide';
-import { addBar, addGraphics, addRect, addText, drawButton, energyPips, SCREEN, type ButtonState, type Next, type PipState } from './ui';
+import { addBar, addGraphics, addRect, addText, drawButton, energyPips, type ButtonState, type Next, type PipState } from './ui';
 import { wait } from './wait';
 
 /** The fight screen's words (src/data/text.ts). */
@@ -202,7 +202,8 @@ export class EncounterScene extends Phaser.Scene {
   private timedOut = false; // the round timer ran out on your prompt this round: the status line says so
   private timerBar: Phaser.GameObjects.Graphics | null = null; // the round timer, made by the first prompt that has one
   private timerCount: Phaser.GameObjects.Text | null = null; // the seconds left in the viewport's middle, once the round is nearly up
-  private timerAt: { x: number; y: number; w: number } | null = null; // where it drains, along the COMMIT button; set by each render
+  private timerAt: Rect | null = null; // the COMMIT button, whose background drains; set by each render
+  private commitFill: Phaser.GameObjects.Graphics | null = null; // in the layer between COMMIT's box and its words; made by each render with a prompt
   /** The guided first fight's steps, drawn over the screen, which hold every action to the one a step asks for. */
   private guided: GuidedFight | null = null;
 
@@ -429,10 +430,10 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * Every frame of a prompt with a round timer: a bar along COMMIT and another across the gutter
-   * between their hand and your panel drain, and the screen's edge glows and dims (ROUND_TIMER).
-   * With UI_TIMING.roundWarnMs left they turn danger red, the edge beats once a second, and the
-   * seconds left count down in the viewport's middle. In a fight against the run's own contact the
+   * Every frame of a prompt with a round timer: COMMIT's background and a bar across the gutter
+   * between their hand and your panel drain, and the edge of the screen left of the log glows and
+   * dims (ROUND_TIMER). With UI_TIMING.roundWarnMs left they turn danger red, the edge beats once
+   * a second, and the seconds left count down in the viewport's middle. In a fight against the run's own contact the
    * scene keeps the timer itself, and once it runs out your ship commits nothing, as the server's would.
    */
   private drawTimer(now: number) {
@@ -455,12 +456,14 @@ export class EncounterScene extends Phaser.Scene {
     const beat = (left % 1000) / 1000;
     const bar = (this.timerBar ??= this.add.graphics().setDepth(0.6));
     bar.clear();
-    // Along COMMIT's foot.
-    const { x, y, w } = this.timerAt;
-    bar.fillStyle(hex(P.ink), 0.25);
-    bar.fillRect(x, y, w, 3);
-    bar.fillStyle(hex(warn ? P.danger : P.ink));
-    bar.fillRect(x, y, w * share, 3);
+    // COMMIT's background, the time left lit from its left, under its words.
+    const c = this.commitFill;
+    if (c) {
+      const { x, y, w, h } = this.timerAt;
+      c.clear();
+      c.fillStyle(warn ? hex(P.danger) : mix(P.button, P.you, 0.65), warn ? 0.45 + 0.25 * beat : 1);
+      c.fillRect(x + 1, y + 1, (w - 2) * share, h - 2);
+    }
     // Across the gutter between their hand and your panel.
     const tone = hex(warn ? P.danger : P.text);
     bar.fillStyle(hex(P.edge));
@@ -471,10 +474,11 @@ export class EncounterScene extends Phaser.Scene {
     const strength = warn ? 0.25 + 0.5 * beat ** 2 : 0.05 + 0.1 * wave(now, UI_TIMING.roundPulseMs);
     const rings = 6;
     const lw = T.glow / rings;
+    const edge = T.edge;
     for (let i = 0; i < rings; i++) {
       const d = i * lw + lw / 2;
       bar.lineStyle(lw, tone, strength * (1 - i / rings) ** 2);
-      bar.strokeRect(d, d, SCREEN.w - 2 * d, SCREEN.h - 2 * d);
+      bar.strokeRect(edge.x + d, edge.y + d, edge.w - 2 * d, edge.h - 2 * d);
     }
     // The seconds left, in the viewport's middle, once the round is nearly up.
     const count = (this.timerCount ??= this.add
@@ -1168,7 +1172,8 @@ export class EncounterScene extends Phaser.Scene {
     if (warning && warning.height > 20) warning.setY(top + 238 - warning.height); // two lines: clear of the cards, above the buttons
 
     const by = top + 240;
-    this.timerAt = p && !v.result ? { x: 744, y: by + 38, w: 186 } : null; // inside COMMIT, along its foot
+    this.timerAt = null;
+    this.commitFill = null; // gone with the layer's last contents
     if (p && !v.result) {
       const web = me.tackle.web ? fill(F.webCost, { web: me.tackle.web }) : '';
       this.button('btn:out', 24, by, 118, fill(F.out, { web }), this.draft.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
@@ -1191,7 +1196,11 @@ export class EncounterScene extends Phaser.Scene {
       this.button('btn:disengage', 564, by, 168, runLabel, runState, () => this.toggleDisengage());
       // Commit, with the energy the drafted commit leaves you: what you could still spend.
       const left = this.draft.disengaging ? undefined : fill(F.energyLeft, { energy: me.energy - spend });
-      this.button('btn:primary', 738, by, 198, this.draft.disengaging ? F.commitDisengage : F.commit, 'main', () => this.primary(), 44, 15, left);
+      const commit = this.button('btn:primary', 738, by, 198, this.draft.disengaging ? F.commitDisengage : F.commit, 'main', () => this.primary(), 44, 15, left);
+      // The round timer drains COMMIT's background, under its words (drawTimer).
+      this.timerAt = { x: commit.x, y: commit.y, w: commit.width, h: commit.height };
+      this.commitFill = this.graphics();
+      this.layer.moveTo(this.commitFill, this.layer.getIndex(commit) + 1);
     }
   }
 
@@ -1358,6 +1367,7 @@ export class EncounterScene extends Phaser.Scene {
   ) {
     const r = drawButton(this, into, x, y, w, h, text, state, size, sub);
     if (state !== 'off') this.clickable(r, id, act);
+    return r;
   }
 
   private bar(x: number, y: number, w: number, h: number, value: number, max: number, color: string) {
