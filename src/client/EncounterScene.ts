@@ -63,6 +63,7 @@ import {
   LOG,
   PANEL,
   RAIL_SPREAD,
+  ROUND_TIMER,
   SHIP_AT,
   THEIR_HAND,
   VIEW,
@@ -77,7 +78,7 @@ import type { Rect } from './geometry';
 import { ghosts } from './ghosts';
 import { GuidedFight } from './guidedFight';
 import { HAND } from './handLayout';
-import { bandBox, bandIcon, kindIcon, meter, runIcon, tackleIcon } from './icons';
+import { bandBox, bandIcon, FONT, kindIcon, meter, runIcon, tackleIcon } from './icons';
 import { drawInspector } from './inspector';
 import { LocalController, type Pending } from './LocalController';
 import { drawShotMark } from './marks';
@@ -93,11 +94,14 @@ import { ShotsInFlight } from './shotsInFlight';
 import { Starfield } from './starfield';
 import { scriptedEnemy, tutorialAt } from './tutorialFight';
 import type { Action } from './tutorialGuide';
-import { addBar, addGraphics, addRect, addText, drawButton, energyPips, type ButtonState, type Next, type PipState } from './ui';
+import { addBar, addGraphics, addRect, addText, drawButton, energyPips, SCREEN, type ButtonState, type Next, type PipState } from './ui';
 import { wait } from './wait';
 
 /** The fight screen's words (src/data/text.ts). */
 const F = TEXT.fight;
+
+/** Under `npm run dev`, ?live fights the run's contact as a live fight with no server: the round timer, and its commits on a person's time. */
+const DEV_LIVE = import.meta.env.DEV && new URLSearchParams(location.search).has('live');
 
 /**
  * A card on screen whose details show while the pointer is over it or it has focus (slice 04):
@@ -197,6 +201,7 @@ export class EncounterScene extends Phaser.Scene {
   private roundTurn = -1; // the round the timer runs for, in a fight against the run's own contact
   private timedOut = false; // the round timer ran out on your prompt this round: the status line says so
   private timerBar: Phaser.GameObjects.Graphics | null = null; // the round timer, made by the first prompt that has one
+  private timerCount: Phaser.GameObjects.Text | null = null; // the seconds left in the viewport's middle, once the round is nearly up
   private timerAt: { x: number; y: number; w: number } | null = null; // where it drains, along the COMMIT button; set by each render
   /** The guided first fight's steps, drawn over the screen, which hold every action to the one a step asks for. */
   private guided: GuidedFight | null = null;
@@ -215,7 +220,7 @@ export class EncounterScene extends Phaser.Scene {
     this.run = data.run ?? null;
     this.tutorial = data.tutorial ?? null;
     this.remote = data.remote ?? null;
-    this.liveNext = data.live ?? false;
+    this.liveNext = (data.live ?? false) || DEV_LIVE;
     this.inspecting = false;
   }
 
@@ -238,6 +243,7 @@ export class EncounterScene extends Phaser.Scene {
     this.projection = this.add.container(0, 0).setDepth(2.7);
     this.details = this.add.container(0, 0).setDepth(4.5);
     this.timerBar = null; // the scene's objects went with its last shutdown
+    this.timerCount = null;
     this.input.on('pointermove', () => (this.detailMode = 'hover'));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => p.wasTouch && (this.detailMode = 'hover'));
     const onKey = (ev: KeyboardEvent) => this.onKey(ev);
@@ -423,27 +429,62 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * Every frame of a prompt with a round timer: the bar along COMMIT drains, turning to danger with
-   * UI_TIMING.roundWarnMs left. In a fight against the run's own contact the scene keeps the timer
-   * itself, and once it runs out your ship commits nothing, as the server's would.
+   * Every frame of a prompt with a round timer: a bar along COMMIT and another across the gutter
+   * between their hand and your panel drain, and the screen's edge glows and dims (ROUND_TIMER).
+   * With UI_TIMING.roundWarnMs left they turn danger red, the edge beats once a second, and the
+   * seconds left count down in the viewport's middle. In a fight against the run's own contact the
+   * scene keeps the timer itself, and once it runs out your ship commits nothing, as the server's would.
    */
   private drawTimer(now: number) {
-    const g = this.timerBar;
     const ends = this.roundEnds;
-    if (!this.pending || ends === null || !this.timerAt) return void g?.clear();
+    if (!this.pending || ends === null || !this.timerAt) {
+      this.timerBar?.clear();
+      this.timerCount?.setVisible(false);
+      return;
+    }
     if (this.asLive && now >= ends) {
       const p = this.pending;
       this.timeUp();
       return p.resolve({ ...EMPTY_COMMIT });
     }
-    const bar = (this.timerBar ??= this.add.graphics().setDepth(0.6));
+    const T = ROUND_TIMER;
     const left = Math.max(0, ends - now);
-    const { x, y, w } = this.timerAt;
+    const share = Math.min(1, left / PVP.turnMs);
+    const warn = left <= UI_TIMING.roundWarnMs;
+    // How fresh the second is: 1 as it begins, falling to 0 as it ends. The warning beats with the countdown.
+    const beat = (left % 1000) / 1000;
+    const bar = (this.timerBar ??= this.add.graphics().setDepth(0.6));
     bar.clear();
+    // Along COMMIT's foot.
+    const { x, y, w } = this.timerAt;
     bar.fillStyle(hex(P.ink), 0.25);
     bar.fillRect(x, y, w, 3);
-    bar.fillStyle(hex(left <= UI_TIMING.roundWarnMs ? P.danger : P.ink));
-    bar.fillRect(x, y, w * Math.min(1, left / PVP.turnMs), 3);
+    bar.fillStyle(hex(warn ? P.danger : P.ink));
+    bar.fillRect(x, y, w * share, 3);
+    // Across the gutter between their hand and your panel.
+    const tone = hex(warn ? P.danger : P.text);
+    bar.fillStyle(hex(P.edge));
+    bar.fillRect(VIEW.x, T.gutter.y, VIEW.w, T.gutter.h);
+    bar.fillStyle(tone, warn ? 0.6 + 0.4 * beat : 0.7);
+    bar.fillRect(VIEW.x, T.gutter.y, VIEW.w * share, T.gutter.h);
+    // The screen's edge: a slow glow while the timer runs, a beat a second once it turns red.
+    const strength = warn ? 0.25 + 0.5 * beat ** 2 : 0.05 + 0.1 * wave(now, UI_TIMING.roundPulseMs);
+    const rings = 6;
+    const lw = T.glow / rings;
+    for (let i = 0; i < rings; i++) {
+      const d = i * lw + lw / 2;
+      bar.lineStyle(lw, tone, strength * (1 - i / rings) ** 2);
+      bar.strokeRect(d, d, SCREEN.w - 2 * d, SCREEN.h - 2 * d);
+    }
+    // The seconds left, in the viewport's middle, once the round is nearly up.
+    const count = (this.timerCount ??= this.add
+      .text(CX, VIEW.y + VIEW.h / 2, '', { fontFamily: FONT, fontSize: `${T.count}px` })
+      .setOrigin(0.5)
+      .setDepth(0.6));
+    count.setVisible(warn);
+    if (!warn) return;
+    count.setText(String(Math.ceil(left / 1000))).setColor(P.danger);
+    count.setAlpha(0.3 + 0.4 * beat ** 2).setScale(1 + 0.2 * beat ** 3);
   }
 
   /** Your connection dropped mid-fight: it ends for you as if you had disengaged, with no toll, at the hull you last saw. */

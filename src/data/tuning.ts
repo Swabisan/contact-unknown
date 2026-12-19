@@ -447,6 +447,7 @@ export const UI_TIMING = {
   watchPauseMs: 900, // extra pause per step in ?watch mode (AI vs AI)
   watchRestartMs: 3000,
   roundWarnMs: 10000, // in a live fight, the round timer along COMMIT turns danger red with this long left
+  roundPulseMs: 2400, // in a live fight, the screen's edge glows and dims this slowly while the round timer runs (once a second, with the countdown, once it turns red)
   effectGapMs: 140, // between one effect of a resolving turn and the next
   moveMs: 450, // the enemy silhouette and the shots in flight sliding along the grid
   flashMs: 380, // a hit, shield or interception flash
