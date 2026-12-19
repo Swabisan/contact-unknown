@@ -48,6 +48,7 @@ import { EnemyShip } from './enemyShip';
 import { afterFight } from './flow';
 import { drawFocusRing, FocusList, pastEdge } from './focus';
 import { ghosts } from './ghosts';
+import { GuidedFight } from './guidedFight';
 import { HAND } from './handLayout';
 import {
   BAND_GHOST,
@@ -62,7 +63,6 @@ import {
   PANEL,
   RAIL_SPREAD,
   SHIP_AT,
-  SHOT,
   VIEW,
   halfWidth,
   shotLine,
@@ -73,7 +73,7 @@ import { LocalController, type Pending } from './LocalController';
 import { drawShotMark } from './marks';
 import { drawProjection, type Play, type Stage } from './projection';
 import { deckLines, heldText, resultText, staticCaption, statusText } from './screenText';
-import { bounds, type Rect } from './geometry';
+import type { Rect } from './geometry';
 import { bandBox, bandIcon, kindIcon, meter, runIcon, tackleIcon } from './icons';
 import { wave } from './motion';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
@@ -83,9 +83,8 @@ import { SensorStatic } from './sensorStatic';
 import { ShotsInFlight } from './shotsInFlight';
 import { Starfield } from './starfield';
 import { wait } from './wait';
-import { scriptedEnemy, tutorialAt, TUTORIAL_STEPS } from './tutorialFight';
-import { Guide, type Action, type Target } from './tutorialGuide';
-import { TutorialOverlay } from './TutorialOverlay';
+import { scriptedEnemy, tutorialAt } from './tutorialFight';
+import type { Action } from './tutorialGuide';
 import { addBar, addGraphics, addRect, addText, drawButton, energyPips, type ButtonState, type Next, type PipState } from './ui';
 
 /** The fight screen's words (src/data/text.ts). */
@@ -167,16 +166,17 @@ export class EncounterScene extends Phaser.Scene {
   private readonly music = new FightMusic(sfx);
   private lastHit: CardId | null = null; // the card whose hit last took your hull this fight: what destroyed you, if you were
   private resultBox: Rect | null = null; // where the result box is, set by each render that draws it
-  // The guided first fight (tutorialGuide.ts): its steps, drawn over the screen, which hold every action to the one a step asks for.
   private tutorial: TutorialData | null = null;
-  private guide: Guide | null = null;
-  private guideOverlay: TutorialOverlay | null = null;
-  private skipTo = 0; // under `npm run dev`, the step to open at: the steps before it play themselves
-  /** Under `npm run dev`, the step to open at is showing: scripts/shots.mjs waits for it. */
-  tutorialReady = false;
+  /** The guided first fight's steps, drawn over the screen, which hold every action to the one a step asks for. */
+  private guided: GuidedFight | null = null;
 
   constructor() {
     super('encounter');
+  }
+
+  /** Under `npm run dev`, the tutorial's step to open at is showing: scripts/shots.mjs waits for it. */
+  get tutorialReady(): boolean {
+    return this.guided?.ready ?? false;
   }
 
   /** The run to fight the next encounter of. None (the dev panel's New encounter): a new run. */
@@ -235,10 +235,8 @@ export class EncounterScene extends Phaser.Scene {
     this.music.start();
     this.draft.reset();
     this.resetViewport();
-    this.guideOverlay?.destroy();
-    this.guideOverlay = null;
-    this.guide = null;
-    this.tutorialReady = false;
+    this.guided?.destroy();
+    this.guided = null;
     const seed = (Math.random() * 2 ** 32) >>> 0;
     let e: Encounter;
     let npc: ReturnType<typeof rollNpc> | null = null;
@@ -247,7 +245,7 @@ export class EncounterScene extends Phaser.Scene {
       const t = tutorialAt(this.tutorial.step ?? 0);
       e = t.encounter;
       this.run = null;
-      this.startGuide(t.from, t.skipTo);
+      this.startGuide(this.tutorial, t.from, t.skipTo);
     } else if (this.watch) {
       const roll = mulberry32(seed);
       npc = rollNpc(roll);
@@ -271,7 +269,7 @@ export class EncounterScene extends Phaser.Scene {
       onEvent: async (step, view, events) => {
         if (id !== this.encounterId) return;
         // The face-off plays on the screen as it was, before the turn's results show.
-        if (step === 'resolved') await this.table.faceOff(events(0), () => id === this.encounterId, (turn, evs) => this.guide?.at('faceOff', turn, evs));
+        if (step === 'resolved') await this.table.faceOff(events(0), () => id === this.encounterId, (turn, evs) => this.guided?.at('faceOff', turn, evs));
         if (id !== this.encounterId) return;
         if (step === 'turnStart') this.table.newTurn();
         if (step === 'committed') this.table.commitTaken();
@@ -291,9 +289,9 @@ export class EncounterScene extends Phaser.Scene {
           await this.combat.play(events(0), this.view, () => id === this.encounterId);
           await wait(UI_TIMING.resolvePauseMs);
           // The guided first fight's steps about what this turn did, once it has played on screen.
-          if (this.guide && id === this.encounterId) await this.guide.at('resolved', view(0).turn, events(0));
+          if (this.guided && id === this.encounterId) await this.guided.at('resolved', view(0).turn, events(0));
         } else if (step === 'over') {
-          if (this.guide && id === this.encounterId) await this.guide.at('over', view(0).turn, events(0));
+          if (this.guided && id === this.encounterId) await this.guided.at('over', view(0).turn, events(0));
         } else if (step === 'committed') {
           for (const ev of events(0)) {
             if (ev.type === 'commitRejected' && ev.side === 0) this.combat.float(CX, 330, F.moments.rejected);
@@ -322,150 +320,51 @@ export class EncounterScene extends Phaser.Scene {
     this.draft.reset();
     this.focus.id = p.view.me.hand.length === 0 ? 'btn:primary' : 'card:0';
     this.render();
-    this.guide?.prompt(p.view.turn);
+    this.guided?.prompt(p.view.turn);
   }
 
   // ── The guided first fight (tutorialFight.ts) ─────────────────────
 
   /** The guided first fight's steps, from step `from`; under `npm run dev`, the steps before `skipTo` play themselves. */
-  private startGuide(from: number, skipTo: number) {
-    const data = this.tutorial!;
-    this.skipTo = skipTo;
-    const guide = new Guide(TUTORIAL_STEPS, from, {
-      changed: () => this.guideChanged(guide),
-      finished: () => this.leaveTutorial(data.onDone()),
+  private startGuide(data: TutorialData, from: number, skipTo: number) {
+    this.guided = new GuidedFight(this, from, skipTo, {
+      render: () => this.render(),
+      quit: () => this.leaveTutorial(data.onLeave()),
+      finish: () => this.leaveTutorial(data.onDone()),
+      pick: (card) => this.toggleCard(this.view?.me.hand.findIndex((c, i) => c === card && !this.draft.picked.has(i)) ?? -1),
+      thrust: (dir) => this.setThrust(dir),
+      toggleInspector: () => this.toggleInspector(),
+      commit: () => this.primary(),
     });
-    this.guide = guide;
-    this.guideOverlay = new TutorialOverlay(this, guide, () => this.leaveTutorial(data.onLeave()));
-  }
-
-  private guideChanged(guide: Guide) {
-    if (guide !== this.guide) return;
-    if (guide.step && guide.index >= this.skipTo) this.tutorialReady = true;
-    if (guide.step && guide.index < this.skipTo) {
-      const index = guide.index;
-      queueMicrotask(() => this.autoplay(guide, index));
-    }
-    this.render();
-  }
-
-  /** Under `npm run dev`, opening at a later step: do what a step before it asks, as the player would. */
-  private autoplay(guide: Guide, index: number) {
-    const s = guide.step;
-    if (guide !== this.guide || !s || guide.index !== index) return;
-    switch (s.go.do) {
-      case 'next':
-      case 'start':
-        guide.next();
-        return;
-      case 'hover':
-        guide.hover(s.go.card);
-        return;
-      case 'pick': {
-        const card = s.go.card;
-        return this.toggleCard(this.view?.me.hand.findIndex((c, i) => c === card && !this.draft.picked.has(i)) ?? -1);
-      }
-      case 'thrust':
-        return this.setThrust(s.go.dir);
-      case 'inspect':
-      case 'uninspect':
-        return this.toggleInspector();
-      case 'commit':
-        return this.primary();
-    }
   }
 
   /** In the guided first fight, whether the step showing lets this action through. The guide nudges if not. */
   private allowed(a: Action): boolean {
-    return !this.guide || this.guide.allow(a);
-  }
-
-  /** A key the guided first fight takes: Esc leaves it, and Space or Enter goes on from a step that asks for nothing else. */
-  private guideKey(k: string): boolean {
-    if (!this.guide || !this.tutorial) return false;
-    if (k === 'Escape' && !this.inspecting) {
-      this.leaveTutorial(this.tutorial.onLeave());
-      return true;
-    }
-    return (k === ' ' || k === 'Enter') && this.guide.next();
+    return !this.guided || this.guided.allow(a);
   }
 
   /** Out of the guided first fight: back to the title, or on to a run. The fight's callbacks stop here. */
   private leaveTutorial(next: Next) {
     this.encounterId++;
     this.pending = null;
-    this.guide = null;
-    this.guideOverlay = null; // it goes with the scene
+    this.guided?.stop();
+    this.guided = null; // its overlay goes with the scene
     this.scene.start(next.key, next.data);
   }
 
   /** The step showing now, over the screen. */
   private drawGuide(v: PlayerView) {
-    this.guideOverlay?.draw({
-      area: (t) => this.guideArea(t, v),
-      slots: {
-        band: RANGE_NAMES[v.range],
-        to: RANGE_NAMES[(this.fc ?? asItStands(v)).range],
-        hand: TUNING.handSize,
-        energy: TUNING.energyPerTurn,
-        max: TUNING.energyMax,
-        toll: v.disengage.toll,
-        hp: v.enemy.hp,
-      },
+    this.guided?.draw({
+      view: v,
+      forecast: this.fc ?? asItStands(v),
+      stops: this.focus.items,
+      spots: this.spots,
+      picked: this.draft.picked,
+      shots: this.shots.list,
+      inspecting: this.inspecting,
+      result: this.resultBox,
+      panelHeight: (card) => cardPanelHeight(this, card, LOG.w - 12),
     });
-  }
-
-  /** Where a part of the screen a step points at is now, or null if it isn't showing. */
-  private guideArea(t: Target, v: PlayerView): Rect | null {
-    const button = (id: string) => this.focus.items.find((f) => f.id === id) ?? null;
-    const marks = (mine: boolean | null) =>
-      bounds(this.shots.list.filter((m) => mine === null || m.mine === mine).map((m) => ({ x: m.x - 4, y: m.y - 15 * m.scale, w: SHOT.w * m.scale + 8, h: 30 * m.scale })));
-    if (typeof t === 'object') {
-      const cards = this.spots.filter((s) => s.id.startsWith('card:') && s.card === t.card);
-      return cards.find((s) => !this.draft.picked.has(Number(s.id.slice('card:'.length)))) ?? cards[0] ?? null;
-    }
-    switch (t) {
-      case 'none':
-        return null;
-      case 'view':
-        return VIEW;
-      case 'bands':
-        return { x: VIEW.x + VIEW.w - 292, y: BAND_Y[0] - 42, w: 288, h: BAND_Y[2] - BAND_Y[0] + 48 };
-      case 'hand':
-        return { x: HAND.x, y: PANEL.y + HAND.top - HAND.raise, w: TUNING.handSize * (HAND.w + HAND.gap) - HAND.gap, h: HAND.h + HAND.raise };
-      case 'energy':
-        return { x: 516, y: PANEL.y + 5, w: 162, h: 26 };
-      case 'details': {
-        const card = this.guide?.pinned;
-        return card ? { x: LOG.x + 4, y: LOG.y + 32, w: LOG.w - 8, h: cardPanelHeight(this, card, LOG.w - 12) + 4 } : null;
-      }
-      case 'commit':
-        return button('btn:primary');
-      case 'thrustIn':
-        return button('btn:in');
-      case 'disengage':
-        return button('btn:disengage');
-      case 'deck':
-        return button('btn:deck');
-      case 'inspector':
-        return this.inspecting ? { x: VIEW.x + 20, y: VIEW.y + 20, w: VIEW.w - 40, h: VIEW.h - 30 } : null;
-      case 'shots':
-        return marks(null) ?? { x: VIEW.x + 60, y: HORIZON, w: VIEW.w - 360, h: GRID_BOTTOM - HORIZON };
-      case 'incoming':
-        return marks(false) ?? { x: CX, y: HORIZON, w: RAIL_SPREAD - 60, h: GRID_BOTTOM - HORIZON };
-      case 'deckList':
-        return { x: 20, y: 62, w: 196, h: 280 };
-      case 'theirHand':
-        return { x: 20, y: 348, w: 44 + Math.max(1, v.enemy.handCount) * 122, h: 56 };
-      case 'onThem':
-        return { x: 556, y: 36, w: 386, h: 34 }; // two lines of 12, as it wraps
-      case 'threat':
-        return { x: 818, y: 10, w: 126, h: 32 };
-      case 'hull':
-        return { x: 20, y: PANEL.y + 4, w: 478, h: 28 };
-      case 'result':
-        return this.resultBox;
-    }
   }
 
   /**
@@ -603,7 +502,7 @@ export class EncounterScene extends Phaser.Scene {
     if (k.toLowerCase() === 'p' && import.meta.env.DEV) return this.nextPalette();
     if (k.toLowerCase() === 'i' || (k === 'Escape' && this.inspecting)) return this.toggleInspector();
     if (k.toLowerCase() === 'h') return this.openHelp();
-    if (this.guideKey(k)) return;
+    if (this.guided?.key(k, this.inspecting)) return;
     if (this.watch) return;
     if (/^[1-9]$/.test(k)) return this.toggleCard(Number(k) - 1);
     switch (k.toLowerCase()) {
@@ -675,8 +574,8 @@ export class EncounterScene extends Phaser.Scene {
     const now = this.time.now;
     this.revealBands(delta);
     const spot = this.detailSpot();
-    this.guide?.hover(spot && spot.owner === this.view?.side && spot.id.startsWith('card:') ? spot.card : null);
-    this.guideOverlay?.update(now);
+    this.guided?.hover(spot && spot.owner === this.view?.side && spot.id.startsWith('card:') ? spot.card : null);
+    this.guided?.update(now);
     this.showDetails(now, spot);
     const ringed = this.pending && this.focus.byKey && !this.watch ? this.focus.id : null;
     this.table.lift(delta, spot ? spot.id : ringed);
@@ -917,7 +816,7 @@ export class EncounterScene extends Phaser.Scene {
   /** The card whose details show: the topmost spot under the pointer, or the focused one; null for none. */
   private detailSpot(): Spot | null {
     // A tutorial step can keep a card's details up, wherever the pointer is.
-    const pin = this.guide?.pinned;
+    const pin = this.guided?.pinned;
     if (pin) return this.spots.find((s) => s.card === pin && s.id.startsWith('card:')) ?? null;
     if (this.detailMode === 'focus') return this.focus.byKey ? (this.spots.find((s) => s.card && s.id === this.focus.id) ?? null) : null;
     if (this.detailMode !== 'hover') return null;
