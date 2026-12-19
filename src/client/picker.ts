@@ -7,8 +7,9 @@
  */
 import { TEXT } from '../data/text';
 import { CARDS, type CardId } from '../data/tuning';
+import { countCards } from '../rules/view';
 import { fill } from '../rules/words';
-import { cardGlyph, countById, kindColor } from './cardList';
+import { cardGlyph, kindColor } from './cardList';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
 import { hex, mix, P } from './palette';
 import { Screen } from './ui';
@@ -53,12 +54,12 @@ export abstract class PickScreen<D extends object> extends Screen<D> {
    * `note(id)`, and the picked card's panel beside the list. `take` is called with the card taken.
    */
   protected panelList(cards: readonly CardId[], area: { x: number; y: number; w: number; h: number }, tag: string, note: (id: CardId) => string, take: (id: CardId) => void) {
-    const counts = countById(cards);
-    this.choices = counts.map((c) => c.id);
+    const counts = countCards(cards);
+    this.choices = counts.map((c) => c.card);
     this.take = take;
     const rowH = Math.min(LIST.maxRowH, Math.floor(area.h / Math.max(1, counts.length)));
     const glyphs: [CardId, number][] = [];
-    counts.forEach(({ id, count }, i) => {
+    counts.forEach(({ card: id, count }, i) => {
       const y = area.y + i * rowH;
       const picked = this.picked === i;
       const row = this.rect(area.x, y, LIST.w, rowH - 4, picked ? mix(P.card, P.you, 0.18) : hex(P.card), picked ? hex(P.you) : hex(P.cardEdge), picked ? 2 : 1);
