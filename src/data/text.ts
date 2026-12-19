@@ -632,6 +632,16 @@ export const TEXT = {
     lootLeft: ' You left its cards behind.',
   },
 
+  /** The hyperspace jump to a fight, with a live server: the navigation hologram, and your deck to read on the way. */
+  hyperspace: {
+    active: '[JUMP DRIVE ACTIVE]',
+    /** {countdown}: the time left until you arrive, as 00:08. */
+    arriving: 'ARRIVING IN {countdown}',
+    interdicted: '[write: the hologram once another player pulls your ship out of hyperspace early: the jump is interdicted, something is waiting]',
+    deck: '[write: the heading over your deck list during the jump]',
+    footer: '[write: the keys on the jump: the arrows or the pointer show a card of your deck in full]',
+  },
+
   /** The jump's extract step: stashing a card. */
   extract: {
     title: 'EXTRACT: STASH ONE CARD',

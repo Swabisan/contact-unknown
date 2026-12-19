@@ -272,6 +272,12 @@ export function amount(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }
 
+/** The jump's countdown on the navigation hologram: the whole seconds left until it arrives, as 00:08. */
+export function arrivingText(seconds: number): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return fill(TEXT.hyperspace.arriving, { countdown: `${two(Math.floor(seconds / 60))}:${two(seconds % 60)}` });
+}
+
 // ── The fight screen ─────────────────────────────────────────────────
 
 /**

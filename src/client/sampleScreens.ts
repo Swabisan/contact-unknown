@@ -5,11 +5,13 @@
  * Their choices lead on through the other samples, so the whole loop can be clicked through by
  * mouse or keys: title → ship → a real fight, loot → jump → fight on → destroyed → ship, or jump →
  * extract → stash → title. ?screen=hyperspace plays the jump a live server's queue runs behind
- * (slice 24), its queue answering after a few seconds, then opens a fight. ?seed=<n> rolls different decks. ?screen=tutorial&step=N opens the
- * guided first fight at step N (from 0), the steps before it played by themselves; leaving it goes
- * to the title, finishing it to the ship screen. Dev only: the release build never loads this file.
+ * (slice 24): its queue answers 4 s in that nobody came, and the jump arrives at its ETA; with
+ * &interdict, a player is found then and tears the jump open. Then a fight. ?seed=<n> rolls
+ * different decks. ?screen=tutorial&step=N opens the guided first fight at step N (from 0), the
+ * steps before it played by themselves; leaving it goes to the title, finishing it to the ship
+ * screen. Dev only: the release build never loads this file.
  */
-import { CARDS, type CardId } from '../data/tuning';
+import { CARDS, PVP, type CardId } from '../data/tuning';
 import { rollBuild, rollNpc } from '../rules/encounter';
 import { rollCallsign } from '../rules/ghost';
 import { mulberry32 } from '../rules/rng';
@@ -108,9 +110,12 @@ export function sampleScreen(name: string): Next | null {
   // The jump to a fight, as a live server's queue runs it: the sample queue answers after `queueMs`, and the drop-out begins at once.
   const hyperspace = (): Next => {
     const queueMs = 4000;
+    const interdicted = new URLSearchParams(location.search).has('interdict');
     const data: HyperspaceData = {
-      hullClass: 'frigate',
-      wait: () => new Promise((settle) => setTimeout(() => settle({ dropIn: 0, next: fight }), queueMs)),
+      hullClass: you.hullClass,
+      deck: you.cards,
+      etaMs: PVP.waitMs,
+      wait: () => new Promise((settle) => setTimeout(() => settle({ interdicted, next: fight }), queueMs)),
     };
     return { key: 'hyperspace', data };
   };

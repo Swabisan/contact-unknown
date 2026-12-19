@@ -503,6 +503,9 @@ export const UI_TIMING = {
     rushMs: 900, // how far ahead the tunnel races as you drop out, in its own time
     pulseMs: 1000, // your drive's glow swelling and dimming in hyperspace
     flashAt: 0.45, // where in the drop-out the flash and the thump come, as a share of dropMs
+    tearMs: 900, // an interdiction: the tunnel buckles and tears in the enemy's color this long before the drop-out
+    tearPulseMs: 160, // the violet light from the tear, and the hologram, stuttering while it tears
+    holoMs: 400, // the navigation hologram flickering on as the jump begins
   },
   screens: {
     fadeMs: 250, // a screen fading in from the page color
@@ -579,6 +582,7 @@ const SOUND_TABLE = {
   threat: { from: 120, to: 50, ms: 320, noise: 0.35, volume: 0.35 }, // one of their weapons turning face-up
   jumpDrive: { from: 55, to: 330, ms: 1400, noise: 0.3, volume: 0.22, wave: 'sawtooth', bright: 2, body: 0.7, hold: 200, drive: 0.25, echo: 0.25, duck: 0.35 }, // your drive spooling up into the hyperspace jump
   jumpDrop: { from: 150, to: 30, ms: 700, noise: 0.6, volume: 0.45, wave: 'sine', bright: 2, click: 0.9, body: 1, hold: 30, drive: 0.4, echo: 0.4, duck: 0.6 }, // dropping out of hyperspace: a thump
+  jumpInterdict: { from: 440, to: 45, ms: 900, noise: 0.55, volume: 0.4, wave: 'sawtooth', bright: 3, click: 0.7, body: 0.8, hold: 120, drive: 0.7, echo: 0.35, duck: 0.7 }, // another player tearing your jump open: a wrench
 } satisfies Record<string, SoundDef>;
 export type SoundId = keyof typeof SOUND_TABLE;
 export const SOUNDS: Record<SoundId, SoundDef> = SOUND_TABLE;

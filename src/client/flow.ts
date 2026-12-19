@@ -15,7 +15,7 @@
  * Phaser here, so tests walk the flow.
  */
 import { TEXT } from '../data/text';
-import { GHOSTS, RUN, type CardId, type HullClassId } from '../data/tuning';
+import { GHOSTS, PVP, RUN, type CardId, type HullClassId } from '../data/tuning';
 import { entryFor } from '../rules/pvp';
 import { banked, extract, newRun, shipChoices, takeLoot, type Banked, type Run, type RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
@@ -50,16 +50,19 @@ const best = (n: number) => (n > 0 ? n : null);
 /**
  * The jump to the run's next fight. With no live server (none in the build, or down at its last
  * check), straight to the fight. Else the hyperspace jump, while the run's entry waits in the
- * queue: a match lands in the fight the server runs; nobody met, in the run's own contact; and the
- * server lost on the way, in the run's own contact as today.
+ * queue: a match interdicts the jump and lands in the fight the server runs; nobody met, the jump
+ * arrives at its ETA (the queue's wait) in the run's own contact; and the server lost on the way,
+ * at its ETA too, in the run's own contact as today.
  */
 function fight(run: Run): Next {
   if (!pvp.on || pvp.up === false) return { key: 'encounter', data: { run } satisfies EncounterData };
   const data: HyperspaceData = {
     hullClass: run.build.hullClass,
+    deck: run.build.cards,
+    etaMs: PVP.waitMs,
     wait: async () => {
       const answer = await pvp.queue(entryFor(run, loadCallsign()));
-      return { dropIn: 0, next: () => landing(run, answer) };
+      return { interdicted: answer.kind === 'match', next: () => landing(run, answer) };
     },
   };
   return { key: 'hyperspace', data };

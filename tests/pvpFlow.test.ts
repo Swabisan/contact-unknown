@@ -5,7 +5,7 @@
  * runs the real one.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HullClassId } from '../src/data/tuning';
+import { PVP, type HullClassId } from '../src/data/tuning';
 import { loadCallsign } from '../src/client/bankedStore';
 import type { EncounterData } from '../src/client/EncounterScene';
 import { afterFight, titleScreen } from '../src/client/flow';
@@ -64,11 +64,11 @@ function launch(hullClass: HullClassId = 'monitor'): Next {
   return ship.onLaunch(hullClass);
 }
 
-/** Play the jump's wait to its end: where it lands, and when the drop-out begins. */
+/** Play the jump's wait to its end: where it lands, and whether another player interdicted it. */
 async function land(next: Next) {
   const jump = opens<HyperspaceData>(next, 'hyperspace');
-  const { dropIn, next: after } = await jump.wait();
-  return { dropIn, data: opens<EncounterData>(after(), 'encounter') };
+  const { interdicted, next: after } = await jump.wait();
+  return { interdicted, data: opens<EncounterData>(after(), 'encounter') };
 }
 
 describe('the jump to a fight with a live server', () => {
@@ -77,31 +77,35 @@ describe('the jump to a fight with a live server', () => {
     expect(fake.checks).toBe(1);
   });
 
-  it('is the hyperspace jump in your ship, with your run waiting in the queue behind it', async () => {
-    const jump = opens<HyperspaceData>(launch('interdictor'), 'hyperspace');
+  it('is the hyperspace jump in your ship, your deck to read and its ETA the queue’s wait, with your run in the queue behind it', async () => {
+    const ship = opens<ShipData>(opens<TitleData>(titleScreen(), 'title').onStart(), 'ship');
+    const deck = ship.choices.find((c) => c.build.hullClass === 'interdictor')!.build.cards;
+    const jump = opens<HyperspaceData>(ship.onLaunch('interdictor'), 'hyperspace');
     expect(jump.hullClass).toBe('interdictor');
+    expect(jump.deck).toEqual(deck);
+    expect(jump.etaMs).toBe(PVP.waitMs);
     expect(fake.entries).toEqual([]); // the queue starts with the jump, not before
     await jump.wait();
     const entry = fake.entries[0] as PvpEntry;
     expect(entry).toMatchObject({ callsign: loadCallsign(), hullClass: 'interdictor', encounter: 1 });
   });
 
-  it('lands against another player when the queue makes a match, at once', async () => {
+  it('is interdicted when the queue makes a match, and lands against that player', async () => {
     const fight = { side: 1 } as RemoteFight;
     fake.answer = { kind: 'match', fight } satisfies QueueAnswer;
-    const { dropIn, data } = await land(launch());
+    const { interdicted, data } = await land(launch());
+    expect(interdicted).toBe(true);
     expect(data.remote).toBe(fight);
     expect(data.run?.status).toBe('jump');
-    expect(dropIn).toBe(0);
   });
 
   it("lands in the run's own contact when nobody came, fought as a live fight; or as today, when the server was lost on the way", async () => {
     for (const answer of [{ kind: 'none' }, { kind: 'offline' }] as QueueAnswer[]) {
       fake.answer = answer;
-      const { dropIn, data } = await land(launch());
+      const { interdicted, data } = await land(launch());
+      expect(interdicted).toBe(false); // it arrives at its ETA
       expect(data.remote).toBeUndefined();
       expect(data.run?.encounter).toBe(0);
-      expect(dropIn).toBe(0);
       if (answer.kind === 'offline') expect(data.live).toBeUndefined(); // today's fight
       else expect(data.live).toBe(true); // a person's time, and the round timer
     }
