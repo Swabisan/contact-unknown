@@ -21,7 +21,6 @@ import {
   UI_TIMING,
   WEAPON_KINDS,
   type CardId,
-  type HullClassId,
   type RangeIndex,
   type SoundId,
   type WeaponKind,
@@ -50,6 +49,7 @@ import { drawCardFace, drawDeckLine, drawMiniCard } from './cardFace';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
 import { Draft } from './draft';
 import { FightMusic, underThreat } from './fightMusic';
+import { EnemyShip } from './enemyShip';
 import { afterFight } from './flow';
 import { drawFocusRing, FocusList, pastEdge } from './focus';
 import { ghosts } from './ghosts';
@@ -84,9 +84,9 @@ import { deckLines, heldText, plateTexts, resultText, staticCaption, statusText,
 import { Effects, fixed, type Anchor, type Tint } from './fx';
 import { bend, bounds, lerp, rand, toward, type Point, type Rect } from './geometry';
 import { FONT, bandBox, bandIcon, kindIcon, meter, runIcon, tackleIcon } from './icons';
-import { bob, wave } from './motion';
+import { wave } from './motion';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
-import { ShipArt, shipSpan } from './ships';
+import { ShipArt } from './ships';
 import { sfx } from './sfx';
 import { SensorStatic } from './sensorStatic';
 import { Starfield } from './starfield';
@@ -212,10 +212,7 @@ export class EncounterScene extends Phaser.Scene {
   private landingBeat = -1; // the beat of the landing pulse update() last saw
   private tickTurn = -1; // the turn whose landing beats are being counted
   private ticks = 0; // how many of them have ticked
-  private ship!: Phaser.GameObjects.Container; // the enemy: kept, so it can slide between bands
-  private shipBody!: Phaser.GameObjects.Container; // inside `ship`: the ship's art, bobbing on its own
-  private shipArt: ShipArt | null = null;
-  private shipHull: HullClassId | null = null;
+  private ship!: EnemyShip;
   private shotLayer!: Phaser.GameObjects.Container;
   private fx!: Phaser.GameObjects.Container; // effects that play once and remove themselves
   private overlay!: Phaser.GameObjects.Container; // the result box and the focus ring, over everything
@@ -228,15 +225,11 @@ export class EncounterScene extends Phaser.Scene {
   private rowLanded = 0; // scene time your commit reaches the face-off
   private sent: Commit | null = null; // the commit you sent, until the rules' copy comes back in the view
   private redrew = new Set<Side>(); // ships that redrew this turn, from the redraw events
-  private shipLook = ''; // the hull class and color the ship was drawn with: redrawn when either changes
-  private shipRange: RangeIndex | null = null;
-  private shipGone = false;
   private shots = new Map<string, ShotMark>();
   private unlaunched: ShotMark[] = []; // new marks, unseen at the enemy ship until their launch effect sends them out
   private landing: ShotMark[] = []; // marks whose shot landed, waiting for the hit, intercept or dodge that ends them
   private charged: { mine: boolean; card: CardId; from: Anchor }[] = []; // energy weapons that charged this turn, to fire as they hit
   private effects!: Effects;
-  private jink = { x: 0 }; // the enemy ship's sideways jink from a dodge, at full size
   private salvoSide = 1; // which side of the canopy your next weapon fires from
   private resultReady = false;
   private banners = 0; // banners on screen now
@@ -295,9 +288,7 @@ export class EncounterScene extends Phaser.Scene {
     this.sky.draw(this.time.now);
     this.layer = this.add.container(0, 0).setDepth(0);
     this.ambient = this.add.graphics().setDepth(0.5);
-    this.ship = this.add.container(CX, SHIP_AT[0].y).setDepth(1);
-    this.shipBody = this.add.container(0, 0);
-    this.ship.add(this.shipBody);
+    this.ship = new EnemyShip(this);
     this.shotLayer = this.add.container(0, 0).setDepth(2);
     this.effects = new Effects(this, 2.5, VIEW);
     this.fx = this.add.container(0, 0).setDepth(3);
@@ -412,14 +403,7 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   private resetViewport() {
-    this.tweens.killTweensOf(this.ship);
-    this.shipBody.removeAll(true);
-    this.shipArt = null;
-    this.shipHull = null;
-    this.ship.setPosition(CX, SHIP_AT[0].y).setScale(SHIP_AT[0].scale).setAlpha(1).setVisible(true);
-    this.shipLook = '';
-    this.shipRange = null;
-    this.shipGone = false;
+    this.ship.reset();
     for (const m of [...this.shots.values(), ...this.landing]) {
       this.tweens.killTweensOf(m.obj);
       m.obj.destroy();
@@ -429,8 +413,6 @@ export class EncounterScene extends Phaser.Scene {
     this.landing = [];
     this.charged = [];
     this.effects.clear();
-    this.tweens.killTweensOf(this.jink);
-    this.jink.x = 0;
     this.tweens.killTweensOf(this.fx.list);
     this.fx.removeAll(true);
     this.banners = 0;
@@ -706,7 +688,7 @@ export class EncounterScene extends Phaser.Scene {
   /** P (under `npm run dev`): switch to the next candidate palette. */
   private nextPalette() {
     const name = cyclePalette();
-    this.shipLook = '';
+    this.ship.repaint();
     this.sky.repaint();
     this.sky.draw(this.time.now);
     this.render();
@@ -823,11 +805,7 @@ export class EncounterScene extends Phaser.Scene {
     const a = UI_TIMING.ambient;
     this.sky.draw(now);
     this.effects.update(now);
-    this.shipBody.x = this.jink.x;
-    const rest = bob(now);
-    this.shipBody.y = rest.y;
-    this.shipBody.angle = rest.angle;
-    this.shipArt?.animate(now);
+    this.ship.update(now);
     this.drawPulse(now);
     const beat = (now % a.landingMs) / a.landingMs;
     for (const m of [...this.shots.values(), ...this.landing]) m.halo?.setScale(1 + 0.7 * beat).setAlpha(0.9 * (1 - beat));
@@ -877,7 +855,7 @@ export class EncounterScene extends Phaser.Scene {
     if (!v) return;
     this.fc = this.projected(v);
     this.drawViewport(v);
-    this.placeShip(v);
+    this.ship.place(v);
     this.placeShots(v);
     this.drawPlayer(v);
     this.drawLog(v);
@@ -1132,7 +1110,7 @@ export class EncounterScene extends Phaser.Scene {
       bounds: VIEW,
       cx: CX,
       shipAt: (r) => ({ x: CX, y: SHIP_AT[r].y, s: SHIP_AT[r].scale }),
-      span: shipSpan(this.shipHull),
+      span: this.ship.span,
       band: (r) => ({ y: BAND_Y[r], half: halfWidth(BAND_Y[r]) }),
       you: { x: CX, y: bottom - 6 },
       canopy: { x: CX, y: CANOPY.y, r: CANOPY.r, from: CANOPY.from, to: CANOPY.to },
@@ -1153,26 +1131,6 @@ export class EncounterScene extends Phaser.Scene {
         drawShotMark(this, into, shot, mine, false);
       },
     };
-  }
-
-  /** Put the enemy ship at its band, sliding there if the range just changed. */
-  private placeShip(v: PlayerView) {
-    if (this.shipGone) return;
-    const hull = v.enemy.hullClass;
-    const look = `${hull}:${P.enemy}`;
-    if (look !== this.shipLook) {
-      this.shipBody.removeAll(true);
-      this.shipArt = new ShipArt(this, hull, P.enemy);
-      this.shipBody.add(this.shipArt.parts);
-      this.shipHull = hull;
-      this.shipLook = look;
-    }
-    const at = SHIP_AT[v.range];
-    if (this.shipRange === null) this.ship.setPosition(CX, at.y).setScale(at.scale);
-    else if (this.shipRange !== v.range) {
-      this.tweens.add({ targets: this.ship, y: at.y, scale: at.scale, duration: UI_TIMING.moveMs, ease: 'Sine.easeInOut' });
-    }
-    this.shipRange = v.range;
   }
 
   /**
@@ -1220,7 +1178,7 @@ export class EncounterScene extends Phaser.Scene {
     for (const [key, w] of want) {
       let mark = this.shots.get(key);
       if (!mark) {
-        const obj = this.add.container(this.ship.x, this.ship.y).setAlpha(0);
+        const obj = this.add.container(this.ship.at.x, this.ship.at.y).setAlpha(0);
         this.shotLayer.add(obj);
         mark = { obj, x: w.x, y: w.y, scale: w.scale, card: w.shot.card, mine: w.mine, shot: w.shot, look: '', halo: null };
         this.shots.set(key, mark);
@@ -1254,7 +1212,7 @@ export class EncounterScene extends Phaser.Scene {
   /** A mark flies to its place on the grid: theirs out of the enemy ship, yours up from below the canopy. */
   private flyMark(m: ShotMark) {
     this.tweens.killTweensOf(m.obj);
-    const from = m.mine ? { x: m.x + (SHOT.w * m.scale) / 2, y: VIEW.y + VIEW.h } : { x: this.ship.x, y: this.ship.y };
+    const from = m.mine ? { x: m.x + (SHOT.w * m.scale) / 2, y: VIEW.y + VIEW.h } : this.ship.at;
     m.obj.setPosition(from.x, from.y).setAlpha(1).setScale(0.4 * m.scale);
     this.tweens.add({ targets: m.obj, x: m.x, y: m.y, scale: m.scale, duration: UI_TIMING.moveMs, ease: 'Sine.easeOut' });
   }
@@ -1654,7 +1612,7 @@ export class EncounterScene extends Phaser.Scene {
 
     const texts = plateTexts(theirs, this.redrew.has(them));
     const slots = this.rowSlots(theirs.cards.length, texts.length, FACEOFF.theirs);
-    const from = { x: this.ship.x, y: this.ship.y };
+    const from = this.ship.at;
     const row: Row = { key: '', cards: [], plates: [], label: this.rowLabel(F.faceoff.enemy, P.enemy, slots.left, FACEOFF.theirs) };
     texts.forEach((text, j) => {
       const o = this.makeCard(from, FACEOFF.plateW, FACEOFF.plateH);
@@ -1760,7 +1718,7 @@ export class EncounterScene extends Phaser.Scene {
   /** The face-off clears: your cards to your discard pile, theirs back into their ship, and the viewport brightens. */
   private clearFaceOff() {
     const t = UI_TIMING.cards;
-    const to = { x: this.ship.x, y: this.ship.y };
+    const to = this.ship.at;
     const away = (o: CardObj, mine: boolean, j: number) => {
       const tag = o.tag;
       o.tag = null;
@@ -1951,7 +1909,7 @@ export class EncounterScene extends Phaser.Scene {
     // Each effect in the color of the side that caused it.
     const them = P.enemy;
     const by = (side: number) => (side === me ? P.you : them);
-    const shipY = () => this.ship.y;
+    const shipY = () => this.ship.at.y;
     const beat = UI_TIMING.effectGapMs;
     switch (ev.type) {
       case 'revealed': // the face-off showed both commits
@@ -1974,7 +1932,7 @@ export class EncounterScene extends Phaser.Scene {
       case 'shieldsUp':
         this.sfx.play('shield');
         if (ev.side === me) this.effects.canopy({ x: CX, y: CANOPY.y }, CANOPY.r, CANOPY.from, CANOPY.to, { ...tint(P.you), ms: UI_TIMING.fx.shieldMs });
-        else this.effects.bubble(this.onShip(), { ...tint(them), ms: UI_TIMING.fx.shieldMs, ...this.shieldSize() });
+        else this.effects.bubble(this.ship.anchor(), { ...tint(them), ms: UI_TIMING.fx.shieldMs, ...this.ship.span });
         return beat;
       case 'launched':
         this.sfx.play('launch');
@@ -1985,7 +1943,7 @@ export class EncounterScene extends Phaser.Scene {
       case 'tackled':
         this.sfx.play('tackle');
         if (ev.target === me) this.banner(fill(F.moments.tackledYou, { card: CARDS[ev.card].name.toUpperCase(), effect: tackleBannerEffect(ev.card) }), them);
-        else this.effects.net(this.onShip(), { ...tint(P.you), ms: UI_TIMING.fx.netMs, ...this.shieldSize() });
+        else this.effects.net(this.ship.anchor(), { ...tint(P.you), ms: UI_TIMING.fx.netMs, ...this.ship.span });
         return beat;
       case 'shotDown':
         this.sfx.play('intercept');
@@ -2021,22 +1979,6 @@ export class EncounterScene extends Phaser.Scene {
       case 'encounterOver':
         return 0;
     }
-  }
-
-  /**
-   * A spot on the enemy ship, (dx, dy) from its middle at full size. It follows the ship as it
-   * slides between bands and bobs, and its size is the ship's.
-   */
-  private onShip(dx = 0, dy = 0): Anchor {
-    return () => {
-      const s = this.ship.scale;
-      return { x: this.ship.x + (this.shipBody.x + dx) * s, y: this.ship.y + (this.shipBody.y + dy) * s, s };
-    };
-  }
-
-  /** A shield or a net round the enemy ship, at full size: it fits the hull. */
-  private shieldSize() {
-    return shipSpan(this.shipHull);
   }
 
   /** Where one of your weapons fires from: the bottom edge of the canopy, missiles out wide, energy in the middle, sides taking turns. */
@@ -2081,7 +2023,7 @@ export class EncounterScene extends Phaser.Scene {
         const via = { x: from.x + side * 70, y: from.y - 240 };
         this.effects.missile(from, via, to, { ...t, smoke: smoke(), ms: f.missileOutMs, size: [3.5 * heft(card), 0.8], linger: true, delay });
       } else {
-        this.effects.tracer(from, this.onShip(rand(-30, 30), 0), { ...t, ms: f.tracerMs, width: [3 * heft(card), 1.2], reach: 0.6, delay });
+        this.effects.tracer(from, this.ship.anchor(rand(-30, 30), 0), { ...t, ms: f.tracerMs, width: [3 * heft(card), 1.2], reach: 0.6, delay });
       }
     }
   }
@@ -2095,7 +2037,7 @@ export class EncounterScene extends Phaser.Scene {
     const kind = CARDS[card].kind!;
     const t = tint(P.kind[kind]);
     const f = UI_TIMING.fx;
-    const muzzle = this.onShip(rand(-40, 40), rand(-8, 8));
+    const muzzle = this.ship.anchor(rand(-40, 40), rand(-8, 8));
     if (kind === 'energy') {
       this.effects.charge(muzzle, { ...t, ms: f.chargeMs });
       this.charged.push({ mine: false, card, from: muzzle });
@@ -2122,12 +2064,12 @@ export class EncounterScene extends Phaser.Scene {
       const at = ev.damage > ev.blocked ? spot : this.canopyPoint(spot.x);
       const strike = () => this.strikeYou(ev, at, kind);
       if (kind === 'energy') {
-        this.effects.beam(charge ?? this.onShip(), fixed(at), { ...t, ms: f.beamMs, width: beamWidth(ev.card) });
+        this.effects.beam(charge ?? this.ship.anchor(), fixed(at), { ...t, ms: f.beamMs, width: beamWidth(ev.card) });
         strike();
       } else this.closeIn(kind, ev.card, this.takeLanding(ev.card), at, strike);
     } else {
       this.landOut(ev.card);
-      const spot = this.onShip(rand(-46, 46), rand(-12, 10));
+      const spot = this.ship.anchor(rand(-46, 46), rand(-12, 10));
       const strike = () => this.strikeThem(ev, spot, kind);
       if (kind === 'energy') {
         this.effects.beam(charge ?? fixed(this.launcher(kind)), spot, { ...t, ms: f.beamMs, width: beamWidth(ev.card) });
@@ -2141,7 +2083,7 @@ export class EncounterScene extends Phaser.Scene {
    * calling `then` as it gets there. A missile comes in on a slight curve; kinetic slugs straight.
    */
   private closeIn(kind: WeaponKind, card: CardId, from: Point | null, to: Point, then: () => void) {
-    const start = from ?? this.onShip()();
+    const start = from ?? this.ship.anchor()();
     const t = tint(P.kind[kind]);
     const f = UI_TIMING.fx;
     const end = fixed(to);
@@ -2209,12 +2151,13 @@ export class EncounterScene extends Phaser.Scene {
     const at = spot();
     if (ev.blocked > 0) this.effects.ripple(at, { ...tint(P.enemy), ms: f.rippleMs, scale: at.s });
     if (through > 0) {
-      this.tweens.add({ targets: this.ship, alpha: 0.25, duration: UI_TIMING.flashMs / 4, yoyo: true, repeat: 1 });
+      this.ship.flicker();
       this.effects.impact(at, { ...tint(P.kind[kind]), ms: f.sparkMs, scale: at.s * (0.8 + 0.05 * through) });
     } else {
       this.effects.sparks(at, { ...tint(P.enemy), count: 8, reach: 40 * at.s, ms: f.sparkMs });
     }
-    this.float(this.ship.x, this.ship.y - 50, through > 0 ? fill(F.moments.hitThem, { damage: through }) : F.moments.blocked, 20, through > 0 ? P.you : P.enemy);
+    const ship = this.ship.at;
+    this.float(ship.x, ship.y - 50, through > 0 ? fill(F.moments.hitThem, { damage: through }) : F.moments.blocked, 20, through > 0 ? P.you : P.enemy);
   }
 
   /** Point defense shoots a missile down short of its target: tracers from the defender meet it, and it pops. */
@@ -2227,7 +2170,7 @@ export class EncounterScene extends Phaser.Scene {
       this.float(at.x, at.y - 24, F.moments.intercepted, 15, onYou ? P.you : P.enemy);
     };
     if (onYou) {
-      const from = this.takeLanding(card) ?? this.onShip()();
+      const from = this.takeLanding(card) ?? this.ship.anchor()();
       const end = toward(from, this.cockpitSpot(), short);
       this.closeIn('missile', card, from, end, () => pop(end, 1));
       for (let i = 0; i < 3; i++) {
@@ -2235,9 +2178,9 @@ export class EncounterScene extends Phaser.Scene {
       }
     } else {
       this.landOut(card);
-      const stop = this.closeOn('missile', card, this.onShip(rand(-40, 40), 0), () => pop(stop(), stop().s), short);
+      const stop = this.closeOn('missile', card, this.ship.anchor(rand(-40, 40), 0), () => pop(stop(), stop().s), short);
       for (let i = 0; i < 3; i++) {
-        const from = this.onShip(rand(-50, 50), rand(-10, 10))();
+        const from = this.ship.anchor(rand(-50, 50), rand(-10, 10))();
         const ms = f.arriveMs * short * 0.6;
         this.effects.tracer(from, stop, { ...t, ms, width: [1.4, 1], reach: 1, delay: f.arriveMs * short - ms + (i * f.tracerGapMs) / 2 });
       }
@@ -2246,23 +2189,21 @@ export class EncounterScene extends Phaser.Scene {
 
   /** A kinetic shot dodged: it streaks past, and if the enemy dodged it, the ship jinks aside. */
   private dodge(onYou: boolean, card: CardId) {
-    const f = UI_TIMING.fx;
     const side = Math.random() < 0.5 ? -1 : 1;
     const say = (x: number, y: number) => this.float(x, y, F.moments.dodged, 15, onYou ? P.you : P.enemy);
     if (onYou) {
-      const from = this.takeLanding(card) ?? this.onShip()();
+      const from = this.takeLanding(card) ?? this.ship.anchor()();
       const past = { x: CX + side * 430, y: VIEW.y + VIEW.h - 40 };
       this.closeIn('kinetic', card, from, past, () => say(CX + 160, GRID_BOTTOM - 20));
     } else {
       this.landOut(card);
-      this.tweens.killTweensOf(this.jink);
-      this.tweens.add({ targets: this.jink, x: side * 34, duration: f.jinkMs, ease: 'Sine.easeOut', yoyo: true, hold: f.jinkMs / 2 });
+      this.ship.jink(side);
       // Aimed where the ship was: beside it now, and on past.
       const past = () => {
-        const c = this.onShip()();
+        const c = this.ship.anchor()();
         return { x: c.x - side * 80 * c.s, y: c.y - 46 * c.s, s: c.s };
       };
-      this.closeOn('kinetic', card, past, () => say(this.ship.x, this.ship.y - 40));
+      this.closeOn('kinetic', card, past, () => say(this.ship.at.x, this.ship.at.y - 40));
     }
   }
 
@@ -2321,18 +2262,13 @@ export class EncounterScene extends Phaser.Scene {
 
   /** The enemy jumps out: it shrinks away to the horizon, its engines streaking. */
   private shipLeaves() {
-    this.shipGone = true;
-    this.tweens.killTweensOf(this.ship);
-    this.ship.setAlpha(1);
-    this.effects.jump(this.onShip(), { x: CX, y: HORIZON }, { ...tint(P.enemy), ms: UI_TIMING.moveMs * 2 });
-    this.tweens.add({ targets: this.ship, y: HORIZON, scale: 0.05, alpha: 0, duration: UI_TIMING.moveMs * 2, ease: 'Sine.easeIn' });
+    this.ship.leave();
+    this.effects.jump(this.ship.anchor(), { x: CX, y: HORIZON }, { ...tint(P.enemy), ms: UI_TIMING.moveMs * 2 });
   }
 
   /** The enemy blows apart. Its fire takes your color: you did it. */
   private shipExplodes() {
-    this.shipGone = true;
-    this.tweens.killTweensOf(this.ship);
-    const at = this.onShip()();
+    const at = this.ship.breakUp();
     this.effects.explosion(at, {
       color: hex(P.enemy),
       hot: hex(P.bright),
@@ -2344,7 +2280,6 @@ export class EncounterScene extends Phaser.Scene {
     });
     this.flashRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, 0.3);
     this.cameras.main.shake(UI_TIMING.shakeMs, 0.004);
-    this.tweens.add({ targets: this.ship, scale: at.s * 1.3, alpha: 0, duration: UI_TIMING.flashMs * 0.6 });
   }
 
   /** Your ship breaks up, in their fire. */
