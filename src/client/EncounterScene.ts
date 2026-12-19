@@ -53,6 +53,7 @@ import {
 import { countCards } from '../rules/view';
 import { fill, joinCommas } from '../rules/words';
 import { loadBanked } from './bankedStore';
+import { cardGlyph, kindColor } from './cardList';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
 import { afterFight } from './flow';
 import { ghosts } from './ghosts';
@@ -1742,7 +1743,7 @@ export class EncounterScene extends Phaser.Scene {
       const cy = rowY(j);
       this.cardSpot(`deck:${j}`, { x: x0 - 4, y: cy - rowH / 2, w: INSPECTOR.deckW - 12, h: rowH }, card, v.side, { project: false });
       this.label(x0, cy, fill(TEXT.count, { count, card: c.name }), 13, kindColor(card) ?? P.text, undefined, undefined, o).setOrigin(0, 0.5);
-      this.cardGlyph(g, c, x0 + INSPECTOR.glyph, cy, P.you);
+      cardGlyph(g, card, x0 + INSPECTOR.glyph, cy, P.you);
       if (c.type === 'weapon') {
         // A kind whose flight differs by band (kinetic) shows each band's beside its damage; any other, one badge.
         const byBand = flightByBand(c);
@@ -1775,7 +1776,7 @@ export class EncounterScene extends Phaser.Scene {
       cards.forEach(({ card, count }, j) => {
         const cy = rowY(j);
         this.cardSpot(`pile:${i}:${j}`, { x: x - 4, y: cy - rowH / 2, w: colW - 12, h: rowH }, card, v.side, { project: false });
-        this.cardGlyph(g, CARDS[card], x + 5, cy, P.you);
+        cardGlyph(g, card, x + 5, cy, P.you);
         this.label(x + 14, cy, fill(TEXT.count, { count, card: CARDS[card].name }), 13, kindColor(card) ?? P.text, undefined, undefined, o).setOrigin(0, 0.5);
       });
     });
@@ -3027,7 +3028,7 @@ export class EncounterScene extends Phaser.Scene {
     if (kind) this.rect(x + 1, y + 1, w - 2, 2, hex(kind));
     this.label(x + 5, y + 4, c.name, 12, P.bright, w - 10);
     const cy = y + h - 11;
-    const glyph = this.cardGlyph(this.graphics(), c, x + 10, cy, P.enemy);
+    const glyph = cardGlyph(this.graphics(), id, x + 10, cy, P.enemy);
     if (c.type === 'weapon') {
       this.bandPair(c, range, x + 19, cy, { moved });
       timeBadge(this, this.layer, x + w - 11, cy, flightOf(c, range), kind!);
@@ -3043,26 +3044,12 @@ export class EncounterScene extends Phaser.Scene {
    */
   private deckLine(id: CardId, text: string, x: number, cy: number, w: number, range: RangeIndex, moved: boolean) {
     const c = CARDS[id];
-    this.cardGlyph(this.graphics(), c, x + 5, cy, P.enemy);
+    cardGlyph(this.graphics(), id, x + 5, cy, P.enemy);
     this.label(x + 14, cy, text, 12, reaches(c, range) ? (kindColor(id) ?? P.text) : P.dim).setOrigin(0, 0.5);
     if (c.type === 'weapon') {
       this.bandPair(c, range, x + w - 46, cy, { moved });
       timeBadge(this, this.layer, x + w - 6, cy, flightOf(c, range), P.kind[c.kind!]);
     }
-  }
-
-  /**
-   * The glyph a card wears before its name in a list: its kind's icon for a weapon, the link for
-   * Tackle, and for Point Defense and Evasive Roll the icon of what they stop, in `side`'s color.
-   * Returns whether it drew one.
-   */
-  private cardGlyph(g: Phaser.GameObjects.Graphics, c: CardDef, x: number, cy: number, side: string): boolean {
-    const stops = counters(c);
-    if (c.kind) kindIcon(g, c.kind, x, cy, 10, hex(P.kind[c.kind]));
-    else if (c.type === 'tackle') tackleIcon(g, x, cy, 12, hex(P.text));
-    else if (stops) counterIcon(g, stops, x, cy, 12, hex(side));
-    else return false;
-    return true;
   }
 
   /**
@@ -3114,12 +3101,6 @@ const beamWidth = (id: CardId) => 2 + (CARDS[id].damage ?? 0) * 0.5;
 
 /** Whether a card works at a band: every weapon does, Tackle only where it reaches, other cards anywhere. */
 const reaches = (c: CardDef, r: RangeIndex) => rangesOf(c).length === 0 || firesAt(c, r);
-
-/** A weapon card's kind color, or null for any other card. */
-function kindColor(id: CardId): string | null {
-  const kind = CARDS[id].kind;
-  return kind ? P.kind[kind] : null;
-}
 
 /**
  * What Tackle is doing to a ship, or '' if none: each card's effect, then what any of them does to
