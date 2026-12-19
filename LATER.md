@@ -6,8 +6,9 @@ These estimates use the same unit as SPEC.md: millions of tokens Claude Code pro
 
 | Feature | Est. | Note |
 |---|---|---|
-| Reconnecting after a disconnect | 1.5M | The AI takeover covers disconnects for the jam. |
+| Reconnecting after a disconnect | 1.5M | For the jam, a dropped player's ship disengages (slice 24). |
 | Matchmaking by streak or skill | 1M | "Match players near their level." |
+| Fairer matching in a thin queue | 0.5M | The owner, 2026-12-19: when several players wait, downweight those who just fought a live fight, so playing at off hours, when the queue is thin, gives no high-score advantage. Goes in `partnerFor` (src/server/match.ts); the server needs a short memory of who just fought, by callsign or a token the client keeps. |
 | Global leaderboard | 1M | Cheap once the server exists. |
 | Accounts | 3M | Needed for leaderboards to persist across devices. |
 | Chat | 1M | Also needs moderation. |
