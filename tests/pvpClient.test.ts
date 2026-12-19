@@ -154,6 +154,72 @@ describe('the queue', () => {
   });
 });
 
+describe('whether the server is up', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('a check opens a connection and closes it as soon as it opens: the server is up', () => {
+    const f = fake();
+    const client = new PvpClient('http://x.test', f.connect);
+    expect(client.up).toBeNull();
+    client.check();
+    client.check(); // one at a time
+    expect(f.urls).toEqual(['ws://x.test/pvp']);
+    f.open();
+    expect(client.up).toBe(true);
+    expect(f.closed).toBe(true);
+    expect(f.sent).toEqual([]); // it never joins
+  });
+
+  it('a check that fails, closes, or hears nothing in time finds it down', () => {
+    const refused = fake();
+    const a = new PvpClient('http://x.test', refused.connect);
+    a.check();
+    refused.drop();
+    expect(a.up).toBe(false);
+    const silent = fake();
+    const b = new PvpClient('http://x.test', silent.connect);
+    b.check();
+    vi.advanceTimersByTime(PVP.connectMs);
+    expect(b.up).toBe(false);
+    expect(silent.closed).toBe(true);
+    const c = new PvpClient('http://x.test', () => {
+      throw new Error('mixed content');
+    });
+    c.check();
+    expect(c.up).toBe(false);
+  });
+
+  it('joining the queue tells it too: up once the connection opens, down if it never did', async () => {
+    const f = fake();
+    const client = new PvpClient('http://x.test', f.connect);
+    const answer = client.queue(entry(1));
+    f.drop();
+    await answer;
+    expect(client.up).toBe(false);
+    const g = fake();
+    const again = new PvpClient('http://x.test', g.connect);
+    const settled = again.queue(entry(1));
+    g.open();
+    expect(again.up).toBe(true);
+    g.say({ t: 'refused', error: 'full' });
+    await settled;
+    expect(again.up).toBe(true); // a full server is up: the next jump tries again
+  });
+
+  it('with no server, a check calls nobody', () => {
+    const f = fake();
+    const client = new PvpClient(undefined, f.connect);
+    client.check();
+    expect(f.urls).toEqual([]);
+    expect(client.up).toBeNull();
+  });
+});
+
 describe('the jump’s length', () => {
   it('a match drops out when its fight starts; offline, at once', () => {
     const fight = {} as never;

@@ -10,7 +10,9 @@
  *   and the way to answer them. The fight starts `startIn` ms after the match, when both jumps end.
  *
  * jumpTail says when the jump's drop-out begins, so every jump takes the same time however the queue
- * ends (the owner, 2026-12-18). No Phaser here: tests run the queue against fakes and the real server.
+ * ends (the owner, 2026-12-18). check, ahead of each jump, sees whether the server takes connections,
+ * so a jump to a server that is down goes straight to the fight as today (flow.ts). No Phaser here:
+ * tests run the queue against fakes and the real server.
  */
 import { PVP } from '../data/tuning';
 import type { CommitAnswer } from '../rules/driver';
@@ -141,12 +143,45 @@ export class PvpClient {
     return this.endpoint !== null;
   }
 
+  /**
+   * Whether the server took a connection the last time the client tried, by check or by joining the
+   * queue: null before any try. A jump goes through the queue unless this is false.
+   */
+  up: boolean | null = null;
+  private checking = false;
+
+  /**
+   * See whether the server takes connections, ahead of the next jump: open one, and close it as soon
+   * as it opens. Nothing waits on it, and it never throws. A check already running is left to finish.
+   */
+  check() {
+    const url = this.endpoint;
+    if (!url || this.checking) return;
+    this.checking = true;
+    let link: Link | null = null;
+    const done = (up: boolean) => {
+      if (!this.checking) return;
+      this.checking = false;
+      clearTimeout(timer);
+      this.up = up;
+      link?.close();
+    };
+    const timer = setTimeout(() => done(false), PVP.connectMs);
+    try {
+      link = this.connect(url, { open: () => done(true), message: () => {}, closed: () => done(false) });
+      if (!this.checking) link.close(); // it answered before the link was handed back
+    } catch {
+      done(false);
+    }
+  }
+
   /** Join the queue with `entry`. Settles with how the queue ended, and never rejects. */
   queue(entry: PvpEntry): Promise<QueueAnswer> {
     const url = this.endpoint;
     if (!url) return Promise.resolve({ kind: 'offline' });
     return new Promise<QueueAnswer>((settle) => {
       let state: 'joining' | 'queued' | 'done' = 'joining';
+      let opened = false;
       let link: Link | null = null;
       let fight: RemoteFight | null = null;
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -156,10 +191,15 @@ export class PvpClient {
         state = 'done';
         clearTimeout(timer);
         if (answer.kind !== 'match') link?.close();
+        if (!opened) this.up = false;
         settle(answer);
       };
       const on: LinkEvents = {
-        open: () => link?.send(JSON.stringify({ t: 'join', entry } satisfies ToServer)),
+        open: () => {
+          opened = true;
+          this.up = true;
+          link?.send(JSON.stringify({ t: 'join', entry } satisfies ToServer));
+        },
         message: (text) => {
           const msg = asToClient(text);
           if (!msg) return;
@@ -206,5 +246,5 @@ export function jumpTail(answer: QueueAnswer, random: () => number = Math.random
   return random() < PVP.onTime ? 0 : random() * PVP.waitMs;
 }
 
-/** The game's one client, on the ghost server's address. */
-export const pvp = new PvpClient(SERVER_URL);
+/** The game's one client, on the ghost server's address, unless VITE_PVP=off turns live PvP off (the shots tool does). */
+export const pvp = new PvpClient(import.meta.env.VITE_PVP === 'off' ? undefined : SERVER_URL);

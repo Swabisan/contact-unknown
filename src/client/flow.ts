@@ -9,10 +9,14 @@
  * The run passes from scene to scene as plain data. The best score and stash, which outlast it,
  * are saved by bankedStore.ts when you extract, and the class you launch in when you launch it.
  * With a ghost server (ghosts.ts), the title and the end of each fight fetch stored builds for the
- * run to meet, and a run that ends sends its own. No Phaser here, so tests walk the flow.
+ * run to meet, and a run that ends sends its own. The same server runs live PvP (pvp.ts): while it
+ * is up, every jump to a fight is the hyperspace jump (HyperspaceScene.ts) with the queue behind it,
+ * and lands in the fight the server runs, against another player, or in the run's own contact. No
+ * Phaser here, so tests walk the flow.
  */
 import { TEXT } from '../data/text';
 import { GHOSTS, RUN, type CardId, type HullClassId } from '../data/tuning';
+import { entryFor } from '../rules/pvp';
 import { banked, extract, newRun, shipChoices, takeLoot, type Banked, type Run, type RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
 import { aCard, capital, fill } from '../rules/words';
@@ -20,8 +24,10 @@ import { firstLaunch, loadBanked, loadCallsign, loadLastClass, newCallsign, save
 import type { DestroyedData } from './DestroyedScene';
 import type { EncounterData, TutorialData } from './EncounterScene';
 import { ghosts } from './ghosts';
+import type { HyperspaceData } from './HyperspaceScene';
 import type { JumpData } from './JumpScene';
 import type { LootData } from './LootScene';
+import { jumpTail, pvp, type QueueAnswer } from './pvp';
 import { extractedText, outcomeText } from './screenText';
 import type { ShipData } from './ShipScene';
 import type { TitleData } from './TitleScene';
@@ -41,11 +47,38 @@ const seed = () => (Math.random() * 2 ** 32) >>> 0;
 /** A best score to show: none before the first extraction. */
 const best = (n: number) => (n > 0 ? n : null);
 
-/** The run's next fight. */
-const fight = (run: Run): Next => ({ key: 'encounter', data: { run } satisfies EncounterData });
+/**
+ * The jump to the run's next fight. With no live server (none in the build, or down at its last
+ * check), straight to the fight. Else the hyperspace jump, while the run's entry waits in the
+ * queue: a match lands in the fight the server runs; nobody met, in the run's own contact; and the
+ * server lost on the way, in the run's own contact as today.
+ */
+function fight(run: Run): Next {
+  if (!pvp.on || pvp.up === false) return { key: 'encounter', data: { run } satisfies EncounterData };
+  const data: HyperspaceData = {
+    hullClass: run.build.hullClass,
+    wait: async () => {
+      const answer = await pvp.queue(entryFor(run, loadCallsign()));
+      return { dropIn: jumpTail(answer), next: () => landing(run, answer) };
+    },
+  };
+  return { key: 'hyperspace', data };
+}
 
-/** Fetch stored builds for the encounter after `encounter`, ahead of time: no ghost comes before GHOSTS.from. */
-const fetchGhosts = (encounter: number) => void ghosts.prefetch(Math.max(GHOSTS.from, encounter + 1));
+/** Where the jump lands, by how the queue ended. */
+function landing(run: Run, answer: QueueAnswer): Next {
+  const data: EncounterData = answer.kind === 'match' ? { run, remote: answer.fight } : { run };
+  return { key: 'encounter', data };
+}
+
+/**
+ * Ahead of the next fight: fetch stored builds for the encounter after `encounter` (no ghost comes
+ * before GHOSTS.from), and see whether the live server is up.
+ */
+function aheadOf(encounter: number) {
+  void ghosts.prefetch(Math.max(GHOSTS.from, encounter + 1));
+  pvp.check();
+}
 
 /** A run is over: send its build, the deck with its loot, under your callsign. Nothing waits on it. */
 function sendBuild(run: Run) {
@@ -60,7 +93,7 @@ function sendBuild(run: Run) {
  */
 export function titleScreen(note?: string): Next {
   const saved = loadBanked();
-  fetchGhosts(0);
+  aheadOf(0);
   const data: TitleData = {
     best: best(saved.best),
     stash: RUN.stash ? saved.stash : null,
@@ -113,7 +146,7 @@ export function shipScreen(saved: Banked): Next {
 
 /** After a fight's result box: destroyed, or loot if a pick is owed, then the jump. */
 export function afterFight(run: Run, outcome: RunOutcome, end: FightEnd): Next {
-  fetchGhosts(outcome.kind === 'destroyed' ? 0 : run.encounter);
+  aheadOf(outcome.kind === 'destroyed' ? 0 : run.encounter);
   if (outcome.kind === 'destroyed') return destroyedScreen(run, outcome, end);
   const said = outcomeText(outcome);
   return run.loot ? lootScreen(run, said, end) : jumpScreen(run, said);

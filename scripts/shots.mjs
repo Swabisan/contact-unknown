@@ -432,6 +432,9 @@ async function main() {
   process.once('SIGINT', () => void stop().finally(() => process.exit(130)));
 
   try {
+    // Live PvP off, so a jump never waits on a queue and the same command gives the same pictures
+    // whether or not a server runs here (src/client/pvp.ts). Ghosts stay as they were.
+    process.env.VITE_PVP = 'off';
     vite = await createServer({
       root,
       logLevel: 'warn',
