@@ -38,7 +38,7 @@ import {
   type PlayerView,
   type Side,
 } from '../rules/types';
-import { fill, joinCommas } from '../rules/words';
+import { fill } from '../rules/words';
 import { loadBanked } from './bankedStore';
 import { drawDeckLine, drawMiniCard } from './cardFace';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
@@ -80,7 +80,7 @@ import { drawShotMark } from './marks';
 import { wave } from './motion';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { drawProjection, type Play, type Stage } from './projection';
-import { deckLines, heldText, resultText, staticCaption, statusText } from './screenText';
+import { deckLines, heldText, resultText, revealsText, staticCaption, statusText } from './screenText';
 import { SensorStatic } from './sensorStatic';
 import { sfx } from './sfx';
 import { ShipArt } from './ships';
@@ -690,7 +690,7 @@ export class EncounterScene extends Phaser.Scene {
       this.hidden.push({ ...screen, level: TUNING.reveal.hull });
     }
     this.threat(e.threat, this.fc?.threat ?? e.threat, them);
-    const seen = joinCommas(F.reveals.slice(0, v.revealLevel));
+    const seen = revealsText(0, v.revealLevel);
     this.label(24, 40, fill(F.sensors, { level: v.revealLevel, max: TUNING.reveal.max, band: RANGE_NAMES[v.range], seen }), 12, P.intel);
     const held = heldText(e.tackle, TEXT.tackle.their);
     if (held) this.label(AREA.onThem.x + 4, AREA.onThem.y + 4, fill(F.onThem, { tackle: held }), 12, P.you, AREA.onThem.w - 6);

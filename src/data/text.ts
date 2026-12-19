@@ -264,8 +264,11 @@ export const TEXT = {
     threatTo: '→',
     /** {seen}: the reveals up to your level, joined with commas. */
     sensors: 'Sensors {level}/{max} at {band}: {seen}.',
-    /** What each sensors level shows, level 1 first. */
-    reveals: ['hull class', 'deck list', 'hand and pilot', 'stored energy'],
+    /**
+     * What sensors show of the enemy, by the name TUNING.reveal gives each one's level. A line of what
+     * a level shows joins its things with "and" (screenText.ts's revealsText): at Close, "hand, pilot and hull".
+     */
+    reveals: { hullClass: 'hull class', deckList: 'deck list', hand: 'hand', pilot: 'pilot', hull: 'hull', energy: 'stored energy' },
     /** The Tackle on the enemy. */
     onThem: 'On them: {tackle}',
     deckList: 'DECK LIST',
