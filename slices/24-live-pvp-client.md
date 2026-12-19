@@ -1,5 +1,5 @@
 ---
-status: review
+status: building
 branch: slice/24-live-pvp-client
 worktree: .worktrees/24-live-pvp-client
 port: 5197
