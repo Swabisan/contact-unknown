@@ -5,7 +5,7 @@
  * Each effect is a function of its own progress, from 0 to 1, drawn every frame into two
  * Graphics that are cleared every frame: `light` (glows, beams, sparks) adds onto what is under
  * it, and `matter` (smoke, debris) covers it. Effects stay inside the viewport they are given.
- * They only draw: which effect an event plays, and where, is EncounterScene's business, and how
+ * They only draw: which effect an event plays, and where, is choreography.ts's business, and how
  * long each one runs comes from UI_TIMING.fx through it. The sizes here are pixels at full size.
  */
 import * as Phaser from 'phaser';
