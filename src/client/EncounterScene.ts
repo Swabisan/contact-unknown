@@ -16,7 +16,6 @@ import { TEXT } from '../data/text';
 import {
   CARDS,
   HULLS,
-  MUSIC,
   RANGE_NAMES,
   TUNING,
   UI_TIMING,
@@ -50,6 +49,7 @@ import { loadBanked } from './bankedStore';
 import { drawCardFace, drawDeckLine, drawMiniCard } from './cardFace';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
 import { Draft } from './draft';
+import { FightMusic, underThreat } from './fightMusic';
 import { afterFight } from './flow';
 import { drawFocusRing, FocusList, pastEdge } from './focus';
 import { ghosts } from './ghosts';
@@ -267,8 +267,8 @@ export class EncounterScene extends Phaser.Scene {
   private readonly watch = new URLSearchParams(location.search).has('watch');
   private run: Run | null = null; // the run this fight belongs to; none in ?watch
   private outcome: RunOutcome | null = null; // what the fight just ended did to the run
-  /** Whether this fight has heated up, so its music turned from the bridge to the battle song (MUSIC.heat). */
-  private heated = false;
+  /** The bridge as a fight opens, the battle song once it heats up. */
+  private readonly music = new FightMusic(sfx);
   private lastHit: CardId | null = null; // the card whose hit last took your hull this fight: what destroyed you, if you were
   private resultBox: Rect | null = null; // where the result box is, set by each render that draws it
   // The guided first fight (tutorialGuide.ts): its steps, drawn over the screen, which hold every action to the one a step asks for.
@@ -334,8 +334,7 @@ export class EncounterScene extends Phaser.Scene {
     this.outcome = null;
     this.detailMode = null;
     this.lastHit = null;
-    this.heated = false;
-    this.sfx.playMusic('bridge');
+    this.music.start();
     this.draft.reset();
     this.resetViewport();
     this.guideOverlay?.destroy();
@@ -379,7 +378,7 @@ export class EncounterScene extends Phaser.Scene {
         if (step === 'turnStart') this.redrew.clear();
         if (step === 'committed') this.sent = null; // the view now holds the commit, as the rules took it
         this.view = view(0);
-        if (step === 'turnStart' && this.underThreat(this.view)) this.heatUp();
+        if (step === 'turnStart' && underThreat(this.view)) this.music.heatUp();
         for (const ev of events(0)) if (ev.type === 'hit' && ev.target === 0 && ev.damage > ev.blocked) this.lastHit = ev.card;
         if (step === 'over') {
           if (this.run?.status === 'fighting') ({ run: this.run, outcome: this.outcome } = applyResult(this.run, e, 0));
@@ -1930,23 +1929,6 @@ export class EncounterScene extends Phaser.Scene {
   // ── Effects, from the events of a resolved turn ───────────────────
 
   /**
-   * Shots in flight at you worth MUSIC.heat.incomingShare of your hull, or their revealed hand able to
-   * take MUSIC.heat.threatShare of it this turn.
-   */
-  private underThreat(view: PlayerView): boolean {
-    const incoming = view.incoming.reduce((sum, shot) => sum + shot.damage, 0);
-    if (view.incoming.length > 0 && incoming >= MUSIC.heat.incomingShare * view.me.hp) return true;
-    return view.enemy.threat !== null && view.enemy.threat >= MUSIC.heat.threatShare * view.me.hp;
-  }
-
-  /** The fight heats up: its music turns from the bridge to the battle song, once. */
-  private heatUp() {
-    if (this.heated) return;
-    this.heated = true;
-    this.sfx.playMusic('battle', MUSIC.heat.fadeMs);
-  }
-
-  /**
    * Play each event's effect in order, a beat apart. Effects overlap, so they make the turn no
    * longer. Stops early if a new encounter has begun. Afterwards, shot marks no event called for
    * go too: new ones fly out, landed ones drop out of sight.
@@ -1996,7 +1978,7 @@ export class EncounterScene extends Phaser.Scene {
         return beat;
       case 'launched':
         this.sfx.play('launch');
-        if (ev.target === me && this.view && this.underThreat(this.view)) this.heatUp(); // a shot flies at you
+        if (ev.target === me && this.view && underThreat(this.view)) this.music.heatUp(); // a shot flies at you
         if (ev.side === me) this.launchOut(ev.card);
         else this.launchIn(ev.card);
         return beat;
@@ -2015,7 +1997,7 @@ export class EncounterScene extends Phaser.Scene {
         return beat;
       case 'hit':
         this.sfx.play(hitSound(ev, ev.target === me), ev.damage - ev.blocked);
-        if (ev.damage > ev.blocked) this.heatUp(); // the first hull damage, either ship's
+        if (ev.damage > ev.blocked) this.music.heatUp(); // the first hull damage, either ship's
         this.shotLands(ev, ev.target === me);
         return beat;
       case 'identified':
