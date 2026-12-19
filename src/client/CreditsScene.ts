@@ -72,7 +72,7 @@ export class CreditsScene extends Screen {
       this.layer.bringToTop(text);
       this.clickable(hit, `link:${i}`, () => window.open(url, '_blank', 'noopener'));
     }
-    this.focusId ??= links.length ? `link:${links[0].i}` : null;
+    this.focus.id ??= links.length ? `link:${links[0].i}` : null;
   }
 
   protected onKey(key: string) {

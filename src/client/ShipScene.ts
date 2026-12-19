@@ -63,7 +63,7 @@ export class ShipScene extends Screen<ShipData> {
     const i = this.props.choices.findIndex((c) => c.build.hullClass === this.props.focus);
     this.picked = Math.max(0, i);
     this.hovered = null;
-    this.focusId = `ship:${this.picked}`;
+    this.focus.id = `ship:${this.picked}`;
   }
 
   private choice(): ShipChoice {
@@ -150,7 +150,7 @@ export class ShipScene extends Screen<ShipData> {
   /** The card whose details show: the one pointed at, else the line the focus is on. */
   private shown(): CardId | null {
     if (this.hovered) return this.hovered;
-    const m = /^card:(\d+)$/.exec(this.focusId ?? '');
+    const m = /^card:(\d+)$/.exec(this.focus.id ?? '');
     return m ? (this.lines[Number(m[1])]?.id ?? null) : null;
   }
 
@@ -196,7 +196,7 @@ export class ShipScene extends Screen<ShipData> {
   }
 
   protected onKey(key: string) {
-    if (/^[1-9]$/.test(key) && Number(key) <= this.props.choices.length) this.focus(`ship:${Number(key) - 1}`);
+    if (/^[1-9]$/.test(key) && Number(key) <= this.props.choices.length) this.focusOn(`ship:${Number(key) - 1}`);
     else if (key === ' ') this.launch();
     else if (key === 'escape') this.back();
   }

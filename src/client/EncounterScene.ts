@@ -54,6 +54,7 @@ import { cardGlyph, kindColor } from './cardList';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
 import { Draft } from './draft';
 import { afterFight } from './flow';
+import { drawFocusRing, FocusList, pastEdge } from './focus';
 import { ghosts } from './ghosts';
 import { CARD_TEXT, HAND, cardHeight, handSlot, hoverArea } from './handLayout';
 import {
@@ -108,15 +109,6 @@ interface StaticPatch {
   y: number;
   w: number;
   h: number;
-}
-
-interface Focusable {
-  id: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  act: () => void;
 }
 
 /**
@@ -274,9 +266,8 @@ export class EncounterScene extends Phaser.Scene {
   /** What this turn would do with your draft if the enemy holds still: every projected number reads it. Set by each render. */
   private fc: Forecast | null = null;
   private inspecting = false; // the deck inspector is open
-  private focusId: string | null = null;
-  private focusables: Focusable[] = [];
-  private keyboardNav = false;
+  /** What Tab, the arrows and Enter reach, and which of it has the focus. */
+  private readonly focus = new FocusList();
   private spots: Spot[] = []; // the cards on screen that show their details, set by each render
   private hidden: (Rect & { level: number })[] = []; // panels behind sensor static and the reveal level that shows each, set by each render
   /**
@@ -410,7 +401,7 @@ export class EncounterScene extends Phaser.Scene {
         if (step === 'over') {
           if (this.run?.status === 'fighting') ({ run: this.run, outcome: this.outcome } = applyResult(this.run, e, 0));
           this.resultReady = true;
-          this.focusId = 'btn:primary';
+          this.focus.id = 'btn:primary';
         }
         this.render();
         // Shots already in flight when a fight opens (a tutorial opened mid-script) fly to their places now.
@@ -469,7 +460,7 @@ export class EncounterScene extends Phaser.Scene {
     this.pending = p;
     this.view = p.view;
     this.draft.reset();
-    this.focusId = p.view.me.hand.length === 0 ? 'btn:primary' : 'card:0';
+    this.focus.id = p.view.me.hand.length === 0 ? 'btn:primary' : 'card:0';
     this.render();
     this.guide?.prompt(p.view.turn);
   }
@@ -566,7 +557,7 @@ export class EncounterScene extends Phaser.Scene {
 
   /** Where a part of the screen a step points at is now, or null if it isn't showing. */
   private guideArea(t: Target, v: PlayerView): Rect | null {
-    const button = (id: string) => this.focusables.find((f) => f.id === id) ?? null;
+    const button = (id: string) => this.focus.items.find((f) => f.id === id) ?? null;
     const marks = (mine: boolean | null) =>
       bounds([...this.shots.values()].filter((m) => mine === null || m.mine === mine).map((m) => ({ x: m.x - 4, y: m.y - 15 * m.scale, w: SHOT.w * m.scale + 8, h: 30 * m.scale })));
     if (typeof t === 'object') {
@@ -759,7 +750,7 @@ export class EncounterScene extends Phaser.Scene {
       case ' ':
         return this.primary();
       case 'enter':
-        return this.focusables.find((f) => f.id === this.focusId)?.act();
+        return this.focus.current?.act();
       case 'd':
         return this.toggleDisengage();
       case 'r':
@@ -785,46 +776,30 @@ export class EncounterScene extends Phaser.Scene {
 
   /** Tab: the next focusable in order, round to the first. */
   private moveFocus(d: number) {
-    this.keyboardNav = true;
+    this.focus.byKey = true;
     this.detailMode = 'focus';
-    const n = this.focusables.length;
-    if (n === 0) return;
-    const i = this.focusables.findIndex((f) => f.id === this.focusId);
-    this.focusId = this.focusables[i < 0 ? 0 : (i + d + n) % n].id;
+    const next = this.focus.step(d);
+    if (!next) return;
+    this.focus.id = next.id;
     this.render();
   }
 
   /**
-   * An arrow: the nearest focusable wholly past the focused one's edge in that direction (dx, dy),
-   * counting distance off the arrow's line double. Along the hand and the buttons this steps to the
-   * neighbor; up from your hand it reaches their hand or deck list, or the inspector; right from
-   * the buttons, the log. Nothing there: focus stays.
+   * An arrow: the nearest focusable wholly past the focused one's edge in that direction (dx, dy).
+   * Along the hand and the buttons this steps to the neighbor; up from your hand it reaches their
+   * hand or deck list, or the inspector; right from the buttons, the log. Nothing there: focus stays.
+   * With nothing focused, it goes to your first card.
    */
   private focusToward(dx: number, dy: number) {
-    this.keyboardNav = true;
+    this.focus.byKey = true;
     this.detailMode = 'focus';
-    const all = this.focusables;
-    const cur = all.find((f) => f.id === this.focusId);
-    if (!cur) {
-      if (all.length) this.focusId = (all.find((f) => f.id.startsWith('card:')) ?? all[0]).id;
-      this.render();
-      return;
+    const items = this.focus.items;
+    if (!this.focus.current) {
+      if (items.length) this.focus.id = (items.find((f) => f.id.startsWith('card:')) ?? items[0]).id;
+    } else {
+      const best = this.focus.nearest(dx, dy, pastEdge);
+      if (best) this.focus.id = best.id;
     }
-    const mid = (f: Focusable) => ({ x: f.x + f.w / 2, y: f.y + f.h / 2 });
-    const past = (f: Focusable) =>
-      dx > 0 ? f.x >= cur.x + cur.w - 1 : dx < 0 ? f.x + f.w <= cur.x + 1 : dy > 0 ? f.y >= cur.y + cur.h - 1 : f.y + f.h <= cur.y + 1;
-    const c = mid(cur);
-    let best: Focusable | null = null;
-    let bestScore = Infinity;
-    for (const f of all) {
-      if (f === cur || !past(f)) continue;
-      const m = mid(f);
-      const along = (m.x - c.x) * dx + (m.y - c.y) * dy;
-      const across = Math.abs((m.x - c.x) * dy - (m.y - c.y) * dx);
-      const score = along + 2 * across;
-      if (score < bestScore) [best, bestScore] = [f, score];
-    }
-    if (best) this.focusId = best.id;
     this.render();
   }
 
@@ -910,7 +885,7 @@ export class EncounterScene extends Phaser.Scene {
   private render() {
     this.layer.removeAll(true);
     this.overlay.removeAll(true);
-    this.focusables = [];
+    this.focus.clear();
     this.spots = [];
     this.hidden = [];
     this.renders++;
@@ -1094,7 +1069,7 @@ export class EncounterScene extends Phaser.Scene {
   /** A card on screen that shows its details on hover; `focus` also lets the arrows and Tab reach it, to read. */
   private cardSpot(id: string, r: Rect, card: CardId, owner: Side | null, o: { project?: boolean; focus?: boolean } = {}) {
     this.spots.push({ id, ...r, card, owner, project: o.project ?? true });
-    if (o.focus ?? true) this.focusables.push({ id, ...r, act: () => {} });
+    if (o.focus ?? true) this.focus.add({ id, ...r, act: () => {} });
   }
 
   /**
@@ -1118,7 +1093,7 @@ export class EncounterScene extends Phaser.Scene {
     // A tutorial step can keep a card's details up, wherever the pointer is.
     const pin = this.guide?.pinned;
     if (pin) return this.spots.find((s) => s.card === pin && s.id.startsWith('card:')) ?? null;
-    if (this.detailMode === 'focus') return this.keyboardNav ? (this.spots.find((s) => s.card && s.id === this.focusId) ?? null) : null;
+    if (this.detailMode === 'focus') return this.focus.byKey ? (this.spots.find((s) => s.card && s.id === this.focus.id) ?? null) : null;
     if (this.detailMode !== 'hover') return null;
     const p = this.input.activePointer;
     if (!this.input.isOver && !p.wasTouch) return null;
@@ -1654,16 +1629,13 @@ export class EncounterScene extends Phaser.Scene {
 
   /** The keyboard focus ring. A card in your hand draws its own, so it lifts with the card. */
   private drawFocus() {
-    if (!this.keyboardNav || this.watch) return;
-    const f = this.focusables.find((x) => x.id === this.focusId);
+    if (!this.focus.byKey || this.watch) return;
+    const f = this.focus.current;
     if (!f || f.id.startsWith('card:')) return;
     const g = this.add.graphics();
     this.overlay.add(g);
     // Round a line of text (a log name, a deck list line) it stays tight, clear of its neighbors.
-    const small = f.h < 30;
-    const pad = small ? 2 : 5;
-    g.lineStyle(small ? 2 : 3, hex(P.bright));
-    g.strokeRect(f.x - pad, f.y - pad, f.w + pad * 2, f.h + pad * 2);
+    drawFocusRing(g, f, f.h < 30);
   }
 
   // ── Cards: your hand and the face-off ─────────────────────────────
@@ -1710,15 +1682,11 @@ export class EncounterScene extends Phaser.Scene {
       }
       const picked = !!p && this.draft.picked.has(i);
       const dim = !!p && !picked && (this.draft.disengaging || CARDS[id].cost > me.energy - spend);
-      const focused = !!p && this.keyboardNav && !this.watch && this.focusId === `card:${i}`;
+      const focused = !!p && this.focus.byKey && !this.watch && this.focus.id === `card:${i}`;
       o.picked = picked;
       this.paintFace(o, `${paletteName()}|${id}|${i}|${picked}|${dim}|${focused}|${range}|${lock}|${why}`, () => {
         this.card(id, -HAND.w / 2, -HAND.h / 2, HAND.w, HAND.h, { picked, dim, key: String(i + 1), range, lock, why });
-        if (focused) {
-          const g = this.graphics();
-          g.lineStyle(3, hex(P.bright));
-          g.strokeRect(-HAND.w / 2 - 5, -HAND.h / 2 - 5, HAND.w + 10, HAND.h + 10);
-        }
+        if (focused) drawFocusRing(this.graphics(), { x: -HAND.w / 2, y: -HAND.h / 2, w: HAND.w, h: HAND.h });
       });
       // One area for the pointer, the lift and the click. `clickable` adds the focus stop.
       const area = this.attachSpot(o, `card:${i}`, id, v.side, picked ? HAND.raise : HAND.lift, false);
@@ -2116,7 +2084,7 @@ export class EncounterScene extends Phaser.Scene {
   private liftCards(delta: number, spot: Spot | null) {
     const t = UI_TIMING.cards;
     const ease = (now: number, to: number, ms: number) => (now < to ? Math.min(to, now + delta / ms) : Math.max(to, now - delta / ms));
-    const ringed = this.pending && this.keyboardNav && !this.watch ? this.focusId : null;
+    const ringed = this.pending && this.focus.byKey && !this.watch ? this.focus.id : null;
     const up = spot ? spot.id : ringed;
     for (const o of this.hand.values()) {
       o.lift = ease(o.lift, o.spot === up ? 1 : 0, t.liftMs);
@@ -2631,13 +2599,7 @@ export class EncounterScene extends Phaser.Scene {
 
   /** Make a shape clickable and reachable by Tab and arrow keys. */
   private clickable(obj: Phaser.GameObjects.Rectangle, id: string, act: () => void) {
-    this.focusables.push({ id, x: obj.x, y: obj.y, w: obj.width, h: obj.height, act });
-    obj.setInteractive({ useHandCursor: true });
-    obj.on('pointerdown', () => {
-      this.focusId = id;
-      this.keyboardNav = false;
-      queueMicrotask(act); // after Phaser finishes the input event, since act() redraws
-    });
+    this.focus.clickable(obj, id, act);
   }
 
   /** A button. `sub`: a second, smaller line under its label. `into`: the layer it is drawn in. */

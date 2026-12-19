@@ -123,7 +123,7 @@ export abstract class PickScreen<D extends object> extends Screen<D> {
   protected pickKey(key: string): boolean {
     if (/^[1-9]$/.test(key)) {
       const i = Number(key) - 1;
-      if (i < this.choices.length) this.focus(`card:${i}`);
+      if (i < this.choices.length) this.focusOn(`card:${i}`);
       return true;
     }
     if (key === ' ') {

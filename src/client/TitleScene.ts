@@ -55,7 +55,7 @@ export class TitleScene extends Screen<TitleData> {
   private offering = false;
 
   protected reset() {
-    this.focusId = 'btn:start';
+    this.focus.id = 'btn:start';
     this.callsign = this.props.callsign?.name ?? null;
     this.offering = false;
   }
@@ -149,7 +149,7 @@ export class TitleScene extends Screen<TitleData> {
     if (key === 'c' && !this.offering) this.reroll();
     if (key === 'escape' && this.offering) {
       this.offering = false;
-      this.focusId = 'btn:start';
+      this.focus.id = 'btn:start';
       this.render();
     }
   }
@@ -164,7 +164,7 @@ export class TitleScene extends Screen<TitleData> {
   private start() {
     if (this.props.offerTutorial && !this.offering) {
       this.offering = true;
-      this.focusId = 'btn:offerTutorial';
+      this.focus.id = 'btn:offerTutorial';
       return this.render();
     }
     this.go(this.props.onStart());

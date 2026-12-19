@@ -128,13 +128,13 @@ export class JumpScene extends PickScreen<JumpData> {
     if (!d.stashOn || d.deck.length === 0) return this.go(d.onExtract(null));
     this.step = 'stash';
     this.picked = null;
-    this.focusId = null;
+    this.focus.id = null;
     this.render();
   }
 
   private back() {
     this.step = 'choose';
-    this.focusId = 'btn:extract';
+    this.focus.id = 'btn:extract';
     this.render();
   }
 }

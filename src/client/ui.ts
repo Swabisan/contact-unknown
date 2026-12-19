@@ -13,6 +13,7 @@ import { TEXT } from '../data/text';
 import { UI_TIMING, type HullClassId } from '../data/tuning';
 import { pick } from '../rules/rng';
 import { fill } from '../rules/words';
+import { drawFocusRing, FocusList, middleAhead } from './focus';
 import { FONT } from './icons';
 import { cyclePalette, hex, mix, P } from './palette';
 import { bob } from './motion';
@@ -116,15 +117,6 @@ const SCREEN_SKY: Sky = {
 
 // ── The screen ───────────────────────────────────────────────────────
 
-interface Focusable {
-  id: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  act: () => void;
-}
-
 /** The scenes that open over a screen, which takes no keys while one is open: the how-to-play panel and the credits. */
 const OVERLAYS = ['help', 'credits'] as const;
 
@@ -140,9 +132,8 @@ const ARROWS: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowrigh
 export abstract class Screen<D extends object = object> extends Phaser.Scene {
   protected props!: D;
   protected layer!: Container;
-  protected focusId: string | null = null;
-  private focusables: Focusable[] = [];
-  private keyboardNav = false;
+  /** What Tab, the arrows and Enter reach, and which of it has the focus. */
+  protected readonly focus = new FocusList();
   private openedAt = 0;
   private stars: Starfield | null = null;
   private ships: { body: Container; art: ShipArt; y: number; scale: number }[] = [];
@@ -155,9 +146,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
 
   init(data: D) {
     this.props = data;
-    this.focusId = null;
-    this.keyboardNav = false;
-    this.focusables = [];
+    this.focus.reset();
     this.reset();
   }
 
@@ -204,7 +193,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
 
   render() {
     this.layer.removeAll(true);
-    this.focusables = [];
+    this.focus.clear();
     this.ships = [];
     this.draw();
     this.drawFocus();
@@ -254,7 +243,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
     if (key === 'tab') return this.moveFocus(ev.shiftKey ? -1 : 1);
     if (ARROWS[key]) return this.moveFocusToward(...ARROWS[key]);
     if (key === 'enter') {
-      const f = this.focusables.find((x) => x.id === this.focusId);
+      const f = this.focus.current;
       if (f) return f.act();
     }
     this.onKey(key, ev);
@@ -264,54 +253,31 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
   protected onFocus(_id: string) {}
 
   /** Put the keyboard focus on `id`. */
-  protected focus(id: string) {
-    this.keyboardNav = true;
-    this.focusId = id;
+  protected focusOn(id: string) {
+    this.focus.byKey = true;
+    this.focus.id = id;
     this.onFocus(id);
     this.render();
   }
 
   private moveFocus(d: number) {
-    const n = this.focusables.length;
-    if (n === 0) return;
-    const i = this.focusables.findIndex((f) => f.id === this.focusId);
-    this.focus(this.focusables[i < 0 ? 0 : (i + d + n) % n].id);
+    const next = this.focus.step(d);
+    if (next) this.focusOn(next.id);
   }
 
-  /**
-   * The nearest focusable in a direction, judged from the middles: straight ahead counts more than
-   * off to the side. The first arrow press only shows where the focus is.
-   */
+  /** An arrow: the nearest focusable whose middle is ahead that way. The first arrow press only shows where the focus is. */
   private moveFocusToward(dx: number, dy: number) {
-    const cur = this.focusables.find((f) => f.id === this.focusId);
+    const cur = this.focus.current;
     if (!cur) return this.moveFocus(1);
-    if (!this.keyboardNav) return this.focus(cur.id);
-    const mid = (f: Focusable) => ({ x: f.x + f.w / 2, y: f.y + f.h / 2 });
-    const from = mid(cur);
-    let best: Focusable | null = null;
-    let bestScore = Infinity;
-    for (const f of this.focusables) {
-      if (f === cur) continue;
-      const to = mid(f);
-      const ahead = (to.x - from.x) * dx + (to.y - from.y) * dy;
-      if (ahead <= 4) continue;
-      const aside = Math.abs((to.x - from.x) * dy) + Math.abs((to.y - from.y) * dx);
-      const score = ahead + aside * 2;
-      if (score < bestScore) {
-        bestScore = score;
-        best = f;
-      }
-    }
-    if (best) this.focus(best.id);
+    if (!this.focus.byKey) return this.focusOn(cur.id);
+    const best = this.focus.nearest(dx, dy, middleAhead);
+    if (best) this.focusOn(best.id);
   }
 
   private drawFocus() {
-    if (!this.keyboardNav) return;
-    const f = this.focusables.find((x) => x.id === this.focusId);
-    if (!f) return;
-    const g = this.graphics();
-    g.lineStyle(3, hex(P.bright));
-    g.strokeRect(f.x - 5, f.y - 5, f.w + 10, f.h + 10);
+    if (!this.focus.byKey) return;
+    const f = this.focus.current;
+    if (f) drawFocusRing(this.graphics(), f);
   }
 
   // ── Helpers, drawing into the layer ────────────────────────────────
@@ -333,14 +299,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
    * does a click, unless `click` says otherwise.
    */
   protected clickable(obj: Phaser.GameObjects.Rectangle, id: string, act: () => void, click: () => void = act) {
-    this.focusables.push({ id, x: obj.x, y: obj.y, w: obj.width, h: obj.height, act });
-    obj.setInteractive({ useHandCursor: true });
-    obj.on('pointerdown', () => {
-      if (!this.ready() || this.covered()) return;
-      this.focusId = id;
-      this.keyboardNav = false;
-      queueMicrotask(click); // after Phaser finishes the input event, since it redraws
-    });
+    this.focus.clickable(obj, id, act, click, () => this.ready() && !this.covered());
   }
 
   /** A button. `sub`: a second, smaller line under its label. */
