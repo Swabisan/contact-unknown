@@ -1,6 +1,6 @@
 # Promo library
 
-Pictures for the itch.io page and for posting elsewhere. Screenshots 01–03, and the cover, banner and social card cropped from them, show main at `7eb3b62`; 04, 05 and 07 show `5b80ca8`, with the tutorial, ghosts and the ship screen merged. All were shot with `npm run shots` on a copy of their commit with the DEV tab hidden. Nothing here is mocked up: the art is the game's own, cropped.
+Pictures for the itch.io page and for posting elsewhere. The screenshots and the social card show main at `d4d0ae0`, in the glossary's words (round, action); the cover, banner and emblem carry no game words and come from `7eb3b62`. All were shot with `npm run shots` on a copy of their commit with the DEV tab hidden. Nothing here is mocked up: the art is the game's own, cropped.
 
 ## What goes where
 
@@ -27,15 +27,15 @@ From a checkout of the build you want, with the DEV tab hidden (add `#dev-tab { 
 
 | File | Command |
 |---|---|
-| 01 | `npm run shots -- --seed 7 --keys 1,ArrowUp,ArrowRight,ArrowRight,ArrowRight --turns 3` |
-| 02 | `npm run shots -- --seed 5 --keys 1,Tab,Tab,Tab --turns 3` |
-| 03 | `npm run shots -- --seed 2 --keys 1,2 --turns 3` |
+| 01 | `npm run shots -- --seed 7 --keys 1,ArrowUp,ArrowRight,ArrowRight,ArrowRight,ArrowRight --turns 3` |
+| 02 | `npm run shots -- --seed 5 --keys 1,Tab,Tab --turns 3`, in the Monitor (below) |
+| 03 | `npm run shots -- --seed 2 --keys 1,2 --turns 2`, in the Monitor (below) |
 | 04 | `npm run shots -- --screen first` |
 | 05–07 | `npm run shots -- --screen loot` (or `jump`, `destroyed`) |
 
 The keys focus a card so its details and projection show: arrows move focus up into their hand, Tab along yours. A tuning change can change what a seed deals, so check the picture before you replace one.
 
-The commands for 01–03 don't reproduce their pictures on `5b80ca8`. `npm run shots` presses Space once on the title, which now opens the tutorial offer on a first launch, so fight shots stop at the title until the script presses on through the ship screen. And a run now starts in the ship screen's first pick, not a random class, so seeds 7, 5 and 2 deal other fights: choose new seeds and keys once the script is fixed.
+02 and 03 fly the Monitor, for its missiles. `npm run shots` launches the class the ship screen picks first, the Corvette, and has no option to pick another yet: these two were shot with the script pressing 3 on the ship screen before Space.
 
 The starfields come from `node promo/starfield.mjs` (`--size WxH` for another size, `--transparent` for stars only), plain Node with no dependencies. It draws the sky the way `Starfield` in `src/client/ui.ts` does, so 1920×1080 is the game's 1280×720 sky at 1.5×; if the palette's star colors or the starfield change, change the script to match.
 
