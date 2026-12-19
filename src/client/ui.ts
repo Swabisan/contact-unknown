@@ -1,9 +1,10 @@
 /**
- * The kit the screens around the fights share (title, ship, loot, jump, destroyed and the how-to-play
- * overlay): a scene that draws itself from a plain data object and redraws on every change, a
- * starfield behind it, labels, buttons and frames in the palette's colors, and keyboard focus
- * that reaches everything a click does (SPEC, Controls). EncounterScene keeps its own copies of
- * these for now.
+ * The screens' kit. The screens around the fights (title, ship, loot, jump, destroyed and the
+ * how-to-play overlay) extend `Screen`: a scene that draws itself from a plain data object and
+ * redraws on every change, with a starfield behind it (starfield.ts) and keyboard focus that
+ * reaches everything a click does (focus.ts; SPEC, Controls). Its drawing helpers (text, frames,
+ * buttons, hull bars and energy pips in the palette's colors) draw into any container, so the fight
+ * (EncounterScene), which keeps its cards and ships between renders and is no `Screen`, uses them too.
  *
  * A screen never decides where the run goes next: its data carries callbacks that return the
  * next screen (`Next`), and the screen only goes there.
@@ -40,12 +41,14 @@ type Container = Phaser.GameObjects.Container;
 
 // ── Drawing, into any container ──────────────────────────────────────
 
-export function addText(scene: Phaser.Scene, into: Container, x: number, y: number, s: string, size = 15, color = P.text, wrap?: number) {
+/** Text at (x, y): wrapped at `wrap`, and on a padded background of `bg` if given. */
+export function addText(scene: Phaser.Scene, into: Container, x: number, y: number, s: string, size = 15, color = P.text, wrap?: number, bg?: string) {
   const t = scene.add.text(x, y, s, {
     fontFamily: FONT,
     fontSize: `${size}px`,
     color,
     ...(wrap ? { wordWrap: { width: wrap } } : {}),
+    ...(bg ? { backgroundColor: bg, padding: { x: 4, y: 2 } } : {}),
   });
   into.add(t);
   return t;
@@ -69,6 +72,52 @@ export function costPips(g: Phaser.GameObjects.Graphics, x: number, y: number, n
   g.fillStyle(hex(color));
   for (let i = 0; i < n; i++) g.fillCircle(x + r + i * (2 * r + 5), y + r, r);
   return n * (2 * r + 5) - 5;
+}
+
+/** How an energy pip shows: 'spend' is energy the commit being drafted will use. */
+export type PipState = 'full' | 'spend' | 'empty';
+
+/** Energy pips in `color`, `r` in radius, from (x, y) rightward: full, dimmed where the draft spends them, or an empty ring. */
+export function energyPips(g: Phaser.GameObjects.Graphics, x: number, y: number, states: PipState[], r: number, color: string) {
+  states.forEach((s, i) => {
+    const cx = x + r + i * (2 * r + 5);
+    const cy = y + r;
+    if (s === 'full') {
+      g.fillStyle(hex(color));
+      g.fillCircle(cx, cy, r);
+    } else if (s === 'spend') {
+      g.fillStyle(mix(P.panel, color, 0.35));
+      g.fillCircle(cx, cy, r);
+    } else {
+      g.lineStyle(1.5, hex(P.off));
+      g.strokeCircle(cx, cy, r - 1);
+    }
+  });
+}
+
+/** A button's face: its box in its state's colors and its label centered, with `sub` in a smaller line under it. Returns the box. */
+export function drawButton(scene: Phaser.Scene, into: Container, x: number, y: number, w: number, h: number, text: string, state: ButtonState, size: number, sub?: string) {
+  const look = {
+    idle: { fill: hex(P.button), edge: hex(P.buttonEdge), line: 1, text: P.bright },
+    on: { fill: hex(P.you), edge: hex(P.you), line: 1, text: P.ink },
+    off: { fill: hex(P.buttonOff), edge: hex(P.edge), line: 1, text: P.off },
+    main: { fill: mix(P.button, P.you, 0.25), edge: hex(P.you), line: 2, text: P.bright },
+  }[state];
+  const r = addRect(scene, into, x, y, w, h, look.fill, look.edge, look.line);
+  const t = addText(scene, into, 0, 0, text, size, look.text);
+  if (sub) {
+    const s = addText(scene, into, 0, 0, sub, 12, look.text);
+    const top = y + (h - t.height - s.height) / 2;
+    t.setPosition(x + (w - t.width) / 2, top);
+    s.setPosition(x + (w - s.width) / 2, top + t.height).setAlpha(0.8);
+  } else t.setPosition(x + (w - t.width) / 2, y + (h - t.height) / 2);
+  return r;
+}
+
+/** A hull bar: `value` of `max` in `color`. */
+export function addBar(scene: Phaser.Scene, into: Container, x: number, y: number, w: number, h: number, value: number, max: number, color: string) {
+  addRect(scene, into, x, y, w, h, hex(P.barBack), hex(P.edge));
+  if (value > 0) addRect(scene, into, x, y, (Math.min(value, max) / Math.max(1, max)) * w, h, hex(color));
 }
 
 /**
@@ -304,20 +353,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
 
   /** A button. `sub`: a second, smaller line under its label. */
   protected button(id: string, x: number, y: number, w: number, h: number, text: string, state: ButtonState, act: () => void, size = 16, sub?: string) {
-    const look = {
-      idle: { fill: hex(P.button), edge: hex(P.buttonEdge), line: 1, text: P.bright },
-      on: { fill: hex(P.you), edge: hex(P.you), line: 1, text: P.ink },
-      off: { fill: hex(P.buttonOff), edge: hex(P.edge), line: 1, text: P.off },
-      main: { fill: mix(P.button, P.you, 0.25), edge: hex(P.you), line: 2, text: P.bright },
-    }[state];
-    const r = this.rect(x, y, w, h, look.fill, look.edge, look.line);
-    const t = this.label(0, 0, text, size, look.text);
-    if (sub) {
-      const s = this.label(0, 0, sub, 12, look.text);
-      const top = y + (h - t.height - s.height) / 2;
-      t.setPosition(x + (w - t.width) / 2, top);
-      s.setPosition(x + (w - s.width) / 2, top + t.height).setAlpha(0.8);
-    } else t.setPosition(x + (w - t.width) / 2, y + (h - t.height) / 2);
+    const r = drawButton(this, this.layer, x, y, w, h, text, state, size, sub);
     if (state !== 'off') this.clickable(r, id, act);
     return r;
   }
@@ -333,8 +369,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
 
   /** A hull bar: `value` of `max` in `color`. */
   protected bar(x: number, y: number, w: number, h: number, value: number, max: number, color: string) {
-    this.rect(x, y, w, h, hex(P.barBack), hex(P.edge));
-    if (value > 0) this.rect(x, y, (Math.min(value, max) / Math.max(1, max)) * w, h, hex(color));
+    addBar(this, this.layer, x, y, w, h, value, max, color);
   }
 
   /** The line along the bottom: the screen's own keys, then the keys every screen shares. */

@@ -95,7 +95,7 @@ import { Starfield } from './starfield';
 import { scriptedEnemy, tutorialAt, TUTORIAL_STEPS } from './tutorialFight';
 import { Guide, type Action, type Target } from './tutorialGuide';
 import { TutorialOverlay } from './TutorialOverlay';
-import type { Next } from './ui';
+import { addBar, addGraphics, addRect, addText, drawButton, energyPips, type ButtonState, type Next, type PipState } from './ui';
 
 /** The fight screen's words (src/data/text.ts). */
 const F = TEXT.fight;
@@ -124,9 +124,6 @@ interface Spot extends Rect {
   /** Whether its effect is projected on the viewport: not from the inspector, which covers it. */
   project: boolean;
 }
-
-/** 'main': the turn's main action (Commit), drawn in your color so the eye finds it. */
-type ButtonState = 'idle' | 'on' | 'off' | 'main';
 
 /** A shot in flight, drawn on the grid: it steps one line nearer its target each turn. */
 interface ShotMark {
@@ -2543,9 +2540,7 @@ export class EncounterScene extends Phaser.Scene {
   // ── Shape helpers ─────────────────────────────────────────────────
 
   private graphics() {
-    const g = this.add.graphics();
-    this.target.add(g);
-    return g;
+    return addGraphics(this, this.target);
   }
 
   /** Point the shape helpers at `into` (a card's face) while `draw` runs. */
@@ -2570,10 +2565,7 @@ export class EncounterScene extends Phaser.Scene {
     alpha = 1,
     into: Phaser.GameObjects.Container = this.target,
   ) {
-    const r = this.add.rectangle(x, y, w, h, fill, alpha).setOrigin(0, 0);
-    if (edge !== undefined) r.setStrokeStyle(lineWidth, edge);
-    into.add(r);
-    return r;
+    return addRect(this, into, x, y, w, h, fill, edge, lineWidth, alpha);
   }
 
   private label(
@@ -2586,15 +2578,7 @@ export class EncounterScene extends Phaser.Scene {
     bg?: string,
     into: Phaser.GameObjects.Container = this.target,
   ) {
-    const t = this.add.text(x, y, s, {
-      fontFamily: FONT,
-      fontSize: `${size}px`,
-      color,
-      ...(wrap ? { wordWrap: { width: wrap } } : {}),
-      ...(bg ? { backgroundColor: bg, padding: { x: 4, y: 2 } } : {}),
-    });
-    into.add(t);
-    return t;
+    return addText(this, into, x, y, s, size, color, wrap, bg);
   }
 
   /** Make a shape clickable and reachable by Tab and arrow keys. */
@@ -2616,45 +2600,17 @@ export class EncounterScene extends Phaser.Scene {
     sub?: string,
     into: Phaser.GameObjects.Container = this.layer,
   ) {
-    const look = {
-      idle: { fill: hex(P.button), edge: hex(P.buttonEdge), line: 1, text: P.bright },
-      on: { fill: hex(P.you), edge: hex(P.you), line: 1, text: P.ink },
-      off: { fill: hex(P.buttonOff), edge: hex(P.edge), line: 1, text: P.off },
-      main: { fill: mix(P.button, P.you, 0.25), edge: hex(P.you), line: 2, text: P.bright },
-    }[state];
-    const r = this.rect(x, y, w, h, look.fill, look.edge, look.line, 1, into);
-    const t = this.label(0, 0, text, size, look.text, undefined, undefined, into);
-    if (sub) {
-      const s = this.label(0, 0, sub, 12, look.text, undefined, undefined, into);
-      const top = y + (h - t.height - s.height) / 2;
-      t.setPosition(x + (w - t.width) / 2, top);
-      s.setPosition(x + (w - s.width) / 2, top + t.height).setAlpha(0.8);
-    } else t.setPosition(x + (w - t.width) / 2, y + (h - t.height) / 2);
+    const r = drawButton(this, into, x, y, w, h, text, state, size, sub);
     if (state !== 'off') this.clickable(r, id, act);
   }
 
   private bar(x: number, y: number, w: number, h: number, value: number, max: number, color: string) {
-    this.rect(x, y, w, h, hex(P.barBack), hex(P.edge));
-    if (value > 0) this.rect(x, y, (Math.min(value, max) / Math.max(1, max)) * w, h, hex(color));
+    addBar(this, this.target, x, y, w, h, value, max, color);
   }
 
   /** Energy pips in a side's color: 'spend' is energy the commit being drafted will use. */
   private pips(x: number, y: number, states: PipState[], r: number, color: string) {
-    const g = this.graphics();
-    states.forEach((s, i) => {
-      const cx = x + r + i * (2 * r + 5);
-      const cy = y + r;
-      if (s === 'full') {
-        g.fillStyle(hex(color));
-        g.fillCircle(cx, cy, r);
-      } else if (s === 'spend') {
-        g.fillStyle(mix(P.panel, color, 0.35));
-        g.fillCircle(cx, cy, r);
-      } else {
-        g.lineStyle(1.5, hex(P.off));
-        g.strokeCircle(cx, cy, r - 1);
-      }
-    });
+    energyPips(this.graphics(), x, y, states, r, color);
   }
 
   /** Hidden information: sensor static, crawling (update() redraws it). Its caption sits on top. */
@@ -2835,8 +2791,6 @@ export class EncounterScene extends Phaser.Scene {
     return w;
   }
 }
-
-type PipState = 'full' | 'spend' | 'empty';
 
 /** A palette color as an effect's tint: the color, with the palette's brightest white in its middle. */
 const tint = (color: string): Tint => ({ color: hex(color), hot: hex(P.bright) });
