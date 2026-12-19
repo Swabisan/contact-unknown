@@ -14,7 +14,7 @@ import { TEXT } from '../data/text';
 import { CARDS, UI_TIMING } from '../data/tuning';
 import { fill } from '../rules/words';
 import { hex, mix, P } from './palette';
-import type { Rect } from './projection';
+import type { Rect } from './geometry';
 import { stepCard, stepTarget, type Guide, type Target } from './tutorialGuide';
 import { addRect, addText, SCREEN } from './ui';
 

@@ -59,9 +59,10 @@ import { ghosts } from './ghosts';
 import { CARD_TEXT, HAND, cardHeight, handSlot, hoverArea } from './handLayout';
 import { LocalController, type Pending } from './LocalController';
 import { drawCardBack, drawShotMark, NEARING } from './marks';
-import { drawProjection, type Play, type Rect, type Stage } from './projection';
+import { drawProjection, type Play, type Stage } from './projection';
 import { resolvingText } from './screenText';
-import { Effects, bend, fixed, lerp, toward, type Anchor, type Point, type Tint } from './fx';
+import { Effects, fixed, type Anchor, type Tint } from './fx';
+import { bend, bounds, lerp, rand, toward, type Point, type Rect } from './geometry';
 import { FONT, bandBox, bandIcon, counterIcon, kindIcon, meter, runIcon, tackleIcon, timeBadge } from './icons';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { ShipArt, shipSpan } from './ships';
@@ -137,16 +138,8 @@ const FACEOFF = { theirs: 40, yours: 224, gap: 8, plateW: 120, plateH: 40, plate
 /** How visible a band label's details (kind meters, Tackle, the toll) are until the pointer is over the label. */
 const BAND_GHOST = 0.2;
 const halfWidth = (y: number) => ((y - HORIZON) / (GRID_BOTTOM - HORIZON)) * RAIL_SPREAD;
-/** The smallest rectangle round these, or null for none. */
-function bounds(rs: Rect[]): Rect | null {
-  if (!rs.length) return null;
-  const x = Math.min(...rs.map((r) => r.x));
-  const y = Math.min(...rs.map((r) => r.y));
-  return { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y };
-}
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /** 0 → 1 → 0 once every `ms`, smoothly. */
 const wave = (now: number, ms: number, phase = 0) => 0.5 - 0.5 * Math.cos(((now / ms + phase) % 1) * Math.PI * 2);
 

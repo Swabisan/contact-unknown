@@ -9,13 +9,10 @@
  * long each one runs comes from UI_TIMING.fx through it. The sizes here are pixels at full size.
  */
 import * as Phaser from 'phaser';
+import { bend, lerp, rand, toward, type Point, type Rect } from './geometry';
 
 type Graphics = Phaser.GameObjects.Graphics;
 
-export interface Point {
-  x: number;
-  y: number;
-}
 /** A point, and how large things are drawn there: 1 at full size, less on a ship far off. */
 export interface Spot extends Point {
   s: number;
@@ -27,13 +24,6 @@ export const fixed = (p: Point, s = 1): Anchor => {
   const spot = { x: p.x, y: p.y, s };
   return () => spot;
 };
-export interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
 /** The colors of one effect, as Phaser numbers: its own, and the white-hot middle of it. */
 export interface Tint {
   color: number;
@@ -52,19 +42,9 @@ interface When {
   onEnd?: () => void;
 }
 
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
 export const easeIn = (t: number) => t * t;
-const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const TAU = Math.PI * 2;
-
-/** The point t of the way along the curve from a to b that bends toward c. */
-export function bend(a: Point, c: Point, b: Point, t: number): Point {
-  const u = 1 - t;
-  return { x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y };
-}
-
-export const toward = (a: Point, b: Point, t: number): Point => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
 
 /** Up over the first `rise` of p, full, then down over the last `fall`. */
 export const envelope = (p: number, rise: number, fall: number) => Math.max(0, Math.min(1, p / rise, (1 - p) / fall));

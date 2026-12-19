@@ -2,8 +2,7 @@
  * Where your hand's cards rest, how high they stand, and where the pointer is over one. No Phaser,
  * so tests/handLayout.test.ts can hold the hover area to the lift.
  */
-import type { Point } from './fx';
-import type { Rect } from './projection';
+import type { Point, Rect } from './geometry';
 
 /**
  * Your hand: cards `w` × `h`, `gap` apart from `x`, their tops `top` below the panel's. A picked
