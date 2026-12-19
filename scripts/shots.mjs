@@ -38,6 +38,8 @@ const BOOT_LIMIT_MS = 30_000; // real time for the game to boot and a scene to l
  */
 const SETTLE_MS = 800;
 const MAX_TURNS = 60; // with --turns end: an encounter still going by then is stuck
+/** With --seats 2, game time to wait for the next turn: the jump, the queue and the other seat run in real time while the page's clock runs on. */
+const LIVE_LIMIT_MS = 1_800_000;
 /**
  * The screens that ?screen= opens with sample data (src/client/sampleScreens.ts): the screens between
  * fights, and the guided first fight at a step (--query step=N).
@@ -69,14 +71,19 @@ const USAGE = `npm run shots -- [options]
                   A key that toggles (I, the inspector) flips every turn.
   --screen NAME   a screen between fights instead of a fight: title, first, ship, loot, jump, extract or destroyed,
                   with its sample data (?screen=NAME); one shot, screen-NAME.png. Or tutorial: the guided
-                  first fight at the step --query step=N gives (from 0), once that step shows
+                  first fight at the step --query step=N gives (from 0), once that step shows. Or hyperspace:
+                  the jump to a live fight, its sample queue answering 4 s in (--settle picks the moment)
   --query Q       more URL parameters: --query palette=greybox
   --settle MS     game time from reaching a turn (and pressing --keys) to its shot (default ${SETTLE_MS})
   --during LIST   also shoot each turn in --turns this many milliseconds of game time after your commit
                   (Space), while the round resolves on screen: --during 300,1500 adds
                   seed-N-turn-T-at-300.png and seed-N-turn-T-at-1500.png
   --out DIR       where the PNGs go, from the checkout's root (default shots, which git ignores)
-  --port N        serve on this port instead of the checkout's own (if npm run dev holds it)`;
+  --port N        serve on this port instead of the checkout's own (if npm run dev holds it)
+  --seats 2       a live fight: a live server in this command, and two players (seeds N and N+1) who
+                  join its queue and meet; each seat plays --keys and is shot at --turns, as
+                  seat-1-seed-N-turn-T.png and seat-2-...; with end, also the screen its run goes on to
+                  (seat-1-seed-N-after.png). Its pictures can differ from run to run: the server runs in real time.`;
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
 
@@ -91,6 +98,7 @@ const OPTIONS = {
   during: { type: 'string', default: '' },
   out: { type: 'string', default: 'shots' },
   port: { type: 'string' },
+  seats: { type: 'string', default: '1' },
   help: { type: 'boolean', short: 'h', default: false },
 };
 
@@ -134,6 +142,9 @@ function options() {
   if (values.screen !== undefined && (values.watch || keys.length)) fail('--screen opens a screen between fights; --watch and --keys play a fight.');
   const during = [...new Set(list(values.during).map((ms) => whole('during', ms, 1)))].sort((a, b) => a - b);
   if (during.length && (values.watch || values.screen !== undefined)) fail('--during shoots after your commit, so it plays your side: not with --watch or --screen.');
+  const seats = whole('seats', values.seats, 1);
+  if (seats > 2) fail('--seats wants 1 or 2.');
+  if (seats > 1 && (values.watch || values.screen !== undefined)) fail('--seats 2 plays a live fight from both seats: not with --watch or --screen.');
   return {
     seed: whole('seed', values.seed, 0),
     turns: [...turns].sort((a, b) => a - b),
@@ -146,6 +157,7 @@ function options() {
     during,
     out: resolve(root, values.out),
     port: values.port === undefined ? undefined : whole('port', values.port, 1),
+    seats,
   };
 }
 
@@ -416,39 +428,78 @@ async function stopFirefox(firefox, bidi) {
 
 // ── The run ──────────────────────────────────────────────────────────
 
+/**
+ * With --seats 2: a live server for both seats, in this process. Its HTTP side answers nothing (the
+ * ghosts are not its business here); its WebSocket side is the real lobby, at /pvp, attached once
+ * Vite can load it (attachLive). It listens first, so the dev server can be told its address.
+ */
+async function listenLive() {
+  const { createServer: createHttp } = await import('node:http');
+  const server = createHttp((req, res) => {
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise((ok, fail) => {
+    server.once('error', fail);
+    server.listen(0, '127.0.0.1', ok);
+  });
+  return server;
+}
+
+/** The real lobby on the live server, loaded through Vite from src/server, as `npm run server` runs it. */
+async function attachLive(vite, server) {
+  const { Lobby } = await vite.ssrLoadModule('/src/server/lobby.ts');
+  const { attachPvp } = await vite.ssrLoadModule('/src/server/pvpSocket.ts');
+  attachPvp(server, new Lobby({ rng: Math.random }), []);
+}
+
 async function main() {
   const o = options();
   const dir = await mkdtemp(join(tmpdir(), 'contact-shots-'));
   let vite = null;
   let firefox = null;
   let bidi = null;
+  let live = null; // the live server, with --seats 2
   let stopping = null;
   const stop = () =>
     (stopping ??= (async () => {
       if (firefox) await stopFirefox(firefox, bidi);
       await vite?.close();
+      live?.closeAllConnections();
+      live?.close();
       await rm(dir, { recursive: true, force: true });
     })());
   process.once('SIGINT', () => void stop().finally(() => process.exit(130)));
 
   try {
-    // Live PvP off, so a jump never waits on a queue and the same command gives the same pictures
-    // whether or not a server runs here (src/client/pvp.ts). Ghosts stay as they were.
-    process.env.VITE_PVP = 'off';
+    if (o.seats > 1) {
+      // Both seats join this command's own live server, at an address the page is built with.
+      live = await listenLive();
+      process.env.VITE_GHOSTS_URL = `http://127.0.0.1:${live.address().port}`;
+      delete process.env.VITE_PVP;
+    } else {
+      // Live PvP off, so a jump never waits on a queue and the same command gives the same pictures
+      // whether or not a server runs here (src/client/pvp.ts). Ghosts stay as they were.
+      process.env.VITE_PVP = 'off';
+    }
     vite = await createServer({
       root,
       logLevel: 'warn',
-      // No hot reload: the page stays the one this run started, whatever changes meanwhile.
-      server: { hmr: false, ...(o.port ? { port: o.port, strictPort: true } : {}) },
+      // No hot reload: the page stays the one this run started, whatever changes meanwhile. Two seats
+      // load it from two hosts (127.0.0.1 and localhost), so each keeps its own callsign and saves.
+      server: { hmr: false, ...(o.seats > 1 ? { host: '127.0.0.1' } : {}), ...(o.port ? { port: o.port, strictPort: true } : {}) },
+      // The live server's ws package loads from node_modules, as Node's own: the build bundles it (vite.config.ts).
+      plugins: o.seats > 1 ? [{ name: 'shots-live', config: (c) => void (c.ssr = { ...c.ssr, noExternal: [] }) }] : [],
     });
     await vite.listen().catch((err) => {
       throw new Error(`${err.message}. Is npm run dev running here? Stop it, or pass --port with a free port.`);
     });
+    if (live) await attachLive(vite, live);
     const url = new URL(vite.resolvedUrls.local[0]);
     for (const [k, v] of new URLSearchParams(o.query)) url.searchParams.set(k, v);
     if (o.watch) url.searchParams.set('watch', '');
     if (o.screen) url.searchParams.set('screen', o.screen);
-    console.log(`${url.href}, seed ${o.seed}`);
+    console.log(`${url.href}, seed ${o.seed}${o.seats > 1 ? `, and ${o.seed + 1} in seat 2; live server at ${process.env.VITE_GHOSTS_URL}` : ''}`);
 
     let bidiUrl;
     ({ firefox, url: bidiUrl } = await startFirefox(dir));
@@ -459,107 +510,136 @@ async function main() {
       if (e.level === 'error') console.error(`page error: ${e.text}`);
     });
     const { contexts } = await bidi.send('browsingContext.getTree');
-    const context = contexts[0].context;
-    await bidi.send('browsingContext.setViewport', { context, viewport: VIEWPORT, devicePixelRatio: 1 });
-    await bidi.send('script.addPreloadScript', { functionDeclaration: `() => (${installClock})(${o.seed}, ${FRAME_MS}, ${BOOT_LIMIT_MS})` });
-    await bidi.send('browsingContext.navigate', { context, url: url.href, wait: 'complete' });
-
-    const inPage = async (fn, ...args) => {
-      const r = await bidi
-        .send('script.callFunction', {
-          functionDeclaration: String(fn),
-          arguments: args.map((value) => ({ type: typeof value, value })),
-          awaitPromise: true,
-          target: { context },
-        })
-        .catch((err) => {
-          // Firefox wraps an error thrown in the page in its own words: keep the page's.
-          throw new Error(`in the page: ${err.message.replace(/^.*exception: (?:Error: )?/s, '')}`);
-        });
-      if (r.type === 'exception') throw new Error(`in the page: ${r.exceptionDetails.text}`);
-      return r.result.value;
-    };
-    const press = async (keys) => {
-      if (keys.length === 0) return;
-      const actions = keys.flatMap((value) => [
-        { type: 'keyDown', value },
-        { type: 'keyUp', value },
-      ]);
-      await bidi.send('input.performActions', { context, actions: [{ type: 'key', id: 'keyboard', actions }] });
-    };
+    const contextIds = [contexts[0].context];
+    if (o.seats > 1) contextIds.push((await bidi.send('browsingContext.create', { type: 'window' })).context);
+    for (const [i, context] of contextIds.entries()) {
+      await bidi.send('browsingContext.setViewport', { context, viewport: VIEWPORT, devicePixelRatio: 1 });
+      const clock = { functionDeclaration: `() => (${installClock})(${o.seed + i}, ${FRAME_MS}, ${BOOT_LIMIT_MS})` };
+      await bidi.send('script.addPreloadScript', o.seats > 1 ? { ...clock, contexts: [context] } : clock);
+    }
     await mkdir(o.out, { recursive: true });
-    const settle = () => inPage(`(ms) => window.__shots.advance(ms)`, o.settle);
-    const shoot = async (name) => {
-      await inPage(`() => window.__shots.paint()`);
-      const { data } = await bidi.send('browsingContext.captureScreenshot', { context, origin: 'viewport' });
-      // --query goes in a screen's name, so a step or a palette doesn't overwrite another's picture.
-      const query = o.query ? `-${o.query.replace(/[^a-z0-9]+/gi, '-')}` : '';
-      const file = join(o.out, o.screen ? `screen-${o.screen}${query}-seed-${o.seed}.png` : `${o.watch ? 'watch-' : ''}seed-${o.seed}-${name}.png`);
-      await writeFile(file, Buffer.from(data, 'base64'));
-      console.log(relative(process.cwd(), file));
-    };
+    const pages = contextIds.map((context, i) => {
+      const at = new URL(url);
+      if (i === 1) at.hostname = 'localhost';
+      return pageIn(bidi, context, o, o.seats > 1 ? `seat-${i + 1}-` : '', at);
+    });
+    for (const page of pages) await bidi.send('browsingContext.navigate', { context: page.context, url: page.url.href, wait: 'complete' });
 
     // A screen between fights: wait for it to open, let it settle, shoot it.
     if (o.screen) {
+      const page = pages[0];
       const scene = { first: 'title', extract: 'jump', tutorial: 'encounter' }[o.screen] ?? o.screen;
       // The tutorial is ready once the fight screen shows the step asked for (tutorialReady, in EncounterScene.ts).
       const ready = o.screen === 'tutorial' ? `() => window.__game?.scene?.getScene?.('encounter')?.tutorialReady` : `() => window.__game?.scene?.isActive?.('${scene}')`;
-      const at = await inPage(`(limit) => window.__shots.until(${ready}, limit)`, TURN_LIMIT_MS);
+      const at = await page.inPage(`(limit) => window.__shots.until(${ready}, limit)`, TURN_LIMIT_MS);
       if (at === 'timeout') throw new Error(`the ${o.screen} screen did not open in ${TURN_LIMIT_MS / 1000} s of game time`);
-      await settle();
-      await shoot(o.screen);
+      await page.settle();
+      await page.shoot(o.screen);
       return;
     }
 
-    // Turn by turn up to the last one wanted. Every turn gets the same keys and the same settle,
-    // shot or not, so a turn's picture doesn't depend on which other turns are shot.
-    const last = o.end ? MAX_TURNS : o.turns.at(-1);
-    let menuKeys = 0; // Spaces pressed on the title and ship screens
-    for (let turn = 1; turn <= last; turn++) {
-      const at = await inPage(
-        `(turn, watch, limit) => window.__shots.until(() => (${probe})(turn, watch), limit)`,
-        turn,
-        o.watch,
-        TURN_LIMIT_MS,
-      );
-      if (at === 'title' || at === 'ship') {
-        // The game opens on its title, which on a first launch offers the tutorial (Space again
-        // goes on to the run), and START opens the ship screen, where Space launches the class
-        // picked. Answer each as a player would, once it takes keys; the next look finds the turn.
-        if (++menuKeys > MENU_KEYS) throw new Error(`Space on the ${at} screen did not start a run`);
-        await settle();
-        await press([' ']);
-        await inPage(`(scene, limit) => window.__shots.until(() => !window.__game.scene.isActive(scene), limit)`, at, MENU_WAIT_MS);
-        turn--;
-        continue;
-      }
-      if (at === 'timeout') throw new Error(`turn ${turn} did not come in ${TURN_LIMIT_MS / 1000} s of game time`);
-      if (at === 'over') {
-        // An end that comes before a turn asked for is shot too, so the run shows why it stopped.
-        const missed = o.turns.filter((t) => t >= turn);
-        if (missed.length) console.log(`The encounter ended on turn ${turn - 1}: no turn ${missed.join(', ')}.`);
-        await settle();
-        await shoot('end');
-        return;
-      }
-      await press(o.keys);
-      await settle();
-      if (o.turns.includes(turn)) await shoot(`turn-${turn}`);
-      if (!o.watch) await press([' ']);
-      // The round resolving on screen, at set times after the commit. The clock stands still while
-      // a shot is taken, so the turns after play the same whether or not these were shot.
-      if (!o.turns.includes(turn)) continue;
-      let since = 0;
-      for (const ms of o.during) {
-        await inPage(`(ms) => window.__shots.advance(ms)`, ms - since);
-        since = ms;
-        await shoot(`turn-${turn}-at-${ms}`);
-      }
-    }
-    if (o.end) throw new Error(`the encounter had not ended by turn ${MAX_TURNS}`);
+    await Promise.all(pages.map((page) => playFight(page, o)));
   } finally {
     await stop();
   }
+}
+
+/**
+ * The page in one browsing context: run a function in it, press keys in it, let it settle, and
+ * shoot it, its pictures' names starting with `prefix`.
+ */
+function pageIn(bidi, context, o, prefix, url) {
+  const inPage = async (fn, ...args) => {
+    const r = await bidi
+      .send('script.callFunction', {
+        functionDeclaration: String(fn),
+        arguments: args.map((value) => ({ type: typeof value, value })),
+        awaitPromise: true,
+        target: { context },
+      })
+      .catch((err) => {
+        // Firefox wraps an error thrown in the page in its own words: keep the page's.
+        throw new Error(`in the page: ${err.message.replace(/^.*exception: (?:Error: )?/s, '')}`);
+      });
+    if (r.type === 'exception') throw new Error(`in the page: ${r.exceptionDetails.text}`);
+    return r.result.value;
+  };
+  const press = async (keys) => {
+    if (keys.length === 0) return;
+    const actions = keys.flatMap((value) => [
+      { type: 'keyDown', value },
+      { type: 'keyUp', value },
+    ]);
+    await bidi.send('input.performActions', { context, actions: [{ type: 'key', id: 'keyboard', actions }] });
+  };
+  const settle = () => inPage(`(ms) => window.__shots.advance(ms)`, o.settle);
+  const shoot = async (name) => {
+    await inPage(`() => window.__shots.paint()`);
+    const { data } = await bidi.send('browsingContext.captureScreenshot', { context, origin: 'viewport' });
+    // --query goes in a screen's name, so a step or a palette doesn't overwrite another's picture.
+    const query = o.query ? `-${o.query.replace(/[^a-z0-9]+/gi, '-')}` : '';
+    const file = join(o.out, prefix + (o.screen ? `screen-${o.screen}${query}-seed-${o.seed}.png` : `${o.watch ? 'watch-' : ''}seed-${o.seed}-${name}.png`));
+    await writeFile(file, Buffer.from(data, 'base64'));
+    console.log(relative(process.cwd(), file));
+  };
+  return { context, url, inPage, press, settle, shoot };
+}
+
+/**
+ * Play the fight in one page, turn by turn up to the last one wanted. Every turn gets the same keys
+ * and the same settle, shot or not, so a turn's picture doesn't depend on which other turns are shot.
+ * In a live fight (--seats 2), the end is followed on to the screen the run goes to next.
+ */
+async function playFight(page, o) {
+  const { inPage, press, settle, shoot } = page;
+  // A live fight waits on the other seat and the server, in real time, while this page's clock runs on.
+  const limit = o.seats > 1 ? LIVE_LIMIT_MS : TURN_LIMIT_MS;
+  const last = o.end ? MAX_TURNS : o.turns.at(-1);
+  let menuKeys = 0; // Spaces pressed on the title and ship screens
+  for (let turn = 1; turn <= last; turn++) {
+    const at = await inPage(`(turn, watch, limit) => window.__shots.until(() => (${probe})(turn, watch), limit)`, turn, o.watch, limit);
+    if (at === 'title' || at === 'ship') {
+      // The game opens on its title, which on a first launch offers the tutorial (Space again
+      // goes on to the run), and START opens the ship screen, where Space launches the class
+      // picked. Answer each as a player would, once it takes keys; the next look finds the turn.
+      if (++menuKeys > MENU_KEYS) throw new Error(`Space on the ${at} screen did not start a run`);
+      await settle();
+      await press([' ']);
+      await inPage(`(scene, limit) => window.__shots.until(() => !window.__game.scene.isActive(scene), limit)`, at, MENU_WAIT_MS);
+      turn--;
+      continue;
+    }
+    if (at === 'timeout') throw new Error(`turn ${turn} did not come in ${limit / 1000} s of game time`);
+    if (at === 'over') {
+      // An end that comes before a turn asked for is shot too, so the run shows why it stopped.
+      const missed = o.turns.filter((t) => t >= turn);
+      if (missed.length) console.log(`The encounter ended on turn ${turn - 1}: no turn ${missed.join(', ')}.`);
+      await settle();
+      await shoot('end');
+      if (o.seats > 1) {
+        // The run took the fight's end: CONTINUE opens loot, the jump or the destroyed screen.
+        await press([' ']);
+        await inPage(`(limit) => window.__shots.until(() => !window.__game.scene.isActive('encounter'), limit)`, MENU_WAIT_MS);
+        await settle();
+        await shoot('after');
+      }
+      return;
+    }
+    await press(o.keys);
+    await settle();
+    if (o.turns.includes(turn)) await shoot(`turn-${turn}`);
+    if (!o.watch) await press([' ']);
+    // The round resolving on screen, at set times after the commit. The clock stands still while
+    // a shot is taken, so the turns after play the same whether or not these were shot.
+    if (!o.turns.includes(turn)) continue;
+    let since = 0;
+    for (const ms of o.during) {
+      await inPage(`(ms) => window.__shots.advance(ms)`, ms - since);
+      since = ms;
+      await shoot(`turn-${turn}-at-${ms}`);
+    }
+  }
+  if (o.end) throw new Error(`the encounter had not ended by turn ${MAX_TURNS}`);
 }
 
 main().catch((err) => {
