@@ -2,13 +2,15 @@
  * The encounter screen: the cockpit viewport on top, your ship below, the log on the right
  * (SPEC, Screen). It draws only what the player's PlayerView contains, so the fog of war on
  * screen is the same one the rules enforce, and it animates and plays sound from the events
- * the driver hands over (GameEvent), never by comparing views. Your hand's cards are objects
- * that live from render to render, each kept by its id (PlayerView.me.handIds), so a card you hold
- * stays put and only the cards drawn are dealt.
+ * the driver hands over (GameEvent), never by comparing views.
  * Each fight is the next encounter of a run (src/rules/run.ts), handed in as the scene's data:
  * the result box says how it ended, and CONTINUE opens the screens that follow (flow.ts: loot,
  * jump or destroyed). Add ?watch to the URL to watch two AI captains play each other, one
  * encounter at a time, outside any run.
+ * The scene runs the fight, takes your input and draws each render. What lives between renders
+ * has its own module: the enemy ship (enemyShip.ts), the shots in flight (shotsInFlight.ts),
+ * your hand and the face-off (cardTable.ts), a resolved turn played on screen (choreography.ts)
+ * and the tutorial's steps (guidedFight.ts).
  */
 import * as Phaser from 'phaser';
 import { captainFor } from '../ai/captain';
@@ -40,16 +42,10 @@ import { fill, joinCommas } from '../rules/words';
 import { loadBanked } from './bankedStore';
 import { drawDeckLine, drawMiniCard } from './cardFace';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
-import { Draft } from './draft';
-import { FightMusic, underThreat } from './fightMusic';
-import { Choreography } from './choreography';
 import { CardTable } from './cardTable';
+import { Choreography } from './choreography';
+import { Draft } from './draft';
 import { EnemyShip } from './enemyShip';
-import { afterFight } from './flow';
-import { drawFocusRing, FocusList, pastEdge } from './focus';
-import { ghosts } from './ghosts';
-import { GuidedFight } from './guidedFight';
-import { HAND } from './handLayout';
 import {
   BAND_GHOST,
   BAND_Y,
@@ -68,29 +64,33 @@ import {
   shotLine,
   shotPlace,
 } from './fightLayout';
+import { FightMusic, underThreat } from './fightMusic';
+import { afterFight } from './flow';
+import { drawFocusRing, FocusList, pastEdge } from './focus';
+import type { Rect } from './geometry';
+import { ghosts } from './ghosts';
+import { GuidedFight } from './guidedFight';
+import { HAND } from './handLayout';
+import { bandBox, bandIcon, kindIcon, meter, runIcon, tackleIcon } from './icons';
 import { drawInspector } from './inspector';
 import { LocalController, type Pending } from './LocalController';
 import { drawShotMark } from './marks';
-import { drawProjection, type Play, type Stage } from './projection';
-import { deckLines, heldText, resultText, staticCaption, statusText } from './screenText';
-import type { Rect } from './geometry';
-import { bandBox, bandIcon, kindIcon, meter, runIcon, tackleIcon } from './icons';
 import { wave } from './motion';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
-import { ShipArt } from './ships';
-import { sfx } from './sfx';
+import { drawProjection, type Play, type Stage } from './projection';
+import { deckLines, heldText, resultText, staticCaption, statusText } from './screenText';
 import { SensorStatic } from './sensorStatic';
+import { sfx } from './sfx';
+import { ShipArt } from './ships';
 import { ShotsInFlight } from './shotsInFlight';
 import { Starfield } from './starfield';
-import { wait } from './wait';
 import { scriptedEnemy, tutorialAt } from './tutorialFight';
 import type { Action } from './tutorialGuide';
 import { addBar, addGraphics, addRect, addText, drawButton, energyPips, type ButtonState, type Next, type PipState } from './ui';
+import { wait } from './wait';
 
 /** The fight screen's words (src/data/text.ts). */
 const F = TEXT.fight;
-
-
 
 /**
  * A card on screen whose details show while the pointer is over it or it has focus (slice 04):
@@ -136,7 +136,6 @@ export class EncounterScene extends Phaser.Scene {
   private table!: CardTable; // your hand and the face-off: cards that live between renders
   private combat!: Choreography; // a resolved turn's events, played on screen
   private resultReady = false;
-  private readonly sfx = sfx;
 
   private view: PlayerView | null = null;
   private pending: Pending | null = null;
@@ -207,7 +206,7 @@ export class EncounterScene extends Phaser.Scene {
     this.input.on('pointermove', () => (this.detailMode = 'hover'));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => p.wasTouch && (this.detailMode = 'hover'));
     const onKey = (ev: KeyboardEvent) => this.onKey(ev);
-    const unlock = () => this.sfx.unlock();
+    const unlock = () => sfx.unlock();
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', unlock);
     this.events.once('shutdown', () => {
@@ -431,7 +430,7 @@ export class EncounterScene extends Phaser.Scene {
     }
     this.pending = null;
     this.detailMode = null;
-    this.sfx.play('redraw');
+    sfx.play('redraw');
     p.resolve({ redraw: true });
   }
 
@@ -445,7 +444,7 @@ export class EncounterScene extends Phaser.Scene {
     if (!this.allowed({ do: 'commit' })) return;
     this.pending = null;
     this.detailMode = null;
-    this.sfx.play('commit');
+    sfx.play('commit');
     this.table.send(this.draft.commit());
     p.resolve(this.draft.commit());
     this.draft.reset();
@@ -469,7 +468,7 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   private toggleMute() {
-    this.sfx.toggleMute();
+    sfx.toggleMute();
     this.render();
   }
 
@@ -494,7 +493,7 @@ export class EncounterScene extends Phaser.Scene {
     // Keys typed into a page control (the dev panel's number boxes, say) are not game input.
     if (ev.target instanceof HTMLElement && ev.target.closest('input, textarea, select, button')) return;
     if (this.scene.isActive('help')) return; // the how-to-play panel is open over the fight
-    this.sfx.unlock();
+    sfx.unlock();
     const k = ev.key;
     if ([' ', 'Tab', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) ev.preventDefault();
     if (ev.repeat) return;
@@ -983,7 +982,7 @@ export class EncounterScene extends Phaser.Scene {
   private drawLog(v: PlayerView) {
     this.rect(LOG.x, LOG.y, LOG.w, LOG.h, hex(P.panel), hex(P.edge));
     this.label(968, 17, F.log, 15, P.bright);
-    const sound = this.sfx.muted ? TEXT.keys.off : TEXT.keys.on;
+    const sound = sfx.muted ? TEXT.keys.off : TEXT.keys.on;
     const keys = `${import.meta.env.DEV ? `P ${paletteName()}   ` : ''}${fill(F.logKeys, { sound })}`;
     const keyLine = this.label(0, 18, keys, 12, P.dim);
     keyLine.setX(LOG.x + LOG.w - 12 - keyLine.width);
