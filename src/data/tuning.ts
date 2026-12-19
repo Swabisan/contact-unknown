@@ -387,7 +387,7 @@ export const GHOSTS = {
  */
 export const PVP = {
   waitMs: 10000, // the queue: a player nobody meets by then fights the contact they'd have met anyway
-  turnMs: 30000, // the round timer: a ship whose player hasn't committed by then commits nothing
+  turnMs: 30000, // the round timer: a ship whose player hasn't committed by then commits the actions they had picked
   stepMs: 20000, // the server waits at most this long for a screen to play a step before going on
   connectMs: 3000, // the client gives up joining the queue after this long, and plays on without the server
   think: {

@@ -337,7 +337,7 @@ export const TEXT = {
       waste: '  {energy} energy will be wasted.',
       disengaging: 'ROUND {turn} · DISENGAGE: you leave before anything else resolves, paying {toll} hull. Space commits; D takes it back.',
       waiting: 'Waiting for the enemy to commit…',
-      timeUp: '[write: the round timer is up and you had not committed: your ship commits nothing this round, and you wait for the enemy]',
+      timeUp: '[write: the round timer is up: your ship commits the actions you had picked (none, if you had picked none), and you wait for the enemy]',
       /** {steps}: the how-to-play panel's names for the steps (help.steps), all but the last, joined with commas. */
       resolving: 'Resolving: {steps}…',
       over: 'Encounter over.',

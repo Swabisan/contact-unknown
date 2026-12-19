@@ -9,8 +9,9 @@
  *   carries the enemy's deck, for the loot pick; nothing else the view hides is sent.
  * - The driver waits for both screens to play each step ('ready'), at most PVP.stepMs, as the local
  *   driver waits on the screen: then both see each step together and the round timer starts fair.
- * - A player who doesn't answer a prompt within PVP.turnMs of the round's first one commits
- *   nothing (SPEC, Turn timer). A redraw is answered with a second prompt, on the same round timer.
+ * - A player who doesn't answer a prompt within PVP.turnMs of the round's first one commits the
+ *   last draft they sent for it (the owner, 2026-12-19), or nothing if they sent none (SPEC, Turn
+ *   timer). A redraw is answered with a second prompt, on the same round timer, and a fresh draft.
  * - A player whose connection drops (drop) disengages (the owner, 2026-12-19: a player's ship flown
  *   by the AI would bring a player's hull to the other's fight). Their ship commits a disengage at
  *   its first chance, the prompt open now included, and nothing while one is blocked (a Scrambler
@@ -25,7 +26,7 @@ import { runEncounter, type CommitAnswer, type Controller, type Step } from '../
 import type { PvpEntry, ToClient, ToServer } from '../rules/pvp';
 import { mulberry32, rngFrom } from '../rules/rng';
 import { encounterEnd, runHull } from '../rules/run';
-import { SIDES, type Encounter, type GameEvent, type PlayerView, type Result, type Side } from '../rules/types';
+import { SIDES, type Commit, type Encounter, type GameEvent, type PlayerView, type Result, type Side } from '../rules/types';
 
 export interface FightOptions {
   /** Seeds the encounter's random stream. */
@@ -40,8 +41,8 @@ interface Seat {
   dropped: boolean;
   /** The next message's seq. */
   seq: number;
-  /** The open prompt, until it is answered, runs out or the player drops. */
-  prompt: { seq: number; view: PlayerView; settle: (a: CommitAnswer) => void } | null;
+  /** The open prompt, until it is answered, runs out or the player drops, and the last draft the player sent for it. */
+  prompt: { seq: number; view: PlayerView; settle: (a: CommitAnswer) => void; draft: Commit | null } | null;
   /** The step the driver waits for this screen to play. */
   step: { seq: number; done: () => void } | null;
   /** The round the round timer is running for, and when it runs out. */
@@ -88,6 +89,7 @@ export class PvpFight {
     const seat = this.seats[side];
     if (seat.dropped) return;
     if (msg.t === 'answer' && seat.prompt?.seq === msg.seq) seat.prompt.settle(msg.answer);
+    else if (msg.t === 'draft' && seat.prompt?.seq === msg.seq) seat.prompt.draft = msg.draft;
     else if (msg.t === 'ready' && seat.step?.seq === msg.seq) seat.step.done();
   }
 
@@ -102,7 +104,7 @@ export class PvpFight {
     if (open) open.settle(leaving(open.view));
   }
 
-  /** The prompt for side `side`: its player's answer, nothing once the round timer runs out, or a disengage once they drop. */
+  /** The prompt for side `side`: its player's answer, their last draft once the round timer runs out, or a disengage once they drop. */
   private commit(side: Side, view: PlayerView): Promise<CommitAnswer> {
     const seat = this.seats[side];
     if (seat.round?.turn !== view.turn) seat.round = { turn: view.turn, ends: this.now() + PVP.turnMs };
@@ -112,13 +114,15 @@ export class PvpFight {
     return new Promise<CommitAnswer>((resolve) => {
       const timer = setTimeout(() => {
         if (seat.prompt?.seq !== seq) return;
+        const draft = seat.prompt.draft;
         seat.prompt = null;
         seat.send({ t: 'timeUp', seq });
-        resolve({ ...EMPTY_COMMIT });
+        resolve(draft ?? { ...EMPTY_COMMIT });
       }, ms);
       seat.prompt = {
         seq,
         view,
+        draft: null,
         settle: (answer) => {
           if (seat.prompt?.seq !== seq) return;
           clearTimeout(timer);

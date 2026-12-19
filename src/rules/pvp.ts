@@ -101,7 +101,9 @@ export type ToServer =
   /** The answer to prompt `seq`: a commit, or a redraw (then a second prompt comes). */
   | { t: 'answer'; seq: number; answer: CommitAnswer }
   /** The screen has played step `seq`: the server waits for both screens (at most PVP.stepMs) before it goes on. */
-  | { t: 'ready'; seq: number };
+  | { t: 'ready'; seq: number }
+  /** What you have drafted for prompt `seq` so far, sent on each change: the server commits it if the round timer runs out first. */
+  | { t: 'draft'; seq: number; draft: Commit };
 
 /** What the server sends a client. Every message after the match carries `seq`, counted per client. */
 export type ToClient =
@@ -124,7 +126,7 @@ export type ToClient =
   | { t: 'step'; seq: number; step: Step; view: PlayerView; events: GameEvent[]; enemyDeck?: CardId[] }
   /** Commit now: `ms` is what's left of the round timer (PVP.turnMs). A redraw is answered with a second prompt. */
   | { t: 'prompt'; seq: number; view: PlayerView; ms: number }
-  /** The round timer ran out on prompt `seq`: your ship commits nothing this round. */
+  /** The round timer ran out on prompt `seq`: your ship commits the last draft you sent, or nothing if you sent none. */
   | { t: 'timeUp'; seq: number };
 
 /** A message from the server, parsed, or null when it isn't one. The client trusts the server's content. */
@@ -162,6 +164,10 @@ export function asToServer(text: string): ToServer | { t: 'join'; error: EntryEr
     }
     case 'ready':
       return isSeq ? { t: 'ready', seq: seq as number } : null;
+    case 'draft': {
+      const draft = asAnswer(raw.draft);
+      return isSeq && draft && !('redraw' in draft) ? { t: 'draft', seq: seq as number, draft } : null;
+    }
     default:
       return null;
   }

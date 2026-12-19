@@ -17,7 +17,7 @@
 import { PVP } from '../data/tuning';
 import type { CommitAnswer } from '../rules/driver';
 import { asToClient, type PvpEntry, type ToClient, type ToServer } from '../rules/pvp';
-import type { Side } from '../rules/types';
+import type { Commit, Side } from '../rules/types';
 import { SERVER_URL } from './ghosts';
 
 /** A connection to the server, as the client sees it: text out, and a way to end it. */
@@ -115,6 +115,11 @@ export class RemoteFight {
   /** The screen has played step `seq`. */
   ready(seq: number) {
     this.send({ t: 'ready', seq });
+  }
+
+  /** What you have drafted for prompt `seq` so far: the server commits it if the round timer runs out first. */
+  draft(seq: number, draft: Commit) {
+    this.send({ t: 'draft', seq, draft });
   }
 
   /** Close the connection: the server disengages the ship at its first chance. */

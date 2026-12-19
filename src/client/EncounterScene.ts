@@ -419,22 +419,25 @@ export class EncounterScene extends Phaser.Scene {
     }
   }
 
-  /** The round timer ran out on your open prompt: your ship commits nothing this round. */
+  /**
+   * The round timer ran out on your open prompt: your ship commits what you had drafted (the owner,
+   * 2026-12-19), as COMMIT would. Against a player the server already took the last draft it was sent.
+   */
   private timeUp() {
-    this.pending = null;
+    const p = this.pending;
+    if (!p) return;
     this.roundEnds = null;
     this.timedOut = true;
-    this.detailMode = null;
-    this.draft.reset();
-    this.render();
+    this.commitDraft(p);
   }
 
   /**
    * Every frame of a prompt with a round timer: COMMIT's background and a bar across the gutter
    * between their hand and your panel drain, and the edge of the screen left of the log glows and
    * dims (ROUND_TIMER). With UI_TIMING.roundWarnMs left they turn danger red, the edge beats once
-   * a second, and the seconds left count down in the viewport's middle. In a fight against the run's own contact the
-   * scene keeps the timer itself, and once it runs out your ship commits nothing, as the server's would.
+   * a second, and the seconds left count down in the viewport's middle. In a fight against the run's
+   * own contact the scene keeps the timer itself, and once it runs out your draft is committed, as
+   * the server's would.
    */
   private drawTimer(now: number) {
     const ends = this.roundEnds;
@@ -443,11 +446,7 @@ export class EncounterScene extends Phaser.Scene {
       this.timerCount?.setVisible(false);
       return;
     }
-    if (this.asLive && now >= ends) {
-      const p = this.pending;
-      this.timeUp();
-      return p.resolve({ ...EMPTY_COMMIT });
-    }
+    if (this.asLive && now >= ends) return this.timeUp();
     const T = ROUND_TIMER;
     const left = Math.max(0, ends - now);
     const share = Math.min(1, left / PVP.turnMs);
@@ -598,6 +597,7 @@ export class EncounterScene extends Phaser.Scene {
     if (!this.pending || !v || i < 0 || i >= v.me.hand.length) return;
     if (!this.allowed({ do: 'pick', card: v.me.hand[i], on: !this.draft.picked.has(i) })) return;
     this.draft.toggleCard(v, i);
+    this.shareDraft();
     this.render();
   }
 
@@ -605,6 +605,7 @@ export class EncounterScene extends Phaser.Scene {
     const v = this.view;
     if (!this.pending || !v || !this.allowed({ do: 'thrust', dir })) return;
     this.draft.toggleThrust(v, dir);
+    this.shareDraft();
     this.render();
   }
 
@@ -612,6 +613,7 @@ export class EncounterScene extends Phaser.Scene {
     const v = this.view;
     if (!this.pending || !v || !this.allowed({ do: 'brace' })) return;
     this.draft.toggleBrace(v);
+    this.shareDraft();
     this.render();
   }
 
@@ -620,7 +622,13 @@ export class EncounterScene extends Phaser.Scene {
     const v = this.view;
     if (!this.pending || !v || !this.allowed({ do: 'disengage' })) return;
     this.draft.toggleDisengage(v);
+    this.shareDraft();
     this.render();
+  }
+
+  /** In a fight against a player, the server holds your draft as it changes: it commits it if the round timer runs out first. */
+  private shareDraft() {
+    if (this.live && this.pending) this.live.draft(this.promptSeq, this.draft.commit());
   }
 
   /** R: redraw the hand. It happens at once: the rules draw a new hand, and the prompt comes back with it. */
@@ -646,11 +654,17 @@ export class EncounterScene extends Phaser.Scene {
       return;
     }
     if (!this.allowed({ do: 'commit' })) return;
+    this.commitDraft(p);
+  }
+
+  /** Commit the draft: its cards go to the face-off, and the prompt closes. */
+  private commitDraft(p: Pending) {
     this.pending = null;
     this.detailMode = null;
     sfx.play('commit');
-    this.table.send(this.draft.commit());
-    p.resolve(this.draft.commit());
+    const commit = this.draft.commit();
+    this.table.send(commit);
+    p.resolve(commit);
     this.draft.reset();
     this.render();
   }

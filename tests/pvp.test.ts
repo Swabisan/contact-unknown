@@ -85,6 +85,10 @@ describe('what a player brings', () => {
     }
     expect(asToServer('{"t":"ready","seq":3}')).toEqual({ t: 'ready', seq: 3 });
     expect(asToServer('{"t":"ready","seq":-1}')).toBeNull();
+    const draft = { cards: [1], thrust: 0, brace: true, disengage: false };
+    expect(asToServer(JSON.stringify({ t: 'draft', seq: 4, draft }))).toEqual({ t: 'draft', seq: 4, draft });
+    expect(asToServer(JSON.stringify({ t: 'draft', seq: 4, draft: { redraw: true } }))).toBeNull(); // a redraw is an answer, never a draft
+    expect(asToServer(JSON.stringify({ t: 'draft', seq: 4, draft: { ...draft, thrust: 5 } }))).toBeNull();
     expect(asToServer('not json')).toBeNull();
     expect(asToServer(JSON.stringify({ t: 'join', entry: { ...entry(1), hp: 999 } }))).toEqual({ t: 'join', error: 'hull' });
   });
@@ -255,7 +259,7 @@ describe('a fight the server runs', () => {
     beforeEach(() => void vi.useFakeTimers());
     afterEach(() => void vi.useRealTimers());
 
-    it(`commits nothing for a player who doesn’t answer within ${PVP.turnMs} ms, and plays on`, async () => {
+    it(`commits nothing for a player who sent no draft and doesn’t answer within ${PVP.turnMs} ms, and plays on`, async () => {
       const a = entry(31, 1);
       const b = entry(32, 1);
       const thrustIn: Brain = () => ({ ...EMPTY_COMMIT, thrust: 1 });
@@ -280,6 +284,23 @@ describe('a fight the server runs', () => {
       fight.receive(1, { t: 'answer', seq: asked.seq, answer: { ...EMPTY_COMMIT, thrust: 1 } });
       await vi.advanceTimersByTimeAsync(0);
       expect(clients[1].wire.length).toBe(sent);
+    });
+
+    it('commits the last draft a player sent when the round timer runs out, and ignores a draft for another prompt', async () => {
+      const a = entry(33, 1);
+      const b = entry(34, 1);
+      const thrustIn: Brain = () => ({ ...EMPTY_COMMIT, thrust: 1 });
+      const { fight, clients } = fightOf(a, b, [thrustIn, () => null]);
+      void fight.run();
+      await vi.advanceTimersByTimeAsync(0);
+      const asked = prompts(clients[1])[0];
+      fight.receive(1, { t: 'draft', seq: asked.seq, draft: { ...EMPTY_COMMIT, thrust: 1 } });
+      fight.receive(1, { t: 'draft', seq: asked.seq, draft: { ...EMPTY_COMMIT, brace: true } });
+      fight.receive(1, { t: 'draft', seq: asked.seq + 1, draft: { ...EMPTY_COMMIT, thrust: -1 } });
+      await vi.advanceTimersByTimeAsync(PVP.turnMs);
+      expect(clients[1].messages).toContainEqual({ t: 'timeUp', seq: asked.seq });
+      const committed = steps(clients[1]).find((m) => m.step === 'committed')!;
+      expect(committed.view.me.commit).toEqual({ ...EMPTY_COMMIT, brace: true });
     });
 
     it('disengages a ship whose player drops, at its first chance: the other sees the enemy disengage and wins', async () => {
