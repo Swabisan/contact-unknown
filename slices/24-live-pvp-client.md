@@ -1,5 +1,5 @@
 ---
-status: building
+status: review
 branch: slice/24-live-pvp-client
 worktree: .worktrees/24-live-pvp-client
 port: 5197
@@ -74,9 +74,68 @@ These are 22's three decisions in its Hand-back, which still hold: every jump wa
 - **Sandbox:** `npm ci` works. `npm install` fails on npm's cache, and `npm install --cache "$TMPDIR/npm-cache"` works. A slice worktree has no battle song, so fights play the theme.
 
 ## Hand-back
+### Review round (2026-12-19)
+The owner reviewed the first hand-back and asked for changes, and played live fights on a local test: "functionality passes at least on a local test". Each change below is its own commit, and every commit passes typecheck and tests. The first round's record follows under its own heading; where this round replaced something there, it says so here.
+
+#### What changed
+- **The enemy's hull shows from Medium** (82770a0): `TUNING.reveal.hull: 2`, the deck list's level, so only Long hides it, and an Active Scan at Long shows it. The tests now read the band from `TUNING.reveal` instead of naming Medium or Close.
+- **The Monitor carries an Active Scan in its core** (de7f785): "a good reason for monitor to have active scan". I also took the scan out of its pool, so a Monitor holds exactly one. The seed ghost build that had no scan gains one, since the core check would refuse it. On a deployed server, stored Monitor builds from before (no scan) now fail the client's check and are skipped; new runs replace them.
+- **Any two players meet, and their fight starts at once** (1665084): no encounter window ("any player can encounter any player"). The player waiting longest meets the next to join. An empty queue still waits `PVP.waitMs` (10 s) for someone. Gone: `PVP.matchWithin`, `PVP.onTime`, the matched message's `startIn`, and `jumpTail`. The server starts the fight on the match. Its first step waits for both screens to play it (up to `PVP.stepMs`), so a jump still dropping out holds nothing up.
+- **The jump is travel to the next system, and a match is an interdiction** (0df5c24):
+  - A navigation hologram at the top reads `[JUMP DRIVE ACTIVE]` over `ARRIVING IN 00:12`, your words, counting down to the ETA: the queue's wait plus the drop-out. It flickers on as the jump starts, and holds at 00:02 rather than reach 00:00 while a late queue keeps it waiting.
+  - Your deck runs down the left, a line per card. Point at one, or reach it with the arrows or Tab, and its panel shows on the right, as on the ship screen.
+  - With nobody found, the jump drops out at its ETA. With a player found, the jump is torn open. The tunnel buckles out of line and turns violet, and a jagged rift opens across it behind your ship, with a new sound (`jumpInterdict`, a wrench). The hologram switches to a stuttering violet line (a placeholder). After 0.9 s (`UI_TIMING.jump.tearMs`) it drops out early, in a violet flash.
+  - The scene now extends the kit's `Screen`, for the focus, keys, footer and music. The kit gains a `sky` flag so the jump keeps its own sky. H is off on the jump: the jump lands on its own time and would leave the how-to-play overlay open over the fight.
+  - **A bug fixed on the way**: the scene started its timeline from its own clock, which Phaser refreshes only at the scene's first update. So a jump could open with a stale start and skip the drive charging. It now reads the game loop's clock, as the kit's input delay does.
+- **The round timer shows across the screen** (557840c): the bar along COMMIT stays. A second bar drains across the gutter between their hand and your panel, and the screen's edge glows and dims slowly (`UI_TIMING.roundPulseMs`) while the timer runs. With 10 s left (`roundWarnMs`), the bars and the edge turn red, the edge beats once a second, and the seconds left count down in the viewport's middle, large and translucent over the grid. Under `npm run dev`, `?live` fights the run's contact as a live fight with no server, so the timer can be seen and shot on its own.
+
+Replaced from the first round: the queue's random tail (decision 1, `PVP.onTime`, `jumpTail`), the drop-out at `startIn` (decision 11), the jump having no words, and "the jump runs 10–20 s" under How to see it. A jump now arrives at its ETA, about 11.5 s, or is interdicted.
+
+#### How to see it
+In this worktree, on port 5197:
+- **The jump**: `http://localhost:5197/?screen=hyperspace` arrives at its ETA; `http://localhost:5197/?screen=hyperspace&interdict` finds a player 4 s in and tears the jump open. Point at your deck's lines, or use the arrows.
+- **The round timer**: `http://localhost:5197/?live`, then START RUN and launch. Wait at your first prompt: the red countdown starts with 10 s left.
+- **The real thing**: `npm run server` in one terminal, `npm run dev` in another, and the game at `http://localhost:5197` and `http://127.0.0.1:5197`. Launch a run in one, then in the other within 10 s: the second join interdicts both jumps into one fight. Launch one alone: it arrives at its ETA against its own contact, with the round timer running.
+- **Pictures** (look at them yourself; they land in git-ignored `shots/`):
+  - `npm run shots -- --screen hyperspace --settle 3000`: the hologram at 00:09, your deck, the tunnel. `--settle 10750`: the drop-out's flash at the ETA.
+  - `npm run shots -- --screen hyperspace --query interdict=1 --settle 4750`: the tunnel buckling violet, the rift opening, the hologram's placeholder line. `--settle 5500`: the rift wide as it drops out. `--settle 6200`: arrived.
+  - `npm run shots -- --seed 7 --turns 1 --query live=1 --settle 1200`: the gutter bar and the faint edge. `--settle 20100`: red, "10" in the middle, the edge glowing. `--settle 26050`: "4".
+  - `npm run shots -- --seats 2 --seed 7 --keys 1,2,3 --turns 1,end`: both seats through interdicted jumps into one live fight. In the run I looked at, it went 16 rounds. Seat 1's `end` says ENEMY DESTROYED, "The pilot was Cobalt Anvil, a player", haul +100. Seat 2's says YOUR HULL IS GONE, "The pilot was Silent Hound, a player", and its `after` is the destroyed screen. The gutter bar shows in both seats' round 1.
+
+#### Evidence
+- **Tests**: 29 files, 346 tests pass. New or rewritten: the matching rule (anyone meets anyone, the longest waiting first), the lobby (a fight starts at once; a third player waits on), `tests/hyperspace.test.ts` (the ETA, the countdown and its format, holding while the queue runs late, the interdiction's tear and drop-out, the first word holding), and the flow (the jump carries your deck and ETA; a match interdicts it).
+- **Screenshots**: a new baseline at de7f785, with both rules changes in: slice 23's 31 commands, 284 pictures. The hull at Medium and the Monitor's scan change what some seeded fights show and how long they run, so a few requested rounds no longer exist (293 before). Byte-identical at 0df5c24 (the jump) and 557840c (the timer), each run from a clean copy of that commit. The shots tool runs with live PvP off, so none of its pictures meet the jump or the timer.
+- **Sims**, before the review round (0aebe30) → after both rules changes (de7f785):
+  - `npm run roster -- --fights 4000`: **Monitor 55% → 52%**, frigate 49% → 50%, ironclad 47% → 48%; corvette 49% and interdictor 51% unchanged. The Monitor disengages more (4% → 6% of its fights). Fights 6.2 → 6.1 rounds, 20% → 21% end in a disengage. Rook 57% → 56%.
+  - `npm run runs -- --runs 2000`: median 4 encounters both; reach encounter 5: 65% → 63%. By class, reach 5: Monitor 55% → 53%, corvette 70% → 65%, frigate 71% → 69%, interdictor 69% → 68%, ironclad 59% → 60%. Haul lost p90 905 → 956.
+- `npm run typecheck`, `npm run build` and `npm run build:server` pass.
+
+#### Words for the owner
+- `hyperspace.active` and `hyperspace.arriving` are your words as you gave them: `'[JUMP DRIVE ACTIVE]'` and `'ARRIVING IN {countdown}'`. `{countdown}` reads 00:12.
+- New placeholders in src/data/text.ts:
+  - `hyperspace.interdicted`: `'[write: the hologram once another player pulls your ship out of hyperspace early: the jump is interdicted, something is waiting]'`. It shows in place of both lines, in violet.
+  - `hyperspace.deck`: `'[write: the heading over your deck list during the jump]'`
+  - `hyperspace.footer`: `'[write: the keys on the jump: the arrows or the pointer show a card of your deck in full]'`. The kit adds "M sound on" after it.
+- The jump's details panel reuses the ship screen's sentences: `ship.pointAt` ("Point at a card to see it in full.") and `ship.panelHeader` ("the {hull} carries {count}").
+- The countdown in the fight's middle is a bare number, with no words.
+
+#### Decided in this round
+Each with the alternative I didn't take.
+1. **The scan left the Monitor's pool** as it went into the core. Alternative: keep the pool's, for a chance of a second scan.
+2. **An interdiction tears for 0.9 s before the drop-out**, so it reads as a pull. Alternative: drop out at once, which looks like a glitch.
+3. **A player found while the ship is still leaving** tears the jump once the stretch begins, so every jump enters hyperspace before it is torn.
+4. **A queue lost to a dropped server also arrives at the ETA**, so the countdown never jumps. Alternative: drop out at once (about 4 s), as before.
+5. **The countdown includes the drop-out**, and holds at 00:02 while a late queue keeps the jump waiting, never showing 00:00 before the drop-out. Alternative: count to the drop-out's start.
+6. **The round timer's colors**: the gutter bar in the text color, red in the last 10 s. The edge glow is faint while the timer has time (alpha 0.05 to 0.15) and strong when it beats. Make the calm glow stronger if it reads too quietly.
+7. **The countdown number sits over the viewport's ship and grid**, translucent (30% to 70%), rather than behind the ship, where the viewport's background would hide it.
+8. **`?live`** as a dev-only query, so the timer can be seen and shot without a server.
+9. **The jump's deck** works as the ship screen's does: lines with hover, focus and a details panel. Enter on a line only keeps its details up.
+10. **H is off on the jump** (above).
+
+### First round (overnight)
 All five parts are built, A to E, plus the two-seat mode for the shots tool. Every commit passes typecheck and tests. With no server, slice 23's screenshot set stays byte-identical to part A's to the end (checked at five commits along the way, the last code commit among them).
 
-### What changed
+#### What changed
 - **The enemy's hull is sensor information** (part A; 62ba100, 9e8888f). `TUNING.reveal.hull: 3`, the hand's level. Below it, `PlayerView.enemy` carries `null` for hull, max hull and start hull, and `taken` (the hull your hits took, public anyway through the hit events) always. Close shows it, and so does an Active Scan at Medium; a Jammer hides it again. The hull bar is sensor static captioned "needs Close", as the other hidden panels are. The forecast seats the enemy at a stand-in hull no shot can reach. The sensors line and the cheat sheet say "hand, pilot and hull" at Close, and WIKI.md's reveal table gains "their hull". The AI guesses a hidden hull as its class's hull less `taken` (`enemyHull` in captain.ts).
 - **The client plays a fight the server runs** (part C; 4fc33f5, c6e2d11). `src/client/pvp.ts`: `PvpClient.queue(entry)` never rejects and settles offline, none or match. A match's `RemoteFight` hands over the server's messages in order, and sends answers and readies. The fight screen plays the server's steps through the same `playStep` a local fight uses, from the side the server gave (the spots that hard-coded side 0 now read `view.side`). The run starts the encounter with `startLive` and takes the end through `applyEnd` (`remoteEnd`, with the loser's deck after a kill). A connection that drops mid-fight ends it as a free disengage at the hull last seen (`lostEnd`); one that drops before the first step plays the run's own contact, as today.
 - **The hyperspace jump** (part D; fcb741c). `HyperspaceScene.ts`, with its timeline in `hyperspace.ts` (`JumpClock`, no Phaser). Your ship faces you while its drive charges and the stars stream away into the point behind it. A flash and a ring of light open into a tunnel of the game's octagons, which fall away behind the ship and warm from the grid's color to yours. The tunnel holds for as long as the wait runs. Once the fight's start is known, it rushes, flashes, thumps, and the stars snap back from streaks to points; then it fades to the fight. Two new synth sounds, `jumpDrive` (rising) and `jumpDrop` (the thump), and the bridge music. No words, and no key but M.
@@ -86,7 +145,7 @@ All five parts are built, A to E, plus the two-seat mode for the shots tool. Eve
 - **Deploy notes** (part E; e33f5b1) in scripts/README.md, The ghost server: what `/pvp` is, WebSocket upgrades over TLS (Caddy as is, nginx's three lines), one copy only, and where to host it: a VPS or Railway; Render's free tier sleeps; a Cloudflare Quick Tunnel for an evening from the owner's machine.
 - CLAUDE.md is updated for all of it (fd8d663).
 
-### How to see it
+#### How to see it
 In this worktree, on port 5197:
 - **The jump alone**: `npm run dev`, then `http://localhost:5197/?screen=hyperspace`. The sample queue answers 4 s in, then a fight opens.
 - **The real thing**: `npm run server` in one terminal and `npm run dev` in another. Open the game at `http://localhost:5197` and at `http://127.0.0.1:5197` (two hosts keep separate saves and callsigns), and launch a run in each within 10 s of the other. Both jumps drop out together into one fight, each from its own seat. Launch only one and it meets nobody: the jump runs 10–20 s and lands against the run's own contact, with the round timer and the contact taking its time. Stop the server and play on: from the next fight's end (or the title) jumps go straight to the fight again. With no server running, `npm run dev` plays as today: the check at the title finds none long before you can launch.
@@ -95,7 +154,7 @@ In this worktree, on port 5197:
   - `npm run shots -- --seats 2 --seed 7 --keys 1,2,3 --turns 1,2,end`: both seats in one live fight. `seat-1-seed-7-turn-1.png` and `seat-2-…` show two different decks and the enemy's hull behind static; the round timer runs along COMMIT. In the run I looked at, it went 17 rounds: seat 1's `end` says ENEMY DESTROYED, the pilot "Cobalt Anvil, a player", haul +100, and its `after` is the loot screen offering four cards of seat 2's deck (Web and Tractor among them). Seat 2's `end` says YOUR HULL IS GONE, the pilot "Silent Hound, a player", and its `after` is the destroyed screen, the run over. Its pictures can differ from run to run (real time).
   - **A dropped connection**, checked with a throwaway copy of the tool (not committed) that closed seat 1's socket at its round 3 prompt: seat 1's result box shows the two connection-lost placeholders, and CONTINUE opens the jump screen with the run at the hull it had (35/36, no toll, streak 0, encounter 2 next); the jump's existing words say "You disengaged. The fight cost you 1 hull." Seat 2 fought on against the server's AI, which still showed as the player "Silent Hound", and was destroyed in round 11.
 
-### Evidence
+#### Evidence
 - **Screenshots, byte for byte**: slice 23's 31 commands, run in their own folders (293 pictures; commands that differ only in `--keys` would overwrite each other's files otherwise), hashed at 9e8888f (part A done) as the baseline. Identical at c6e2d11, 288213d, 2e2c777, fd8d663 and c8bc0f3 (the last code commit), each run from a clean copy of that commit. The commits between only add code nothing calls without a server, or tooling and docs, and each is contained in a later one that was checked.
 - **Tests**: 29 files, 342 tests pass (316 after part A). New: `tests/pvpClient.test.ts` (the queue's three answers against a fake, the URL, a match's messages in order, the server check, the jump's tail, `startLive`/`remoteEnd`/`lostEnd`, and two clients against the real lobby over Node's WebSocket), `tests/pvpFlow.test.ts` (the jump to a fight with a live server, through a fake client), `tests/hyperspace.test.ts` (the jump's timeline, and every queue answer dropping out between `waitMs` and twice it). Added to: rules (hidden hull at each level, scan and jammer, `taken`), forecast (no projected number moves when the enemy's hull is hidden), pvp (no hidden hull on the wire), captain (`enemyHull`), screenText (the sensors rows, the time-up status), tutorial.
 - `npm run typecheck`, `npm run build`, `npm run build:server` pass. The release bundle holds no server address: its `PvpClient` endpoint is null and `check` and `queue` call nobody.
@@ -104,7 +163,7 @@ In this worktree, on port 5197:
   - `npm run runs -- --runs 2000`: median 4 encounters both, p10 2, p90 7; reach encounter 5: 63% → 65%. Haul lost p90 1102 → 905. By pilot, reach 5: Marrow 56% → 59%, Quorne 63% → 67%, Rook 72% → 69% (Rook's median 5 → 4). By class, reach 5: corvette 71% → 70% (median 5 → 4), frigate 69% → 71%, monitor 54% → 55%, interdictor 65% → 69%, ironclad 58% → 59%. By encounter: at 1, kills 79% → 82% and they ran 20% → 16%; at 5, kills 40% → 34% and you ran 18% → 22%. Rounds per fight 4.9 → 5.0 at encounter 1, 3.8 → 3.7 at 5. Why: each AI now guesses a hidden hull at its class's hull. A contact arrives with less, so your ship's AI expects a longer race and runs a little more; a contact guesses your run hull low, so it runs a little less. Not clearly broken, so no retune.
 - **The tutorial** walks whole. Its fight's last steps are at Close, where the hull shows; no step points at or names their hull while it is hidden.
 
-### Words for the owner
+#### Words for the owner
 New placeholders in src/data/text.ts:
 - `fight.result.connectionLost`: `'[write: the result box title: your connection was lost]'`
 - `fight.result.connectionLostLine`: `'[write: the fight ends for you as if you disengaged, with no toll and no winner; your run goes on with the hull you had]'`
@@ -114,7 +173,7 @@ The jump has no words, and the round timer is a bar with no number or label. Aft
 
 A reword to review: `fight.reveals` was one phrase per level (`['hull class', 'deck list', 'hand and pilot', 'stored energy']`) and is now one word per thing (`hullClass: 'hull class', deckList: 'deck list', hand: 'hand', pilot: 'pilot', hull: 'hull', energy: 'stored energy'`), joined per level with `joinAnd`. So the sensors line and the cheat sheet's row at Close read "hand, pilot and hull" where they read "hand and pilot".
 
-### Decided overnight
+#### Decided overnight
 Each with the alternative I didn't take.
 1. **The AI's guess at a hidden hull**: its class's hull less `taken`, at least 1. Alternative: the class's hull at the run's scale (3×) less `taken`, which would overestimate contacts more; or the true hull, read past the view, which would break "the AI flies from its view".
 2. **The forecast always seats the enemy at a stand-in hull**, shown or hidden, so the projection never depends on whether the hull shows. Alternative: the true hull when shown. No number on screen changes either way today (nothing projects the enemy's hull), and this way no future one can leak it.
@@ -133,12 +192,14 @@ Each with the alternative I didn't take.
 15. **One commit for the round timer and the person's time**, since both are "a fight through the queue plays as a live one" and share the `live` flag.
 
 ## For main
-- **SPEC, the reveal table** (Screen, or wherever the sensors levels are listed): level 3 (Close) shows the hand, the pilot **and the enemy's hull** (`TUNING.reveal.hull`). The enemy's hull is sensor information.
-- **SPEC, Multiplayer** (slice 22's list, now built): the queue as built (a match drops out when the fight starts, `startIn` after the later player joins; an unmatched jump ends at `PVP.waitMs` with chance `PVP.onTime`, else up to `waitMs` later, so every jump runs 10–20 s); the hyperspace jump as the queue's transition, no skip; the round timer (`PVP.turnMs`, nothing committed when it runs out); NPCs and ghosts taking a person's time to commit (`PVP.think`) when a server is up and the queue met nobody; no lock-in indicator; your own connection dropping mid-fight as a free disengage with no toll, no win and no loss. CLAUDE.md's "Spec changes not yet applied" now says these are built; drop both items once SPEC has them.
-- **The sound lab**: two new sounds (`jumpDrive`, `jumpDrop`). Rebuild it (`npm run sound-lab`) and update its artifact after the merge.
-- **Proposal: a short offline jump** for every jump with no server (the slice left it out): the same scene with the shortest stretch, about 4 s, so jumps look the same everywhere. The scene already takes any wait: `wait: () => Promise.resolve({ dropIn: 0, next })`.
-- **Proposal: a seconds count on the round timer**, beside or on COMMIT, if the bar alone reads too quietly (it needs a sentence with a `{seconds}` slot).
-- **The hull still tells, at Close.** A contact arrives with 15–25% of its max hull (`RUN.contact`) and a player with their run hull, usually far higher, so the number at Close (and how long the fight lasts) still points at a player. Out of this slice's scope; the owner's call (for example contacts arriving nearer a player's hull, with fights retuned for it).
+- **SPEC, the reveal table** (Screen, or wherever the sensors levels are listed): level 2 (Medium) shows the deck list **and the enemy's hull** (`TUNING.reveal.hull`). The enemy's hull is sensor information, hidden only at Long, so an Active Scan at Long shows it.
+- **SPEC, the Monitor**: Active Scan is in its core, not its pool.
+- **SPEC, Multiplayer** (slice 22's list, as built after the review round): any two players in the queue meet, wherever their runs are, the longest waiting first, and their fight starts at once. An empty queue waits `PVP.waitMs` for someone. The jump is travel to the next system: a navigation hologram counts down to its ETA, and your deck shows to read on the way. A player found interdicts the jump, tearing it open early in the enemy's color. No skip. The round timer (`PVP.turnMs`, nothing committed when it runs out) shows along COMMIT, across the gutter between the hands, and at the screen's edge, with a countdown in the last `roundWarnMs`. NPCs and ghosts take a person's time to commit (`PVP.think`) when a server is up and the queue met nobody. No lock-in indicator. Your own connection dropping mid-fight is a free disengage, with no toll, no win and no loss. CLAUDE.md's "Spec changes not yet applied" now says these are built; drop both items once SPEC has them.
+- **Proposal: free-text callsigns, as their own slice** (the owner: "players would wanna write their own callsigns"). Today callsigns come only from text.ts's word lists, so there is nothing to moderate. Free text needs: a text field on the title (the kit has none: a DOM input over the canvas, or a typed field drawn in Phaser), and the server's `checkGhost` and `checkEntry` taking it. It also needs moderation: a length cap, a character set (letters, digits, spaces), and a word filter on the server, since the server is what shows a callsign to other players. Ghosts carry callsigns too, so stored builds would need the same check on fetch.
+- **Proposal: players as boss fights, an A/B test** (the owner: "something ominous like 'Something feels off about this ship', perhaps that's achieved by the existing tells, so it's a potential candidate for AB testing"). The interdiction now announces a player before the fight. The open question is whether the fight itself should say more: for example a line in the result box or the sensors row once a player is identified, against none.
+- **Proposal for LATER.md** (the owner: "a potential LATER feature"): when several players wait in the queue, downweight those who just fought a live fight, so playing at off hours, when the queue is thin, gives no high-score advantage. `partnerFor` in src/server/match.ts is where it would go; the server keeps nothing about a player between connections today, so it needs a short memory of who just fought (by callsign, or a token the client keeps).
+- **The sound lab**: three new sounds (`jumpDrive`, `jumpDrop`, `jumpInterdict`). Rebuild it (`npm run sound-lab`) and update its artifact after the merge.
+- **Proposal: a short offline jump** for every jump with no server (the slice left it out): the same scene with a short ETA, so jumps look the same everywhere. It takes any wait: `etaMs` short and `wait: () => Promise.resolve({ interdicted: false, next })`. Its countdown would say the arrival is near, honestly.
 - **The shots tool's two-seat mode** externalizes `ws` and gives Vite its own cache folder in seats mode only (the plugin changes the prebundle hash, which would otherwise rebuild `node_modules/.vite` under any other dev server in the checkout).
-- **Monitor at 55%** in the roster, unchanged by this slice: at the edge of 45–55%.
+- **The Monitor at 52%** in the roster, down from 55% with the scan in its core and the hull at Medium: inside 45–55% now.
 - **npm in the sandbox**: `npm ci` failed here with EROFS on the npm cache; `npm ci --cache "$TMPDIR/npm-cache"` works. The slice's Pointers say `npm ci` works.
