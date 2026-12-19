@@ -111,5 +111,4 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 
 ## Spec changes not yet applied
 
-- **Pilot names** (SPEC, Multiplayer): NPCs show their persona's name, and ghosts and players their callsign (slices 14 and 24).
-- **Ghost lock-in timing** (SPEC, Multiplayer): the owner chose no "enemy has committed" indicator (slice 22). With a live server up, a contact fought after a queue that met nobody commits on a person's time (`thinking`), and the round timer runs, as in a fight against a player (slice 24); without one, local play has no lock-in tell.
+None: SPEC holds every decision so far (live PvP's pilot names and commit timing went in with slice 24, 2026-12-19).
