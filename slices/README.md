@@ -65,7 +65,7 @@ The owner then opens a Claude Code session in that folder, at its root: under th
 
 Rules for the builder:
 
-- Your first step is installing dependencies in your worktree (`npm ci` here): a start in the sandbox can't install into a worktree that doesn't exist yet.
+- Your first step is installing dependencies in your worktree (`npm ci` here): a start in the sandbox can't install into a worktree that doesn't exist yet. If it fails with EROFS on npm's cache, the sandbox has the cache read-only: `npm ci --cache "$TMPDIR/npm-cache"` works.
 - Work only in your worktree. Never edit the main checkout or another worktree.
 - Build what your slice says. Anything else you notice goes under **For main**.
 - You may edit CLAUDE.md to keep it true for the code you change. Don't edit SPEC.md: write the change you want under **For main**, and a main session applies it. Don't write new slices either; propose them under **For main**.
