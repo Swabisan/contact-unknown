@@ -81,6 +81,37 @@ export const SHOT = { w: 72, inset: 50, spread: 0.35, below: 13, rowGap: 25, col
  * `deckW` wide with its glyph and band cells at these offsets, and the key's rows and spacing.
  */
 export const INSPECTOR = { rowH: 22, deckW: 320, glyph: 152, cells: 182, cellGap: 36, keyRow: 20, keyGap: 18 };
+/**
+ * The parts of the fight screen as areas: where the scene draws each one, and what the tutorial
+ * lights when a step points at it (guidedFight.ts), so the two stay in step.
+ */
+export const AREA = {
+  /** Their deck list's frame, left in the viewport. */
+  theirDeck: { x: 20, y: 62, w: 196, h: 280 },
+  /** The THREAT number, top right in the viewport, with what your draft makes of it. */
+  threat: { x: 818, y: 10, w: 126, h: 32 },
+  /** What Tackle holds them with, under their hull bar: two lines as it wraps. */
+  onThem: { x: 556, y: 36, w: 386, h: 34 },
+  /** Your name, hull bar and hull, top left in your panel. */
+  yourHull: { x: 20, y: PANEL.y + 4, w: 478, h: 28 },
+  /** Your energy pips, beside your hull. */
+  yourEnergy: { x: 516, y: PANEL.y + 5, w: 162, h: 26 },
+  /** The band labels, at the right ends of the grid lines. */
+  bands: { x: VIEW.x + VIEW.w - 292, y: BAND_Y[0] - 42, w: 288, h: BAND_Y[2] - BAND_Y[0] + 48 },
+  /** The deck inspector's box, over the viewport. */
+  inspector: { x: VIEW.x + 20, y: VIEW.y + 20, w: VIEW.w - 40, h: VIEW.h - 30 },
+} satisfies Record<string, Rect>;
+
+/** Their hand along the viewport's bottom: its label, then a row of mini cards `w` × `h`, one every `step`. */
+export const THEIR_HAND = { label: { x: 24, y: 368 }, x: 70, y: 354, w: 116, h: 46, step: 122 };
+
+/** Their hand's area with `count` cards in it (room for one at least): the label and the row. */
+export function theirHandArea(count: number): Rect {
+  const left = THEIR_HAND.label.x - 4;
+  const right = THEIR_HAND.x + Math.max(1, count) * THEIR_HAND.step - (THEIR_HAND.step - THEIR_HAND.w);
+  return { x: left, y: THEIR_HAND.y - 6, w: right - left, h: THEIR_HAND.h + 10 };
+}
+
 /** Where your cards come from and go: the DECK and DISCARD words on the deck button. */
 export const PILE = { deck: { x: 790, y: 434 }, discard: { x: 884, y: 434 } };
 /**

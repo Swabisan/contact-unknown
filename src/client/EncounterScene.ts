@@ -47,6 +47,7 @@ import { Choreography } from './choreography';
 import { Draft } from './draft';
 import { EnemyShip } from './enemyShip';
 import {
+  AREA,
   BAND_GHOST,
   BAND_Y,
   CANOPY,
@@ -59,6 +60,7 @@ import {
   PANEL,
   RAIL_SPREAD,
   SHIP_AT,
+  THEIR_HAND,
   VIEW,
   halfWidth,
   shotLine,
@@ -684,36 +686,40 @@ export class EncounterScene extends Phaser.Scene {
     const seen = joinCommas(F.reveals.slice(0, v.revealLevel));
     this.label(24, 40, fill(F.sensors, { level: v.revealLevel, max: TUNING.reveal.max, band: RANGE_NAMES[v.range], seen }), 12, P.intel);
     const held = heldText(e.tackle, TEXT.tackle.their);
-    if (held) this.label(560, 40, fill(F.onThem, { tackle: held }), 12, P.you, 380);
+    if (held) this.label(AREA.onThem.x + 4, AREA.onThem.y + 4, fill(F.onThem, { tackle: held }), 12, P.you, AREA.onThem.w - 6);
 
     // Their deck list, left: framed in intel pink once the sensors show it. Their cards fire from the
     // band your draft would leave, as yours do: the band the forecast gives, marked when it moved.
     const fire = this.fc ?? asItStands(v);
     const moved = fire.why !== null;
-    this.rect(20, 62, 196, 280, hex(P.space), e.deckList ? mix(P.space, P.intel, 0.45) : hex(P.grid), 1, 0.85);
-    this.label(28, 68, F.deckList, 12, e.deckList ? P.intel : P.dim);
+    const deck = AREA.theirDeck;
+    this.rect(deck.x, deck.y, deck.w, deck.h, hex(P.space), e.deckList ? mix(P.space, P.intel, 0.45) : hex(P.grid), 1, 0.85);
+    this.label(deck.x + 8, deck.y + 6, F.deckList, 12, e.deckList ? P.intel : P.dim);
     const foe = other(v.side);
     if (e.deckList) {
       deckLines(e.deckList).forEach(({ id, line }, i) => {
-        const cy = 96 + i * 19;
-        drawDeckLine(this, this.layer, id, line, 28, cy, 180, fire.range, moved);
-        if (!this.inspecting) this.cardSpot(`list:${i}`, { x: 24, y: cy - 9, w: 188, h: 18 }, id, foe);
+        const cy = deck.y + 34 + i * 19;
+        drawDeckLine(this, this.layer, id, line, deck.x + 8, cy, deck.w - 16, fire.range, moved);
+        if (!this.inspecting) this.cardSpot(`list:${i}`, { x: deck.x + 4, y: cy - 9, w: deck.w - 8, h: 18 }, id, foe);
       });
     } else {
-      this.sensorStatic.add(this.layer, { x: 28, y: 88, w: 180, h: 244 }, staticCaption(TUNING.reveal.deckList));
-      this.hidden.push({ x: 28, y: 88, w: 180, h: 244, level: TUNING.reveal.deckList });
+      const screen = { x: deck.x + 8, y: deck.y + 26, w: deck.w - 16, h: deck.h - 36 };
+      this.sensorStatic.add(this.layer, screen, staticCaption(TUNING.reveal.deckList));
+      this.hidden.push({ ...screen, level: TUNING.reveal.deckList });
     }
 
     // Their hand and energy, along the bottom.
-    this.label(24, 368, F.hand, 12, e.hand ? P.intel : P.dim);
+    const hand = THEIR_HAND;
+    this.label(hand.label.x, hand.label.y, F.hand, 12, e.hand ? P.intel : P.dim);
     for (let i = 0; i < e.handCount; i++) {
-      const x = 70 + i * 122;
+      const card = { x: hand.x + i * hand.step, y: hand.y, w: hand.w, h: hand.h };
       if (e.hand) {
-        drawMiniCard(this, this.layer, e.hand[i], x, 354, 116, 46, fire.range, moved);
-        if (!this.inspecting) this.cardSpot(`them:${i}`, { x, y: 354, w: 116, h: 46 }, e.hand[i], foe);
-      } else this.sensorStatic.add(this.layer, { x, y: 354, w: 116, h: 46 }, i === 0 ? staticCaption(TUNING.reveal.hand) : undefined);
+        drawMiniCard(this, this.layer, e.hand[i], card.x, card.y, card.w, card.h, fire.range, moved);
+        if (!this.inspecting) this.cardSpot(`them:${i}`, card, e.hand[i], foe);
+      } else this.sensorStatic.add(this.layer, card, i === 0 ? staticCaption(TUNING.reveal.hand) : undefined);
     }
-    if (!e.hand && e.handCount) this.hidden.push({ x: 70, y: 354, w: e.handCount * 122 - 6, h: 46, level: TUNING.reveal.hand });
+    if (!e.hand && e.handCount)
+      this.hidden.push({ x: hand.x, y: hand.y, w: e.handCount * hand.step - (hand.step - hand.w), h: hand.h, level: TUNING.reveal.hand });
     this.label(690, 352, F.energy, 12, e.energy === null ? P.dim : P.intel);
     if (e.energy === null) this.hidden.push({ x: 690, y: 370, w: 100, h: 22, level: TUNING.reveal.energy });
     if (e.energy === null) this.sensorStatic.add(this.layer, { x: 690, y: 370, w: 100, h: 22 });
@@ -726,17 +732,18 @@ export class EncounterScene extends Phaser.Scene {
    * keeps clear of the viewport's edge, and leaves the HUD as it was when nothing changes.
    */
   private threat(now: number | null, then: number | null, color: string) {
+    const { x: left, y: top } = AREA.threat;
     if (now === null || then === null || then === now) {
-      this.label(826, 18, F.threat, 13, P.dim);
-      this.label(886, 14, now === null ? F.unknownThreat : String(now), 20, now === null ? P.dim : color);
+      this.label(left + 8, top + 8, F.threat, 13, P.dim);
+      this.label(left + 68, top + 4, now === null ? F.unknownThreat : String(now), 20, now === null ? P.dim : color);
       return;
     }
-    const was = this.label(0, 18, String(now), 14, P.dim);
-    const arrow = this.label(0, 17, F.threatTo, 14, P.dim);
-    const is = this.label(0, 14, String(then), 20, color);
+    const was = this.label(0, top + 8, String(now), 14, P.dim);
+    const arrow = this.label(0, top + 7, F.threatTo, 14, P.dim);
+    const is = this.label(0, top + 4, String(then), 20, color);
     const width = was.width + 6 + arrow.width + 10 + is.width + 4;
-    const x = Math.min(886, VIEW.x + VIEW.w - 12 - width);
-    this.label(x - 60, 18, F.threat, 13, P.dim);
+    const x = Math.min(left + 68, VIEW.x + VIEW.w - 12 - width);
+    this.label(x - 60, top + 8, F.threat, 13, P.dim);
     was.setX(x);
     arrow.setX(x + was.width + 6);
     is.setX(arrow.x + arrow.width + 10);
@@ -907,18 +914,20 @@ export class EncounterScene extends Phaser.Scene {
     const hull = HULLS[me.hullClass];
     const top = PANEL.y;
     this.rect(PANEL.x, PANEL.y, PANEL.w, PANEL.h, hex(P.panel), hex(P.edge));
-    this.label(24, top + 8, fill(F.you, { hull: hull.name.toUpperCase() }), 17, P.you);
+    const yours = AREA.yourHull;
+    this.label(yours.x + 4, yours.y + 4, fill(F.you, { hull: hull.name.toUpperCase() }), 17, P.you);
     // Room after the name for the longest hull class name (INTERDICTOR).
-    this.label(232, top + 11, F.hull, 13, P.dim);
-    this.bar(274, top + 11, 160, 14, me.hp, me.maxHp, P.you);
-    this.label(442, top + 10, fill(F.hp, { hp: me.hp, max: me.maxHp }), 13);
+    this.label(yours.x + 212, yours.y + 7, F.hull, 13, P.dim);
+    this.bar(yours.x + 254, yours.y + 7, 160, 14, me.hp, me.maxHp, P.you);
+    this.label(yours.x + 422, yours.y + 6, fill(F.hp, { hp: me.hp, max: me.maxHp }), 13);
 
     const spend = p ? commitCost(me.hand, this.draft.commit(), me.tackle) : 0;
-    this.label(520, top + 11, F.energy, 13, P.dim);
+    const energy = AREA.yourEnergy;
+    this.label(energy.x + 4, energy.y + 6, F.energy, 13, P.dim);
     const states = Array.from({ length: TUNING.energyMax }, (_, i) =>
       i < me.energy - spend ? 'full' : i < me.energy ? 'spend' : 'empty',
     ) as PipState[];
-    this.pips(584, top + 11, states, 7, P.you);
+    this.pips(energy.x + 68, energy.y + 6, states, 7, P.you);
     this.button('btn:deck', 744, top + 5, 192, fill(F.deck, { deck: me.deckCount, discard: me.discardCount }), this.inspecting ? 'on' : 'idle', () =>
       this.toggleInspector(), 26, 12);
 

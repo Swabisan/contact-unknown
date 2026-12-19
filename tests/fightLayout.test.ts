@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BAND_Y, CX, SHOT, shotLine, shotPlace } from '../src/client/fightLayout';
+import { AREA, BAND_Y, CX, PANEL, SHOT, shotLine, shotPlace, THEIR_HAND, theirHandArea, VIEW } from '../src/client/fightLayout';
+import type { Rect } from '../src/client/geometry';
 
 describe('shots in flight on the grid', () => {
   it('waits on the line of the round it lands: theirs fall toward you, yours climb toward them', () => {
@@ -24,5 +25,22 @@ describe('shots in flight on the grid', () => {
     expect(b.y).toBe(a.y + SHOT.rowGap);
     expect(c.x).toBe(a.x + SHOT.colGap);
     expect(c.y).toBe(a.y);
+  });
+});
+
+const inside = (r: Rect, box: Rect) => r.x >= box.x && r.y >= box.y && r.x + r.w <= box.x + box.w && r.y + r.h <= box.y + box.h;
+
+describe('the areas the fight draws and the tutorial lights', () => {
+  it('keeps each area in its part of the screen', () => {
+    for (const r of [AREA.theirDeck, AREA.threat, AREA.onThem, AREA.bands, AREA.inspector, theirHandArea(5)]) expect(inside(r, VIEW)).toBe(true);
+    for (const r of [AREA.yourHull, AREA.yourEnergy]) expect(inside(r, PANEL)).toBe(true);
+  });
+
+  it("frames their hand's label and every card in it, and one card's room when the hand is empty", () => {
+    const area = theirHandArea(3);
+    const last = { x: THEIR_HAND.x + 2 * THEIR_HAND.step, y: THEIR_HAND.y, w: THEIR_HAND.w, h: THEIR_HAND.h };
+    expect(inside(last, area)).toBe(true);
+    expect(area.x).toBeLessThan(THEIR_HAND.label.x);
+    expect(theirHandArea(0)).toEqual(theirHandArea(1));
   });
 });

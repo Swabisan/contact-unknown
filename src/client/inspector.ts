@@ -11,7 +11,7 @@ import type { CardCount, PlayerView } from '../rules/types';
 import { countCards } from '../rules/view';
 import { fill } from '../rules/words';
 import { cardGlyph, kindColor } from './cardList';
-import { INSPECTOR, VIEW } from './fightLayout';
+import { AREA, INSPECTOR, VIEW } from './fightLayout';
 import type { Rect } from './geometry';
 import { bandIcon, counterIcon, kindIcon, meter, runIcon, tackleIcon, timeBadge } from './icons';
 import { hex, P } from './palette';
@@ -39,7 +39,8 @@ export interface InspectorHost {
  */
 export function drawInspector(scene: Phaser.Scene, into: Container, v: PlayerView, host: InspectorHost) {
   const me = v.me;
-  const box = addRect(scene, into, VIEW.x + 20, VIEW.y + 20, VIEW.w - 40, VIEW.h - 30, hex(P.overlay), hex(P.you), 2, 0.97);
+  const area = AREA.inspector;
+  const box = addRect(scene, into, area.x, area.y, area.w, area.h, hex(P.overlay), hex(P.you), 2, 0.97);
   host.cover({ x: box.x, y: box.y, w: box.width, h: box.height });
   box.setInteractive({ useHandCursor: true });
   box.on('pointerdown', () => queueMicrotask(() => host.close()));

@@ -8,7 +8,7 @@ import type * as Phaser from 'phaser';
 import { RANGE_NAMES, TUNING, type CardId } from '../data/tuning';
 import type { Forecast } from '../rules/forecast';
 import type { GameEvent, PlayerView } from '../rules/types';
-import { BAND_Y, CX, GRID_BOTTOM, HORIZON, LOG, PANEL, RAIL_SPREAD, SHOT, VIEW } from './fightLayout';
+import { AREA, CX, GRID_BOTTOM, HORIZON, LOG, PANEL, RAIL_SPREAD, SHOT, theirHandArea, VIEW } from './fightLayout';
 import type { Focusable } from './focus';
 import { bounds, type Rect } from './geometry';
 import { HAND } from './handLayout';
@@ -190,11 +190,11 @@ export class GuidedFight {
       case 'view':
         return VIEW;
       case 'bands':
-        return { x: VIEW.x + VIEW.w - 292, y: BAND_Y[0] - 42, w: 288, h: BAND_Y[2] - BAND_Y[0] + 48 };
+        return AREA.bands;
       case 'hand':
         return { x: HAND.x, y: PANEL.y + HAND.top - HAND.raise, w: TUNING.handSize * (HAND.w + HAND.gap) - HAND.gap, h: HAND.h + HAND.raise };
       case 'energy':
-        return { x: 516, y: PANEL.y + 5, w: 162, h: 26 };
+        return AREA.yourEnergy;
       case 'details': {
         const card = this.guide.pinned;
         return card ? { x: LOG.x + 4, y: LOG.y + 32, w: LOG.w - 8, h: screen.panelHeight(card) + 4 } : null;
@@ -208,21 +208,21 @@ export class GuidedFight {
       case 'deck':
         return button('btn:deck');
       case 'inspector':
-        return screen.inspecting ? { x: VIEW.x + 20, y: VIEW.y + 20, w: VIEW.w - 40, h: VIEW.h - 30 } : null;
+        return screen.inspecting ? AREA.inspector : null;
       case 'shots':
         return marks(null) ?? { x: VIEW.x + 60, y: HORIZON, w: VIEW.w - 360, h: GRID_BOTTOM - HORIZON };
       case 'incoming':
         return marks(false) ?? { x: CX, y: HORIZON, w: RAIL_SPREAD - 60, h: GRID_BOTTOM - HORIZON };
       case 'deckList':
-        return { x: 20, y: 62, w: 196, h: 280 };
+        return AREA.theirDeck;
       case 'theirHand':
-        return { x: 20, y: 348, w: 44 + Math.max(1, v.enemy.handCount) * 122, h: 56 };
+        return theirHandArea(v.enemy.handCount);
       case 'onThem':
-        return { x: 556, y: 36, w: 386, h: 34 }; // two lines of 12, as it wraps
+        return AREA.onThem;
       case 'threat':
-        return { x: 818, y: 10, w: 126, h: 32 };
+        return AREA.threat;
       case 'hull':
-        return { x: 20, y: PANEL.y + 4, w: 478, h: 28 };
+        return AREA.yourHull;
       case 'result':
         return screen.result;
     }
