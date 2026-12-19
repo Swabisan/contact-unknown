@@ -58,8 +58,32 @@ import { cardPanelHeight, drawCardPanel } from './cardPanel';
 import { afterFight } from './flow';
 import { ghosts } from './ghosts';
 import { CARD_TEXT, HAND, cardHeight, handSlot, hoverArea } from './handLayout';
+import {
+  BAND_GHOST,
+  BAND_Y,
+  CANOPY,
+  CX,
+  FACEOFF,
+  GRID_BOTTOM,
+  HORIZON,
+  INSPECTOR,
+  LAUNCHER,
+  LOG,
+  PANEL,
+  PILE,
+  RAIL_SPREAD,
+  SALVO,
+  SHIP_AT,
+  SHOT,
+  STAR_QUIET,
+  STARS,
+  VIEW,
+  halfWidth,
+  shotLine,
+  shotPlace,
+} from './fightLayout';
 import { LocalController, type Pending } from './LocalController';
-import { drawCardBack, drawShotMark, NEARING } from './marks';
+import { drawCardBack, drawShotMark } from './marks';
 import { drawProjection, type Play, type Stage } from './projection';
 import { resolvingText } from './screenText';
 import { Effects, fixed, type Anchor, type Tint } from './fx';
@@ -83,61 +107,6 @@ function needs(level: number): string | undefined {
   const band = ([0, 1, 2] as RangeIndex[]).find((r) => TUNING.reveal.byRange[r] >= level);
   return band === undefined ? undefined : fill(F.needs, { band: RANGE_NAMES[band] });
 }
-
-// Layout (1280 × 720).
-const VIEW = { x: 12, y: 8, w: 936, h: 400 };
-const PANEL = { x: 12, y: 416, w: 936, h: 296 };
-const LOG = { x: 956, y: 8, w: 312, h: 704 };
-const CX = VIEW.x + VIEW.w / 2;
-const HORIZON = 72; // the vanishing point's height
-const GRID_BOTTOM = 346;
-const RAIL_SPREAD = 450; // half the grid's width at its bottom edge
-/** Each range band's grid line, far to near: Long, Medium, Close. */
-const BAND_Y = [124, 204, 300] as const;
-/** Where the enemy sits at each range, and how large: small near the horizon at Long, low and large at Close. */
-const SHIP_AT = [
-  { y: 106, scale: 0.42 },
-  { y: 176, scale: 0.75 },
-  { y: 258, scale: 1.25 },
-] as const;
-/**
- * The starfield behind the viewport: how many stars, the share drawn large and bright, and its
- * fixed seed. Each star drifts at a share of UI_TIMING.ambient.starDrift by its depth, from
- * `farthest` to 1 (the bright ones are the nearest), wrapping round inside the viewport.
- */
-const STARS = { count: 160, brightShare: 0.07, seed: 1977, farthest: 0.25 };
-/** Where the viewport has text (the HUD, the band labels, their hand), stars stay faint, so none reads as punctuation. */
-const STAR_QUIET = { top: 58, right: 215, fade: 30 };
-/** Your shield: an arc across the bottom of the canopy, centered below it. */
-const CANOPY = { y: GRID_BOTTOM + 260, r: 330, from: Math.PI * 1.22, to: Math.PI * 1.78 };
-/** How far from the middle of the canopy's bottom edge each kind of your weapon fires from. */
-const LAUNCHER: Record<WeaponKind, number> = { missile: 320, kinetic: 120, energy: 36 };
-/** A weapon dealing `heavyAt` or more is drawn as one heavy shot; a lighter one as a salvo of `count`. */
-const SALVO = { heavyAt: 6, count: 3 };
-/**
- * Shots in flight on the grid: theirs right of center, yours left, each mark `w` wide, at `inset`
- * plus `spread` of the grid's half-width from the center line, `below` under its line. Marks
- * sharing a line stack in rows `rowGap` apart, two deep, then in columns `colGap` apart.
- */
-/**
- * The deck inspector: rows at most `rowH` apart (closer when a pile is long), your deck's table
- * `deckW` wide with its glyph and band cells at these offsets, and the key's rows and spacing.
- */
-const INSPECTOR = { rowH: 22, deckW: 320, glyph: 152, cells: 182, cellGap: 36, keyRow: 20, keyGap: 18 };
-const SHOT = { w: 72, inset: 50, spread: 0.35, below: 13, rowGap: 25, colGap: 96, rows: 2 };
-/** Where your cards come from and go: the DECK and DISCARD words on the deck button. */
-const PILE = { deck: { x: 790, y: 434 }, discard: { x: 884, y: 434 } };
-/**
- * The face-off at the reveal, across the middle of the viewport, which dims to `scrim` behind it:
- * their commit in a row whose top is at `theirs`, near their ship, and yours at `yours`, near your
- * hand. A row is a column of plates for the base actions (`plateW` × `plateH`, `plateGap` apart),
- * then the cards at full size, `gap` apart, closer when a row would pass `margin` from the
- * viewport's edges. Under each card that fired, the shot it launched, `tag` below the card.
- */
-const FACEOFF = { theirs: 40, yours: 224, gap: 8, plateW: 120, plateH: 40, plateGap: 6, margin: 24, tag: 14, scrim: 0.72 };
-/** How visible a band label's details (kind meters, Tackle, the toll) are until the pointer is over the label. */
-const BAND_GHOST = 0.2;
-const halfWidth = (y: number) => ((y - HORIZON) / (GRID_BOTTOM - HORIZON)) * RAIL_SPREAD;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -3074,20 +3043,6 @@ export class EncounterScene extends Phaser.Scene {
 }
 
 type PipState = 'full' | 'spend' | 'empty';
-
-/** The grid line a shot waits on: theirs fall from Long to Close as they near you, yours climb from Close to Long. */
-function shotLine(landsIn: number, mine: boolean): number {
-  const soon = Math.min(2, Math.max(0, landsIn));
-  return mine ? soon : 2 - soon;
-}
-
-/** Where a shot's mark sits on its line, in lane `lane` there, and its scale: theirs grow as they near. */
-function shotPlace(mine: boolean, line: number, lane: number, landsIn: number): { x: number; y: number; scale: number } {
-  const soon = Math.min(2, Math.max(0, landsIn));
-  const scale = mine ? 1 : NEARING[soon].scale;
-  const offset = SHOT.inset + SHOT.spread * halfWidth(BAND_Y[line]) + Math.floor(lane / SHOT.rows) * SHOT.colGap;
-  return { x: mine ? CX - offset - SHOT.w * scale : CX + offset, y: BAND_Y[line] + SHOT.below + (lane % SHOT.rows) * SHOT.rowGap, scale };
-}
 
 /** A palette color as an effect's tint: the color, with the palette's brightest white in its middle. */
 const tint = (color: string): Tint => ({ color: hex(color), hot: hex(P.bright) });
