@@ -31,14 +31,13 @@ import {
 import { bestRange, counters, damageAt, firesAt, flightByBand, flightOf, launchDamage, rangesOf } from '../rules/cards';
 import { cardText, pilotTag } from '../rules/describe';
 import { runEncounter, type Controller } from '../rules/driver';
-import { EMPTY_COMMIT, commitCost, newEncounter, rollNpc, validateCommit, type Combatant } from '../rules/encounter';
+import { EMPTY_COMMIT, commitCost, newEncounter, rollNpc, type Combatant } from '../rules/encounter';
 import { asItStands, forecast, type Forecast, type Why } from '../rules/forecast';
 import { mulberry32, pick, rngFrom } from '../rules/rng';
 import { applyResult, newRun, nextEncounter, withGhost, type Run, type RunOutcome } from '../rules/run';
 import {
   other,
   type Commit,
-  type DisengageBlock,
   type Encounter,
   type GameEvent,
   type Landing,
@@ -53,6 +52,7 @@ import { fill, joinCommas } from '../rules/words';
 import { loadBanked } from './bankedStore';
 import { cardGlyph, kindColor } from './cardList';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
+import { Draft } from './draft';
 import { afterFight } from './flow';
 import { ghosts } from './ghosts';
 import { CARD_TEXT, HAND, cardHeight, handSlot, hoverArea } from './handLayout';
@@ -98,8 +98,6 @@ import type { Next } from './ui';
 
 /** The fight screen's words (src/data/text.ts). */
 const F = TEXT.fight;
-/** Why you can't disengage, under your hand. */
-const BLOCKED: Record<DisengageBlock, string> = F.refused;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -284,14 +282,11 @@ export class EncounterScene extends Phaser.Scene {
 
   private view: PlayerView | null = null;
   private pending: Pending | null = null;
-  private picked = new Set<number>(); // hand indices: cards to commit
+  /** The commit you're drafting at your prompt. */
+  private readonly draft = new Draft();
   /** What this turn would do with your draft if the enemy holds still: every projected number reads it. Set by each render. */
   private fc: Forecast | null = null;
-  private thrust: -1 | 0 | 1 = 0;
-  private brace = false;
-  private disengaging = false;
   private inspecting = false; // the deck inspector is open
-  private flash = '';
   private focusId: string | null = null;
   private focusables: Focusable[] = [];
   private keyboardNav = false;
@@ -381,7 +376,7 @@ export class EncounterScene extends Phaser.Scene {
     this.lastHit = null;
     this.heated = false;
     this.sfx.playMusic('bridge');
-    this.resetDraft();
+    this.draft.reset();
     this.resetViewport();
     this.guideOverlay?.destroy();
     this.guideOverlay = null;
@@ -487,7 +482,7 @@ export class EncounterScene extends Phaser.Scene {
   private onPending(p: Pending) {
     this.pending = p;
     this.view = p.view;
-    this.resetDraft();
+    this.draft.reset();
     this.focusId = p.view.me.hand.length === 0 ? 'btn:primary' : 'card:0';
     this.render();
     this.guide?.prompt(p.view.turn);
@@ -531,7 +526,7 @@ export class EncounterScene extends Phaser.Scene {
         return;
       case 'pick': {
         const card = s.go.card;
-        return this.toggleCard(this.view?.me.hand.findIndex((c, i) => c === card && !this.picked.has(i)) ?? -1);
+        return this.toggleCard(this.view?.me.hand.findIndex((c, i) => c === card && !this.draft.picked.has(i)) ?? -1);
       }
       case 'thrust':
         return this.setThrust(s.go.dir);
@@ -590,7 +585,7 @@ export class EncounterScene extends Phaser.Scene {
       bounds([...this.shots.values()].filter((m) => mine === null || m.mine === mine).map((m) => ({ x: m.x - 4, y: m.y - 15 * m.scale, w: SHOT.w * m.scale + 8, h: 30 * m.scale })));
     if (typeof t === 'object') {
       const cards = this.spots.filter((s) => s.id.startsWith('card:') && s.card === t.card);
-      return cards.find((s) => !this.picked.has(Number(s.id.slice('card:'.length)))) ?? cards[0] ?? null;
+      return cards.find((s) => !this.draft.picked.has(Number(s.id.slice('card:'.length)))) ?? cards[0] ?? null;
     }
     switch (t) {
       case 'none':
@@ -636,25 +631,13 @@ export class EncounterScene extends Phaser.Scene {
     }
   }
 
-  private resetDraft() {
-    this.picked.clear();
-    this.thrust = 0;
-    this.brace = false;
-    this.disengaging = false;
-    this.flash = '';
-  }
-
-  private draft(): Commit {
-    return { cards: [...this.picked], thrust: this.thrust, brace: this.brace, disengage: this.disengaging };
-  }
-
   /**
    * What this turn would do with the commit you're drafting if the enemy holds still: the rules play
    * it out (forecast), and every projected number on the screen reads the result (SPEC, Screen,
    * Projected numbers). With no commit to draft, the turn as it stands.
    */
   private projected(v: PlayerView): Forecast {
-    return this.pending ? forecast(v, this.draft()) : asItStands(v);
+    return this.pending ? forecast(v, this.draft.commit()) : asItStands(v);
   }
 
   /**
@@ -662,25 +645,10 @@ export class EncounterScene extends Phaser.Scene {
    * draft, whatever it costs (or taken out, if it is in the draft), theirs played instead of nothing.
    */
   private play(spot: Spot, v: PlayerView, mine: boolean): Play {
-    const draft = this.pending ? this.draft() : EMPTY_COMMIT;
+    const draft = this.pending ? this.draft.commit() : EMPTY_COMMIT;
     const i = spot.id.startsWith('card:') ? Number(spot.id.slice('card:'.length)) : -1;
     if (mine && draft.cards.includes(i)) return { base: forecast(v, { ...draft, cards: draft.cards.filter((c) => c !== i) }), with: forecast(v, draft) };
     return { base: forecast(v, draft), with: forecast(v, draft, mine ? { mine: [spot.card!] } : { theirs: [spot.card!] }) };
-  }
-
-  /** Accept a change to the face-down commit only if the rules allow it. */
-  private tryDraft(next: Commit) {
-    const v = this.view!;
-    const error = validateCommit(v.me, next, v.disengage.blocked);
-    if (error) {
-      this.flash = fill(F.cant, { reason: TEXT.rejects[error] });
-      return;
-    }
-    this.picked = new Set(next.cards);
-    this.thrust = next.thrust;
-    this.brace = next.brace;
-    this.disengaging = next.disengage;
-    this.flash = '';
   }
 
   // ── Player actions (mouse and keyboard both land here) ────────────
@@ -689,21 +657,22 @@ export class EncounterScene extends Phaser.Scene {
   private toggleCard(i: number) {
     const v = this.view;
     if (!this.pending || !v || i < 0 || i >= v.me.hand.length) return;
-    if (!this.allowed({ do: 'pick', card: v.me.hand[i], on: !this.picked.has(i) })) return;
-    const cards = this.picked.has(i) ? [...this.picked].filter((x) => x !== i) : [...this.picked, i];
-    this.tryDraft({ ...this.draft(), cards, disengage: false });
+    if (!this.allowed({ do: 'pick', card: v.me.hand[i], on: !this.draft.picked.has(i) })) return;
+    this.draft.toggleCard(v, i);
     this.render();
   }
 
   private setThrust(dir: -1 | 1) {
-    if (!this.pending || !this.allowed({ do: 'thrust', dir })) return;
-    this.tryDraft({ ...this.draft(), thrust: this.thrust === dir ? 0 : dir, disengage: false });
+    const v = this.view;
+    if (!this.pending || !v || !this.allowed({ do: 'thrust', dir })) return;
+    this.draft.toggleThrust(v, dir);
     this.render();
   }
 
   private toggleBrace() {
-    if (!this.pending || !this.allowed({ do: 'brace' })) return;
-    this.tryDraft({ ...this.draft(), brace: !this.brace, disengage: false });
+    const v = this.view;
+    if (!this.pending || !v || !this.allowed({ do: 'brace' })) return;
+    this.draft.toggleBrace(v);
     this.render();
   }
 
@@ -711,18 +680,7 @@ export class EncounterScene extends Phaser.Scene {
   private toggleDisengage() {
     const v = this.view;
     if (!this.pending || !v || !this.allowed({ do: 'disengage' })) return;
-    if (!this.disengaging && v.disengage.blocked) {
-      this.flash = BLOCKED[v.disengage.blocked];
-    } else if (this.disengaging) {
-      this.disengaging = false;
-      this.flash = '';
-    } else {
-      this.picked.clear();
-      this.thrust = 0;
-      this.brace = false;
-      this.disengaging = true;
-      this.flash = '';
-    }
+    this.draft.toggleDisengage(v);
     this.render();
   }
 
@@ -731,9 +689,7 @@ export class EncounterScene extends Phaser.Scene {
     const p = this.pending;
     const v = this.view;
     if (!p || !v || !this.allowed({ do: 'redraw' })) return;
-    const rr = v.me.redraw;
-    if (rr.used || v.me.energy < rr.cost) {
-      this.flash = rr.used ? F.redrawUsed : fill(F.redrawCost, { cost: rr.cost });
+    if (this.draft.refusesRedraw(v)) {
       this.render();
       return;
     }
@@ -754,9 +710,9 @@ export class EncounterScene extends Phaser.Scene {
     this.pending = null;
     this.detailMode = null;
     this.sfx.play('commit');
-    this.sent = this.draft(); // your cards fly to the face-off now, not when the enemy has committed too
-    p.resolve(this.draft());
-    this.resetDraft();
+    this.sent = this.draft.commit(); // your cards fly to the face-off now, not when the enemy has committed too
+    p.resolve(this.draft.commit());
+    this.draft.reset();
     this.render();
   }
 
@@ -1336,7 +1292,7 @@ export class EncounterScene extends Phaser.Scene {
     // Whether the ship a shot flies at holds the card that stops it: theirs once your sensors show it,
     // or yours, not counting the cards in your draft, which are spent on the shots they stop.
     const holds = (hand: CardId[] | null, kind: WeaponKind) => !!hand?.some((id) => counters(CARDS[id]) === kind);
-    const spare = v.me.hand.filter((_, i) => !(this.pending && this.picked.has(i)));
+    const spare = v.me.hand.filter((_, i) => !(this.pending && this.draft.picked.has(i)));
     // What your draft does to each shot landing on you this turn, if the enemy holds still (forecast).
     // Yours landing on them stay as they are: their draft can't be known.
     const landings = (this.fc ?? asItStands(v)).incoming;
@@ -1447,7 +1403,7 @@ export class EncounterScene extends Phaser.Scene {
     this.bar(274, top + 11, 160, 14, me.hp, me.maxHp, P.you);
     this.label(442, top + 10, fill(F.hp, { hp: me.hp, max: me.maxHp }), 13);
 
-    const spend = p ? commitCost(me.hand, this.draft(), me.tackle) : 0;
+    const spend = p ? commitCost(me.hand, this.draft.commit(), me.tackle) : 0;
     this.label(520, top + 11, F.energy, 13, P.dim);
     const states = Array.from({ length: TUNING.energyMax }, (_, i) =>
       i < me.energy - spend ? 'full' : i < me.energy ? 'spend' : 'empty',
@@ -1456,7 +1412,7 @@ export class EncounterScene extends Phaser.Scene {
     this.button('btn:deck', 744, top + 5, 192, fill(F.deck, { deck: me.deckCount, discard: me.discardCount }), this.inspecting ? 'on' : 'idle', () =>
       this.toggleInspector(), 26, 12);
 
-    const status = statusText(v, { watch: this.watch, inRun: !!this.run, draft: p ? this.draft() : null, forecast: this.fc });
+    const status = statusText(v, { watch: this.watch, inRun: !!this.run, draft: p ? this.draft.commit() : null, forecast: this.fc });
     this.label(24, top + 34, status, 13, P.bright, 910);
 
     const inHand = this.syncHand(v, spend);
@@ -1473,7 +1429,7 @@ export class EncounterScene extends Phaser.Scene {
     const held = heldText(me.tackle, TEXT.tackle.your);
     const when = v.phase === 'commit' ? F.thisTurn : F.nextTurn;
     let warning: Phaser.GameObjects.Text | null = null;
-    if (this.flash) warning = this.label(24, top + 214, this.flash, 13, P.bright, room);
+    if (this.draft.warning) warning = this.label(24, top + 214, this.draft.warning, 13, P.bright, room);
     else if (held) {
       // Two lines of 12 fit between the cards and the buttons: when several Tackles need a third, the shorter line.
       warning = this.label(24, top + 214, fill(F.tackleOnYou, { when, tackle: held }), 12, P.enemy, room);
@@ -1484,13 +1440,13 @@ export class EncounterScene extends Phaser.Scene {
     const by = top + 240;
     if (p && !v.result) {
       const web = me.tackle.web ? fill(F.webCost, { web: me.tackle.web }) : '';
-      this.button('btn:out', 24, by, 118, fill(F.out, { web }), this.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
-      this.button('btn:in', 148, by, 118, fill(F.in, { web }), this.thrust === 1 ? 'on' : 'idle', () => this.setThrust(1));
-      this.button('btn:brace', 272, by, 118, fill(F.brace, { shield: TUNING.brace.shield }), this.brace ? 'on' : 'idle', () =>
+      this.button('btn:out', 24, by, 118, fill(F.out, { web }), this.draft.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
+      this.button('btn:in', 148, by, 118, fill(F.in, { web }), this.draft.thrust === 1 ? 'on' : 'idle', () => this.setThrust(1));
+      this.button('btn:brace', 272, by, 118, fill(F.brace, { shield: TUNING.brace.shield }), this.draft.brace ? 'on' : 'idle', () =>
         this.toggleBrace(),
       );
       const rr = me.redraw;
-      const redrawOpen = !rr.used && me.energy >= rr.cost && !this.disengaging;
+      const redrawOpen = !rr.used && me.energy >= rr.cost && !this.draft.disengaging;
       this.button('btn:redraw', 396, by, 162, rr.used ? F.redrawSpent : fill(F.redraw, { pips: F.pip.repeat(rr.cost) }), redrawOpen ? 'idle' : 'off', () =>
         this.useRedraw(),
       );
@@ -1500,11 +1456,11 @@ export class EncounterScene extends Phaser.Scene {
         hull: fill(F.cantPay, { toll: v.disengage.toll }),
         none: fill(F.disengage, { toll: v.disengage.toll }),
       }[v.disengage.blocked ?? 'none'];
-      const runState = this.disengaging ? 'on' : v.disengage.blocked ? 'off' : 'idle';
+      const runState = this.draft.disengaging ? 'on' : v.disengage.blocked ? 'off' : 'idle';
       this.button('btn:disengage', 564, by, 168, runLabel, runState, () => this.toggleDisengage());
       // Commit, with the energy the drafted commit leaves you: what you could still spend.
-      const left = this.disengaging ? undefined : fill(F.energyLeft, { energy: me.energy - spend });
-      this.button('btn:primary', 738, by, 198, this.disengaging ? F.commitDisengage : F.commit, 'main', () => this.primary(), 44, 15, left);
+      const left = this.draft.disengaging ? undefined : fill(F.energyLeft, { energy: me.energy - spend });
+      this.button('btn:primary', 738, by, 198, this.draft.disengaging ? F.commitDisengage : F.commit, 'main', () => this.primary(), 44, 15, left);
     }
   }
 
@@ -1814,8 +1770,8 @@ export class EncounterScene extends Phaser.Scene {
         this.tweens.killTweensOf(o.root);
         this.tweens.add({ targets: o.root, x: at.x, y: at.y, scale: 1, alpha: 1, duration: t.slideMs, ease: 'Sine.easeInOut' });
       }
-      const picked = !!p && this.picked.has(i);
-      const dim = !!p && !picked && (this.disengaging || CARDS[id].cost > me.energy - spend);
+      const picked = !!p && this.draft.picked.has(i);
+      const dim = !!p && !picked && (this.draft.disengaging || CARDS[id].cost > me.energy - spend);
       const focused = !!p && this.keyboardNav && !this.watch && this.focusId === `card:${i}`;
       o.picked = picked;
       this.paintFace(o, `${paletteName()}|${id}|${i}|${picked}|${dim}|${focused}|${range}|${lock}|${why}`, () => {
