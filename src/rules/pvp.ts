@@ -13,8 +13,8 @@
 import { CARDS, type CardId, type HullClassId } from '../data/tuning';
 import type { CommitAnswer, Step } from './driver';
 import { checkGhost, type GhostError } from './ghost';
-import { runHull } from './run';
-import type { Commit, GameEvent, PlayerView, Side } from './types';
+import { runHull, type EncounterEnd, type Run } from './run';
+import { other, type Commit, type GameEvent, type PlayerView, type Side } from './types';
 
 /**
  * A player waiting for their next fight: their callsign, their run's build and hull, and the
@@ -49,6 +49,29 @@ export function checkEntry(raw: unknown): { entry: PvpEntry } | { error: EntryEr
   const hp = raw.hp;
   if (typeof hp !== 'number' || !Number.isInteger(hp) || hp < 1 || hp > runHull(hullClass)) return { error: 'hull' };
   return { entry: { callsign, hullClass, cards, encounter: reached, hp } };
+}
+
+/** What a run brings to the queue: its build and hull, the encounter it is about to start, under your callsign. */
+export function entryFor(run: Run, callsign: string): PvpEntry {
+  return { callsign, hullClass: run.build.hullClass, cards: [...run.build.cards], encounter: run.encounter + 1, hp: run.hp };
+}
+
+/**
+ * A live fight's end, for your run (applyEnd), from the server's last step: its view's result and your
+ * hull, and after a kill the enemy's deck, for the loot pick, which only that step carries.
+ */
+export function remoteEnd(view: PlayerView, enemyDeck: readonly CardId[] | null | undefined): EncounterEnd {
+  if (!view.result) throw new Error('the fight has not ended');
+  return { result: view.result, hp: view.me.hp, enemyDeck: enemyDeck ? [...enemyDeck] : null };
+}
+
+/**
+ * Your connection dropped before the fight ended (the owner, 2026-12-18): for you it ends as if you
+ * had disengaged, with no toll, at the hull you last saw. No win and no loss: your run counts it as
+ * a disengage (applyEnd), while the server's AI flies your ship on for the enemy.
+ */
+export function lostEnd(view: PlayerView): EncounterEnd {
+  return { result: { winner: other(view.side), how: 'disengage', destroyed: [false, false], toll: [0, 0] }, hp: view.me.hp, enemyDeck: null };
 }
 
 /**

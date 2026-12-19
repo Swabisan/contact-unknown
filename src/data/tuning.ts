@@ -391,6 +391,7 @@ export const PVP = {
   onTime: 0.5, // share of unmatched jumps that end at waitMs; the rest run up to waitMs longer, as a matched player's does when the other joined later
   turnMs: 30000, // the round timer: a ship whose player hasn't committed by then commits nothing
   stepMs: 20000, // the server waits at most this long for a screen to play a step before going on
+  connectMs: 3000, // the client gives up joining the queue after this long, and plays on without the server
   think: {
     minMs: 2500, // with a server live, an NPC or ghost commits no sooner than this into the round
     maxMs: 12000, // and no later than this: a random time between, as a person takes
