@@ -1,9 +1,10 @@
 /**
- * The kit the screens around the fights share (title, ship, loot, jump, destroyed and the how-to-play
- * overlay): a scene that draws itself from a plain data object and redraws on every change, a
- * starfield behind it, labels, buttons and frames in the palette's colors, and keyboard focus
- * that reaches everything a click does (SPEC, Controls). EncounterScene keeps its own copies of
- * these for now.
+ * The screens' kit. The screens around the fights (title, ship, loot, jump, destroyed and the
+ * how-to-play overlay) extend `Screen`: a scene that draws itself from a plain data object and
+ * redraws on every change, with a starfield behind it (starfield.ts) and keyboard focus that
+ * reaches everything a click does (focus.ts; SPEC, Controls). Its drawing helpers (text, frames,
+ * buttons, hull bars and energy pips in the palette's colors) draw into any container, so the fight
+ * (EncounterScene), which keeps its cards and ships between renders and is no `Screen`, uses them too.
  *
  * A screen never decides where the run goes next: its data carries callbacks that return the
  * next screen (`Next`), and the screen only goes there.
@@ -11,13 +12,16 @@
 import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
 import { UI_TIMING, type HullClassId } from '../data/tuning';
-import { mulberry32, pick } from '../rules/rng';
+import { pick } from '../rules/rng';
 import { fill } from '../rules/words';
+import { drawFocusRing, FocusList, middleAhead } from './focus';
 import { FONT } from './icons';
 import { cyclePalette, hex, mix, P } from './palette';
+import { bob } from './motion';
 import type { Track } from './music';
 import { sfx } from './sfx';
 import { ShipArt } from './ships';
+import { Starfield, type Sky } from './starfield';
 
 export const SCREEN = { w: 1280, h: 720 };
 
@@ -37,12 +41,14 @@ type Container = Phaser.GameObjects.Container;
 
 // ── Drawing, into any container ──────────────────────────────────────
 
-export function addText(scene: Phaser.Scene, into: Container, x: number, y: number, s: string, size = 15, color = P.text, wrap?: number) {
+/** Text at (x, y): wrapped at `wrap`, and on a padded background of `bg` if given. */
+export function addText(scene: Phaser.Scene, into: Container, x: number, y: number, s: string, size = 15, color = P.text, wrap?: number, bg?: string) {
   const t = scene.add.text(x, y, s, {
     fontFamily: FONT,
     fontSize: `${size}px`,
     color,
     ...(wrap ? { wordWrap: { width: wrap } } : {}),
+    ...(bg ? { backgroundColor: bg, padding: { x: 4, y: 2 } } : {}),
   });
   into.add(t);
   return t;
@@ -68,6 +74,52 @@ export function costPips(g: Phaser.GameObjects.Graphics, x: number, y: number, n
   return n * (2 * r + 5) - 5;
 }
 
+/** How an energy pip shows: 'spend' is energy the commit being drafted will use. */
+export type PipState = 'full' | 'spend' | 'empty';
+
+/** Energy pips in `color`, `r` in radius, from (x, y) rightward: full, dimmed where the draft spends them, or an empty ring. */
+export function energyPips(g: Phaser.GameObjects.Graphics, x: number, y: number, states: PipState[], r: number, color: string) {
+  states.forEach((s, i) => {
+    const cx = x + r + i * (2 * r + 5);
+    const cy = y + r;
+    if (s === 'full') {
+      g.fillStyle(hex(color));
+      g.fillCircle(cx, cy, r);
+    } else if (s === 'spend') {
+      g.fillStyle(mix(P.panel, color, 0.35));
+      g.fillCircle(cx, cy, r);
+    } else {
+      g.lineStyle(1.5, hex(P.off));
+      g.strokeCircle(cx, cy, r - 1);
+    }
+  });
+}
+
+/** A button's face: its box in its state's colors and its label centered, with `sub` in a smaller line under it. Returns the box. */
+export function drawButton(scene: Phaser.Scene, into: Container, x: number, y: number, w: number, h: number, text: string, state: ButtonState, size: number, sub?: string) {
+  const look = {
+    idle: { fill: hex(P.button), edge: hex(P.buttonEdge), line: 1, text: P.bright },
+    on: { fill: hex(P.you), edge: hex(P.you), line: 1, text: P.ink },
+    off: { fill: hex(P.buttonOff), edge: hex(P.edge), line: 1, text: P.off },
+    main: { fill: mix(P.button, P.you, 0.25), edge: hex(P.you), line: 2, text: P.bright },
+  }[state];
+  const r = addRect(scene, into, x, y, w, h, look.fill, look.edge, look.line);
+  const t = addText(scene, into, 0, 0, text, size, look.text);
+  if (sub) {
+    const s = addText(scene, into, 0, 0, sub, 12, look.text);
+    const top = y + (h - t.height - s.height) / 2;
+    t.setPosition(x + (w - t.width) / 2, top);
+    s.setPosition(x + (w - s.width) / 2, top + t.height).setAlpha(0.8);
+  } else t.setPosition(x + (w - t.width) / 2, y + (h - t.height) / 2);
+  return r;
+}
+
+/** A hull bar: `value` of `max` in `color`. */
+export function addBar(scene: Phaser.Scene, into: Container, x: number, y: number, w: number, h: number, value: number, max: number, color: string) {
+  addRect(scene, into, x, y, w, h, hex(P.barBack), hex(P.edge));
+  if (value > 0) addRect(scene, into, x, y, (Math.min(value, max) / Math.max(1, max)) * w, h, hex(color));
+}
+
 /**
  * Where `n` boxes go in `area`: in rows of at most six, each box at most `max` in size and `gap`
  * apart, centered across the area from its top. Rows fill left to right, top to bottom.
@@ -89,79 +141,30 @@ export function grid(n: number, area: { x: number; y: number; w: number; h: numb
 
 // ── The starfield ────────────────────────────────────────────────────
 
-interface Star {
-  x: number;
-  y: number;
-  r: number;
-  alpha: number;
-  color: number;
-  depth: number;
-}
-
-/**
- * Stars drifting slowly across the whole screen, as out of the cockpit (EncounterScene), at
- * UI_TIMING.ambient.starDrift. A fixed seed, so every screen shows the same sky.
- */
-export class Starfield {
-  private readonly g: Phaser.GameObjects.Graphics;
-  private readonly back: Phaser.GameObjects.Graphics;
-  private stars: Star[] = [];
-
-  constructor(scene: Phaser.Scene) {
-    this.back = scene.add.graphics().setDepth(-2);
-    this.g = scene.add.graphics().setDepth(-1);
-    this.repaint();
-  }
-
-  /** Lay the sky out again in the palette's colors. */
-  repaint() {
-    this.back.clear();
-    this.back.fillStyle(hex(P.space));
-    this.back.fillRect(0, 0, SCREEN.w, SCREEN.h);
-    const rng = mulberry32(1977);
-    this.stars = !P.stars.length
-      ? []
-      : Array.from({ length: 220 }, () => {
-          const bright = rng() < 0.07;
-          return {
-            x: rng() * SCREEN.w,
-            y: rng() * SCREEN.h,
-            r: bright ? 1.2 + rng() * 0.8 : 0.5 + rng() * 0.6,
-            alpha: bright ? 0.6 + rng() * 0.3 : 0.12 + rng() * 0.35,
-            color: hex(pick(P.stars, rng)),
-            depth: bright ? 1 : 0.25 + rng() * 0.45,
-          };
-        });
-  }
-
-  draw(now: number) {
-    const g = this.g;
-    g.clear();
-    const drift = (now / 1000) * UI_TIMING.ambient.starDrift;
-    for (const s of this.stars) {
-      const x = (((s.x - drift * s.depth) % SCREEN.w) + SCREEN.w) % SCREEN.w;
-      g.fillStyle(s.color, s.alpha);
-      g.fillCircle(x, s.y, s.r);
-    }
-  }
-}
+/** The sky behind every screen: 220 stars over the whole screen, 7% of them large and bright, from the fight's seed. */
+const SCREEN_SKY: Sky = {
+  area: { x: 0, y: 0, w: SCREEN.w, h: SCREEN.h },
+  inset: 0,
+  depth: { space: -2, stars: -1 },
+  count: 220,
+  seed: 1977,
+  star: (rng) => {
+    const bright = rng() < 0.07;
+    return {
+      x: rng() * SCREEN.w,
+      y: rng() * SCREEN.h,
+      r: bright ? 1.2 + rng() * 0.8 : 0.5 + rng() * 0.6,
+      alpha: bright ? 0.6 + rng() * 0.3 : 0.12 + rng() * 0.35,
+      color: hex(pick(P.stars, rng)),
+      depth: bright ? 1 : 0.25 + rng() * 0.45,
+      bright,
+      phase: 0,
+    };
+  },
+  twinkle: false,
+};
 
 // ── The screen ───────────────────────────────────────────────────────
-
-interface Focusable {
-  id: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  act: () => void;
-}
-
-/** How far a ship on a screen bobs and rolls at full size, in pixels and degrees, as the enemy does in a fight. */
-const BOB = { px: 4, rollDeg: 1.2 };
-
-/** 0 → 1 → 0 once every `ms`, smoothly. */
-const wave = (now: number, ms: number, phase = 0) => 0.5 - 0.5 * Math.cos(((now / ms + phase) % 1) * Math.PI * 2);
 
 /** The scenes that open over a screen, which takes no keys while one is open: the how-to-play panel and the credits. */
 const OVERLAYS = ['help', 'credits'] as const;
@@ -178,9 +181,8 @@ const ARROWS: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowrigh
 export abstract class Screen<D extends object = object> extends Phaser.Scene {
   protected props!: D;
   protected layer!: Container;
-  protected focusId: string | null = null;
-  private focusables: Focusable[] = [];
-  private keyboardNav = false;
+  /** What Tab, the arrows and Enter reach, and which of it has the focus. */
+  protected readonly focus = new FocusList();
   private openedAt = 0;
   private stars: Starfield | null = null;
   private ships: { body: Container; art: ShipArt; y: number; scale: number }[] = [];
@@ -193,9 +195,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
 
   init(data: D) {
     this.props = data;
-    this.focusId = null;
-    this.keyboardNav = false;
-    this.focusables = [];
+    this.focus.reset();
     this.reset();
   }
 
@@ -211,7 +211,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
   create() {
     // The game loop's clock: a scene's own clock still holds the time it last ran until its first update.
     this.openedAt = this.game.loop.time;
-    this.stars = this.overlay ? null : new Starfield(this);
+    this.stars = this.overlay ? null : new Starfield(this, SCREEN_SKY);
     this.layer = this.add.container(0, 0);
     const onKey = (ev: KeyboardEvent) => this.handleKey(ev);
     const unlock = () => sfx.unlock();
@@ -232,17 +232,17 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
   update() {
     const now = this.time.now;
     this.stars?.draw(now);
-    const a = UI_TIMING.ambient;
+    const b = bob(now);
     for (const s of this.ships) {
-      s.body.y = s.y + (wave(now, a.bobMs) - 0.5) * 2 * BOB.px * s.scale;
-      s.body.angle = (wave(now, a.bobMs * 1.618, 0.3) - 0.5) * 2 * BOB.rollDeg;
+      s.body.y = s.y + b.y * s.scale;
+      s.body.angle = b.angle;
       s.art.animate(now);
     }
   }
 
   render() {
     this.layer.removeAll(true);
-    this.focusables = [];
+    this.focus.clear();
     this.ships = [];
     this.draw();
     this.drawFocus();
@@ -292,7 +292,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
     if (key === 'tab') return this.moveFocus(ev.shiftKey ? -1 : 1);
     if (ARROWS[key]) return this.moveFocusToward(...ARROWS[key]);
     if (key === 'enter') {
-      const f = this.focusables.find((x) => x.id === this.focusId);
+      const f = this.focus.current;
       if (f) return f.act();
     }
     this.onKey(key, ev);
@@ -302,54 +302,31 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
   protected onFocus(_id: string) {}
 
   /** Put the keyboard focus on `id`. */
-  protected focus(id: string) {
-    this.keyboardNav = true;
-    this.focusId = id;
+  protected focusOn(id: string) {
+    this.focus.byKey = true;
+    this.focus.id = id;
     this.onFocus(id);
     this.render();
   }
 
   private moveFocus(d: number) {
-    const n = this.focusables.length;
-    if (n === 0) return;
-    const i = this.focusables.findIndex((f) => f.id === this.focusId);
-    this.focus(this.focusables[i < 0 ? 0 : (i + d + n) % n].id);
+    const next = this.focus.step(d);
+    if (next) this.focusOn(next.id);
   }
 
-  /**
-   * The nearest focusable in a direction, judged from the middles: straight ahead counts more than
-   * off to the side. The first arrow press only shows where the focus is.
-   */
+  /** An arrow: the nearest focusable whose middle is ahead that way. The first arrow press only shows where the focus is. */
   private moveFocusToward(dx: number, dy: number) {
-    const cur = this.focusables.find((f) => f.id === this.focusId);
+    const cur = this.focus.current;
     if (!cur) return this.moveFocus(1);
-    if (!this.keyboardNav) return this.focus(cur.id);
-    const mid = (f: Focusable) => ({ x: f.x + f.w / 2, y: f.y + f.h / 2 });
-    const from = mid(cur);
-    let best: Focusable | null = null;
-    let bestScore = Infinity;
-    for (const f of this.focusables) {
-      if (f === cur) continue;
-      const to = mid(f);
-      const ahead = (to.x - from.x) * dx + (to.y - from.y) * dy;
-      if (ahead <= 4) continue;
-      const aside = Math.abs((to.x - from.x) * dy) + Math.abs((to.y - from.y) * dx);
-      const score = ahead + aside * 2;
-      if (score < bestScore) {
-        bestScore = score;
-        best = f;
-      }
-    }
-    if (best) this.focus(best.id);
+    if (!this.focus.byKey) return this.focusOn(cur.id);
+    const best = this.focus.nearest(dx, dy, middleAhead);
+    if (best) this.focusOn(best.id);
   }
 
   private drawFocus() {
-    if (!this.keyboardNav) return;
-    const f = this.focusables.find((x) => x.id === this.focusId);
-    if (!f) return;
-    const g = this.graphics();
-    g.lineStyle(3, hex(P.bright));
-    g.strokeRect(f.x - 5, f.y - 5, f.w + 10, f.h + 10);
+    if (!this.focus.byKey) return;
+    const f = this.focus.current;
+    if (f) drawFocusRing(this.graphics(), f);
   }
 
   // ── Helpers, drawing into the layer ────────────────────────────────
@@ -371,32 +348,12 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
    * does a click, unless `click` says otherwise.
    */
   protected clickable(obj: Phaser.GameObjects.Rectangle, id: string, act: () => void, click: () => void = act) {
-    this.focusables.push({ id, x: obj.x, y: obj.y, w: obj.width, h: obj.height, act });
-    obj.setInteractive({ useHandCursor: true });
-    obj.on('pointerdown', () => {
-      if (!this.ready() || this.covered()) return;
-      this.focusId = id;
-      this.keyboardNav = false;
-      queueMicrotask(click); // after Phaser finishes the input event, since it redraws
-    });
+    this.focus.clickable(obj, id, act, click, () => this.ready() && !this.covered());
   }
 
   /** A button. `sub`: a second, smaller line under its label. */
   protected button(id: string, x: number, y: number, w: number, h: number, text: string, state: ButtonState, act: () => void, size = 16, sub?: string) {
-    const look = {
-      idle: { fill: hex(P.button), edge: hex(P.buttonEdge), line: 1, text: P.bright },
-      on: { fill: hex(P.you), edge: hex(P.you), line: 1, text: P.ink },
-      off: { fill: hex(P.buttonOff), edge: hex(P.edge), line: 1, text: P.off },
-      main: { fill: mix(P.button, P.you, 0.25), edge: hex(P.you), line: 2, text: P.bright },
-    }[state];
-    const r = this.rect(x, y, w, h, look.fill, look.edge, look.line);
-    const t = this.label(0, 0, text, size, look.text);
-    if (sub) {
-      const s = this.label(0, 0, sub, 12, look.text);
-      const top = y + (h - t.height - s.height) / 2;
-      t.setPosition(x + (w - t.width) / 2, top);
-      s.setPosition(x + (w - s.width) / 2, top + t.height).setAlpha(0.8);
-    } else t.setPosition(x + (w - t.width) / 2, y + (h - t.height) / 2);
+    const r = drawButton(this, this.layer, x, y, w, h, text, state, size, sub);
     if (state !== 'off') this.clickable(r, id, act);
     return r;
   }
@@ -412,8 +369,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
 
   /** A hull bar: `value` of `max` in `color`. */
   protected bar(x: number, y: number, w: number, h: number, value: number, max: number, color: string) {
-    this.rect(x, y, w, h, hex(P.barBack), hex(P.edge));
-    if (value > 0) this.rect(x, y, (Math.min(value, max) / Math.max(1, max)) * w, h, hex(color));
+    addBar(this, this.layer, x, y, w, h, value, max, color);
   }
 
   /** The line along the bottom: the screen's own keys, then the keys every screen shares. */

@@ -72,6 +72,9 @@ const USAGE = `npm run shots -- [options]
                   first fight at the step --query step=N gives (from 0), once that step shows
   --query Q       more URL parameters: --query palette=greybox
   --settle MS     game time from reaching a turn (and pressing --keys) to its shot (default ${SETTLE_MS})
+  --during LIST   also shoot each turn in --turns this many milliseconds of game time after your commit
+                  (Space), while the round resolves on screen: --during 300,1500 adds
+                  seed-N-turn-T-at-300.png and seed-N-turn-T-at-1500.png
   --out DIR       where the PNGs go, from the checkout's root (default shots, which git ignores)
   --port N        serve on this port instead of the checkout's own (if npm run dev holds it)`;
 
@@ -85,6 +88,7 @@ const OPTIONS = {
   keys: { type: 'string', default: '' },
   query: { type: 'string', default: '' },
   settle: { type: 'string', default: String(SETTLE_MS) },
+  during: { type: 'string', default: '' },
   out: { type: 'string', default: 'shots' },
   port: { type: 'string' },
   help: { type: 'boolean', short: 'h', default: false },
@@ -128,6 +132,8 @@ function options() {
   if (values.watch && keys.length) fail('--keys plays your side, and in --watch the AI plays it.');
   if (values.screen !== undefined && !SCREENS.includes(values.screen)) fail(`--screen wants one of ${SCREENS.join(', ')}.`);
   if (values.screen !== undefined && (values.watch || keys.length)) fail('--screen opens a screen between fights; --watch and --keys play a fight.');
+  const during = [...new Set(list(values.during).map((ms) => whole('during', ms, 1)))].sort((a, b) => a - b);
+  if (during.length && (values.watch || values.screen !== undefined)) fail('--during shoots after your commit, so it plays your side: not with --watch or --screen.');
   return {
     seed: whole('seed', values.seed, 0),
     turns: [...turns].sort((a, b) => a - b),
@@ -137,6 +143,7 @@ function options() {
     keys,
     query: values.query,
     settle: Math.max(FRAME_MS, whole('settle', values.settle, 0)),
+    during,
     out: resolve(root, values.out),
     port: values.port === undefined ? undefined : whole('port', values.port, 1),
   };
@@ -536,6 +543,15 @@ async function main() {
       await settle();
       if (o.turns.includes(turn)) await shoot(`turn-${turn}`);
       if (!o.watch) await press([' ']);
+      // The round resolving on screen, at set times after the commit. The clock stands still while
+      // a shot is taken, so the turns after play the same whether or not these were shot.
+      if (!o.turns.includes(turn)) continue;
+      let since = 0;
+      for (const ms of o.during) {
+        await inPage(`(ms) => window.__shots.advance(ms)`, ms - since);
+        since = ms;
+        await shoot(`turn-${turn}-at-${ms}`);
+      }
     }
     if (o.end) throw new Error(`the encounter had not ended by turn ${MAX_TURNS}`);
   } finally {

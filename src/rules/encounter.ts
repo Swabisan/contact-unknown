@@ -15,7 +15,9 @@ import {
   type RangeIndex,
   type WeaponKind,
 } from '../data/tuning';
+import { clampRange } from './bands';
 import { firesAt, flightOf, launchDamage, lockOf } from './cards';
+import { sum } from './math';
 import { pick, shuffle, type Rng, type SeededRng } from './rng';
 import {
   SIDES,
@@ -61,9 +63,6 @@ export interface Combatant {
 
 export const EMPTY_COMMIT: Commit = { cards: [], thrust: 0, brace: false, disengage: false };
 export const NO_TACKLE: TackleEffect = { web: 0, tractor: 0, scramble: false };
-
-const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-const clampRange = (r: number): RangeIndex => Math.max(0, Math.min(2, r)) as RangeIndex;
 
 /** A random build: a hull class plus a deck from that class's core and weighted pool. */
 export function rollBuild(rng: Rng, hullClass?: HullClassId): Build {

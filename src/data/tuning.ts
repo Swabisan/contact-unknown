@@ -491,7 +491,7 @@ export const UI_TIMING = {
     fadeMs: 250, // a screen fading in from the page color
     inputDelayMs: 350, // a new screen ignores keys and clicks this long, so a press meant for the last screen doesn't choose on this one
   },
-  // Cards moving (src/client/EncounterScene.ts): dealt into your hand, lifting, flying to the
+  // Cards moving (src/client/cardTable.ts): dealt into your hand, lifting, flying to the
   // face-off in the middle of the viewport, and theirs turning face-up there at the reveal.
   cards: {
     dealMs: 320, // one card flying from your deck into your hand, or one of theirs from their ship into the face-off

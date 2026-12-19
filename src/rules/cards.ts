@@ -1,7 +1,6 @@
 /** What a card does by its type: where it fires, what it deals there, and when its shot lands. */
 import { CARDS, CARD_ORDER, TUNING, type CardDef, type CardId, type RangeIndex, type WeaponKind } from '../data/tuning';
-
-const RANGES: readonly RangeIndex[] = [0, 1, 2];
+import { RANGES } from './bands';
 
 /** How hard a weapon or Tackle card works at `range`: a weapon's kind scales its damage there (0: it can't fire). */
 export function bandFactor(c: CardDef, range: RangeIndex): number {

@@ -20,16 +20,15 @@ import {
   type RangeIndex,
   type WeaponKind,
 } from '../data/tuning';
+import { RANGES, clampRange } from '../rules/bands';
 import { bestRange, damageAt, firesAt, flightOf, landsAtOnce, launchDamage } from '../rules/cards';
 import type { CommitAnswer, Controller } from '../rules/driver';
 import { EMPTY_COMMIT, commitCost, dodgesByMove, isHeld, validateCommit } from '../rules/encounter';
+import { sum } from '../rules/math';
 import type { Rng } from '../rules/rng';
 import { maxVolley } from '../rules/threat';
 import type { Commit, Pilot, Played, PlayerView, ShotView } from '../rules/types';
 
-const RANGES: readonly RangeIndex[] = [0, 1, 2];
-const clampRange = (r: number): RangeIndex => Math.max(0, Math.min(2, r)) as RangeIndex;
-const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 /** What a ship whose energy it cannot see is likely to have: halfway between one turn's charge and the cap. */
 const TYPICAL_ENERGY = (TUNING.energyPerTurn + TUNING.energyMax) / 2;
 

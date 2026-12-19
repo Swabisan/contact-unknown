@@ -28,7 +28,7 @@ export class DestroyedScene extends Screen<DestroyedData> {
   }
 
   protected reset() {
-    this.focusId = 'btn:next';
+    this.focus.id = 'btn:next';
   }
 
   protected draw() {

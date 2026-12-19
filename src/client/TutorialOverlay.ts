@@ -13,8 +13,9 @@ import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
 import { CARDS, UI_TIMING } from '../data/tuning';
 import { fill } from '../rules/words';
+import { wave } from './motion';
 import { hex, mix, P } from './palette';
-import type { Rect } from './projection';
+import type { Rect } from './geometry';
 import { stepCard, stepTarget, type Guide, type Target } from './tutorialGuide';
 import { addRect, addText, SCREEN } from './ui';
 
@@ -32,9 +33,6 @@ export interface GuideStage {
  * `margin` from the screen's edges.
  */
 const LOOK = { depth: 6, dim: 0.76, pad: 6, w: 400, gap: 14, margin: 8, inner: 14 };
-
-/** 0 → 1 → 0 once every `ms`, smoothly. */
-const wave = (now: number, ms: number) => 0.5 - 0.5 * Math.cos(((now / ms) % 1) * Math.PI * 2);
 
 type Container = Phaser.GameObjects.Container;
 

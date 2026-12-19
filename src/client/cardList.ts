@@ -5,8 +5,9 @@
  */
 import type * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
-import { CARDS, CARD_ORDER, type CardId } from '../data/tuning';
+import { CARDS, type CardId } from '../data/tuning';
 import { counters } from '../rules/cards';
+import { countCards } from '../rules/view';
 import { fill } from '../rules/words';
 import { counterIcon, kindIcon, tackleIcon } from './icons';
 import { hex, P } from './palette';
@@ -18,13 +19,6 @@ type Container = Phaser.GameObjects.Container;
 export function kindColor(id: CardId): string | null {
   const kind = CARDS[id].kind;
   return kind ? P.kind[kind] : null;
-}
-
-/** How many of each card, in card order. */
-export function countById(cards: readonly CardId[]): { id: CardId; count: number }[] {
-  const counts = new Map<CardId, number>();
-  for (const id of cards) counts.set(id, (counts.get(id) ?? 0) + 1);
-  return CARD_ORDER.filter((id) => counts.has(id)).map((id) => ({ id, count: counts.get(id)! }));
 }
 
 /**
@@ -56,9 +50,9 @@ export function deckList(
 ) {
   const g = addGraphics(scene, into);
   const rowH = o.rowH ?? 20;
-  const counts = countById(cards);
+  const counts = countCards(cards);
   const colW = Math.min(o.colW, o.w / Math.max(1, Math.ceil(counts.length / o.rows)));
-  counts.forEach(({ id, count }, i) => {
+  counts.forEach(({ card: id, count }, i) => {
     const cx = x + Math.floor(i / o.rows) * colW;
     const cy = y + (i % o.rows) * rowH + rowH / 2;
     cardGlyph(g, id, cx + 5, cy);

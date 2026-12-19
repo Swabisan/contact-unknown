@@ -349,7 +349,7 @@ function draw(gb, db, win) {
 }
 
 // ── Sequences on the game's timings ──────────────────────────────────────────
-// Which sound a hit plays, as EncounterScene's hitSound picks it.
+// Which sound a hit plays, as choreography.ts's hitSound picks it.
 const HIT = { missile: 'hitMissile', kinetic: 'hitKinetic', energy: 'hitEnergy' };
 const KIND = { missile: 'mis', kinetic: 'kin', energy: 'en' };
 const proposed = lane => lane === 'draft' && S.strike;

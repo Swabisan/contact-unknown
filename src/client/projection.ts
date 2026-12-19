@@ -28,21 +28,12 @@ import { effectLabel, stillText } from '../rules/describe';
 import type { Forecast } from '../rules/forecast';
 import type { Landing, PlayerView, ShotView, TackleEffect } from '../rules/types';
 import { fill } from '../rules/words';
+import { bend, toward, type Point, type Rect } from './geometry';
 import { FONT, effectIcon } from './icons';
 import { hex, P } from './palette';
 
 type Container = Phaser.GameObjects.Container;
 type Graphics = Phaser.GameObjects.Graphics;
-export interface Point {
-  x: number;
-  y: number;
-}
-export interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 /** Where things are on the viewport, from the scene. */
 export interface Stage {
@@ -160,8 +151,8 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
     const from = mine ? st.launcher(e.kind) : { x: them.x, y: them.y + 10 * them.s };
     const to = mine ? { x: them.x, y: them.y } : { x: x.youAt.x + 70, y: x.youAt.y };
     if (damage <= 0) {
-      line(g, [from, lerp(from, to, 0.5)], color, true);
-      x.tags.add(lerp(from, to, 0.5), e, fill(TEXT.projection.cantFire, { band: RANGE_NAMES[x.band] }), P.off);
+      line(g, [from, toward(from, to, 0.5)], color, true);
+      x.tags.add(toward(from, to, 0.5), e, fill(TEXT.projection.cantFire, { band: RANGE_NAMES[x.band] }), P.off);
       return;
     }
     const flight = flightOf(x.c, x.band);
@@ -173,14 +164,14 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
       g.lineBetween(from.x, from.y, to.x, to.y);
       line(g, [from, to], color, false, 3);
       arrowHead(g, from, to, color);
-      mark(x, lerp(from, to, 0.5), 14, 1, shot);
+      mark(x, toward(from, to, 0.5), 14, 1, shot);
       return;
     }
     // Out to where the shot waits, then on to its target on the turn it lands.
     const wait = st.waitAt(mine, flight);
     const icon = { x: wait.x + 8 * wait.scale, y: wait.y };
-    line(g, bend(from, icon, bow, st.cx), color, false);
-    const last = bend(icon, to, bow, st.cx);
+    line(g, bowedPath(from, icon, bow, st.cx), color, false);
+    const last = bowedPath(icon, to, bow, st.cx);
     line(g, last, color, true);
     arrowHead(g, last[last.length - 2], to, color);
     mark(x, wait, 0, wait.scale, shot);
@@ -323,7 +314,7 @@ function shift(x: Ctx, from: Point & { s: number }, to: RangeIndex, color: strin
   const b = { x: ax, y: ghost.y };
   line(g, [a, b], color, dashed, 2.5);
   arrowHead(g, a, b, color);
-  x.tags.add({ x: ax + 6, y: lerp(a, b, 0.5).y }, e, words, color, 'right');
+  x.tags.add({ x: ax + 6, y: toward(a, b, 0.5).y }, e, words, color, 'right');
 }
 
 /** Where words about your sensors go: past the end of the sensors line, so the deck list's header stays clear. */
@@ -338,21 +329,16 @@ function mark(x: Ctx, at: Point, dx: number, scale: number, shot: ShotView) {
 
 // ── Strokes ───────────────────────────────────────────────────────
 
-const lerp = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-
 /** Points from a to b: straight, or bowed by `bow` of its length away from the grid's middle line. */
-function bend(a: Point, b: Point, bow: number, cx: number): Point[] {
+function bowedPath(a: Point, b: Point, bow: number, cx: number): Point[] {
   if (!bow) return [a, b];
-  const mid = lerp(a, b, 0.5);
+  const mid = toward(a, b, 0.5);
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   let nx = -(b.y - a.y) / len;
   let ny = (b.x - a.x) / len;
   if ((mid.x - cx) * nx < 0) [nx, ny] = [-nx, -ny];
   const ctrl = { x: mid.x + nx * len * bow, y: mid.y + ny * len * bow - len * bow * 0.5 };
-  return Array.from({ length: 17 }, (_, i) => {
-    const t = i / 16;
-    return { x: (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * ctrl.x + t * t * b.x, y: (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * ctrl.y + t * t * b.y };
-  });
+  return Array.from({ length: 17 }, (_, i) => bend(a, ctrl, b, i / 16));
 }
 
 /** A line through `pts`, with a faint glow under it; `dashed` for what happens on a later turn. */
@@ -377,7 +363,7 @@ function line(g: Graphics, pts: Point[], color: string, dashed: boolean, width =
     let len = Math.hypot(b.x - a.x, b.y - a.y);
     while (len > 0) {
       const step = Math.min(left, len);
-      const p = lerp(a, b, step / len);
+      const p = toward(a, b, step / len);
       if (on) g.lineBetween(a.x, a.y, p.x, p.y);
       a = p;
       len -= step;
@@ -443,7 +429,7 @@ function zigzag(g: Graphics, from: Point, to: Point, color: string) {
   const nx = -(to.y - from.y) / len;
   const ny = (to.x - from.x) / len;
   const pts = Array.from({ length: n + 1 }, (_, i) => {
-    const p = lerp(from, to, i / n);
+    const p = toward(from, to, i / n);
     const off = i === 0 || i === n ? 0 : (i % 2 ? 1 : -1) * 7;
     return { x: p.x + nx * off, y: p.y + ny * off };
   });

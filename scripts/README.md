@@ -184,7 +184,7 @@ The server checks builds against the cards, hull classes and word lists built in
 
 ## Screenshots
 
-`npm run shots -- [--seed N] [--turns 1,3,end] [--watch] [--keys 1,2] [--screen loot] [--query palette=greybox] [--settle MS] [--out DIR] [--port N]`
+`npm run shots -- [--seed N] [--turns 1,3,end] [--watch] [--keys 1,2] [--screen loot] [--query palette=greybox] [--settle MS] [--during 300,1500] [--out DIR] [--port N]`
 
 Takes PNGs of a seeded encounter at chosen turns, from main or from a slice's worktree. It starts the checkout's dev server on the checkout's port (5173 on main, 5173 + NN in slice NN's worktree) and a headless Firefox, takes the shots, and stops both. It all happens in one command, so it works in a sandboxed session, where a server the owner runs is out of reach. About 4 seconds for a few turns.
 
@@ -197,6 +197,7 @@ The pictures go to `shots/`, which git ignores: `seed-7-turn-3.png`, `watch-seed
 - `--screen NAME`: one shot of a screen between fights instead of a fight: `title`, `first` (the title before any extraction), `ship` (choosing the ship a run starts in), `loot`, `jump`, `extract` (the jump's stash step) or `destroyed`, opened with its sample data (`?screen=NAME`, src/client/sampleScreens.ts; `--query seed=N` rolls other sample decks). Or `tutorial`: the guided first fight at the step `--query step=N` names, counted from 0 (src/client/tutorialFight.ts, `TUTORIAL_STEPS`); the turns before that step's turn play by the rules alone, and its turn's earlier steps play themselves. It waits for the screen to open (for `tutorial`, for the step to show) and settle, then shoots it. It ignores `--turns`, and refuses `--watch` and `--keys`.
 - `--query`: more URL parameters, such as `palette=greybox`.
 - `--settle MS` (default 800): game time from reaching a turn to its shot. By then the reveal banner has faded, and in watch mode the AI has not committed yet. A shorter time catches an animation partway.
+- `--during LIST`: the round resolving on screen. After your commit (Space) on each turn in `--turns`, also shoot at each of these milliseconds of game time from the commit: `--during 300,1500` adds `seed-7-turn-2-at-300.png` and `seed-7-turn-2-at-1500.png`. The prompt shots miss the face-off, the effects and the cards flying, which happen between prompts; these catch them. The clock stands still while a shot is taken, so the turns after play the same with or without them. Play mode only: not with `--watch` or `--screen`.
 - `--out DIR`: another folder, from the checkout's root.
 - `--port N`: in a terminal, `npm run dev` may hold the checkout's port. The script then stops and says so, and `--port` gives it another.
 
@@ -212,7 +213,7 @@ The pictures go to `shots/`, which git ignores: `seed-7-turn-3.png`, `watch-seed
 
 Writes `lab/index.html` (git ignores `lab/`), a page for designing the sound effects. It plays every sound in `SOUNDS` as the game has it (Game) next to a copy you change (Draft): sliders for the tone and each layer (click, body, hold, drive, echo, pitch variation, damage weight, duck), a juice knob for the draft, a waveform of the two, and sequences that play a turn's sounds on the game's timings, with a switch for a proposed timing (hit sounds on the strike, hit-stop). It copies out the line of each sound you changed, to paste over that sound's line in tuning.ts. Edits are kept in the browser.
 
-The page needs no server. `sound-lab.mjs` bundles `sound-lab-game.ts` (tuning.ts's `SOUNDS` and `SYNTH`, the timings the sequences use, and `voice` from `src/client/synth.ts`) with Vite into one script inside `sound-lab.html`, so the lab plays exactly what the game plays. Each sound's description is the comment on its line in `SOUND_TABLE`, and the page says which commit it was built from. Rebuild after changing a sound, `SYNTH`, the synth or those timings. Which sound a hit plays in a sequence mirrors `hitSound` in EncounterScene.ts; change both together. The proposed hit-stop numbers are design candidates and stay in the page.
+The page needs no server. `sound-lab.mjs` bundles `sound-lab-game.ts` (tuning.ts's `SOUNDS` and `SYNTH`, the timings the sequences use, and `voice` from `src/client/synth.ts`) with Vite into one script inside `sound-lab.html`, so the lab plays exactly what the game plays. Each sound's description is the comment on its line in `SOUND_TABLE`, and the page says which commit it was built from. Rebuild after changing a sound, `SYNTH`, the synth or those timings. Which sound a hit plays in a sequence mirrors `hitSound` in `src/client/choreography.ts`; change both together. The proposed hit-stop numbers are design candidates and stay in the page.
 
 ## Slices
 

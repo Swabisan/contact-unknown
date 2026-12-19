@@ -12,8 +12,9 @@ import type * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
 import { CARDS, HULLS, type CardId, type HullClassId } from '../data/tuning';
 import type { ShipChoice } from '../rules/run';
+import { countCards } from '../rules/view';
 import { fill } from '../rules/words';
-import { cardGlyph, countById, kindColor } from './cardList';
+import { cardGlyph, kindColor } from './cardList';
 import { drawCardPanel } from './cardPanel';
 import { hex, mix, P } from './palette';
 import { addGraphics, addRect, addText, Screen, type Next } from './ui';
@@ -62,7 +63,7 @@ export class ShipScene extends Screen<ShipData> {
     const i = this.props.choices.findIndex((c) => c.build.hullClass === this.props.focus);
     this.picked = Math.max(0, i);
     this.hovered = null;
-    this.focusId = `ship:${this.picked}`;
+    this.focus.id = `ship:${this.picked}`;
   }
 
   private choice(): ShipChoice {
@@ -116,12 +117,12 @@ export class ShipScene extends Screen<ShipData> {
     const about = this.label(D.x, D.y + 62, hull.about, 14, P.text, D.w);
 
     const top = about.y + about.height + 14;
-    const counts = countById(build.cards);
+    const counts = countCards(build.cards);
     const perCol = Math.max(D.perCol, Math.ceil(counts.length / 2));
     const rowH = Math.min(D.rowH, Math.floor((BOTTOM - top) / perCol));
     this.lines = [];
     const glyphs: [CardId, number, number][] = [];
-    counts.forEach(({ id, count }, i) => {
+    counts.forEach(({ card: id, count }, i) => {
       const x = D.x + Math.floor(i / perCol) * (D.colW + 16);
       const y = top + (i % perCol) * rowH;
       const box = { x, y, w: D.colW, h: rowH - 4 };
@@ -149,7 +150,7 @@ export class ShipScene extends Screen<ShipData> {
   /** The card whose details show: the one pointed at, else the line the focus is on. */
   private shown(): CardId | null {
     if (this.hovered) return this.hovered;
-    const m = /^card:(\d+)$/.exec(this.focusId ?? '');
+    const m = /^card:(\d+)$/.exec(this.focus.id ?? '');
     return m ? (this.lines[Number(m[1])]?.id ?? null) : null;
   }
 
@@ -195,7 +196,7 @@ export class ShipScene extends Screen<ShipData> {
   }
 
   protected onKey(key: string) {
-    if (/^[1-9]$/.test(key) && Number(key) <= this.props.choices.length) this.focus(`ship:${Number(key) - 1}`);
+    if (/^[1-9]$/.test(key) && Number(key) <= this.props.choices.length) this.focusOn(`ship:${Number(key) - 1}`);
     else if (key === ' ') this.launch();
     else if (key === 'escape') this.back();
   }
