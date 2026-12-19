@@ -37,10 +37,8 @@ import {
   type Commit,
   type Encounter,
   type GameEvent,
-  type Landing,
   type NamedCard,
   type PlayerView,
-  type ShotView,
   type Side,
 } from '../rules/types';
 import { fill, joinCommas } from '../rules/words';
@@ -89,6 +87,7 @@ import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { ShipArt } from './ships';
 import { sfx } from './sfx';
 import { SensorStatic } from './sensorStatic';
+import { ShotsInFlight, beatHalo } from './shotsInFlight';
 import { Starfield } from './starfield';
 import { scriptedEnemy, tutorialAt, TUTORIAL_STEPS } from './tutorialFight';
 import { Guide, type Action, type Target } from './tutorialGuide';
@@ -113,21 +112,6 @@ interface Spot extends Rect {
   owner: Side | null;
   /** Whether its effect is projected on the viewport: not from the inspector, which covers it. */
   project: boolean;
-}
-
-/** A shot in flight, drawn on the grid: it steps one line nearer its target each turn. */
-interface ShotMark {
-  obj: Phaser.GameObjects.Container;
-  x: number; // where it sits on the grid
-  y: number;
-  scale: number;
-  card: CardId;
-  mine: boolean; // your shot, flying at the enemy
-  shot: ShotView; // the shot it shows, as of the last render
-  /** What it was drawn with: redrawn only when this changes. */
-  look: string;
-  /** The ring that pulses round a shot landing on you this turn, which update() beats; null on any other. */
-  halo: Phaser.GameObjects.Graphics | null;
 }
 
 type HitEvent = Extract<GameEvent, { type: 'hit' }>;
@@ -209,11 +193,8 @@ export class EncounterScene extends Phaser.Scene {
   private readonly sensorStatic = new SensorStatic(this); // its patches are in `layer`, set by each render
   private bandRows: { band: RangeIndex; row: Phaser.GameObjects.Container; x: number; y: number; w: number; h: number }[] = []; // each band label's details and the area that shows them, set by each render
   private bandShown = [BAND_GHOST, BAND_GHOST, BAND_GHOST]; // each band label's details' alpha now, kept across renders
-  private landingBeat = -1; // the beat of the landing pulse update() last saw
-  private tickTurn = -1; // the turn whose landing beats are being counted
-  private ticks = 0; // how many of them have ticked
   private ship!: EnemyShip;
-  private shotLayer!: Phaser.GameObjects.Container;
+  private shots!: ShotsInFlight;
   private fx!: Phaser.GameObjects.Container; // effects that play once and remove themselves
   private overlay!: Phaser.GameObjects.Container; // the result box and the focus ring, over everything
   private cardLayer!: Phaser.GameObjects.Container; // your hand and the face-off: cards that live between renders
@@ -225,9 +206,6 @@ export class EncounterScene extends Phaser.Scene {
   private rowLanded = 0; // scene time your commit reaches the face-off
   private sent: Commit | null = null; // the commit you sent, until the rules' copy comes back in the view
   private redrew = new Set<Side>(); // ships that redrew this turn, from the redraw events
-  private shots = new Map<string, ShotMark>();
-  private unlaunched: ShotMark[] = []; // new marks, unseen at the enemy ship until their launch effect sends them out
-  private landing: ShotMark[] = []; // marks whose shot landed, waiting for the hit, intercept or dodge that ends them
   private charged: { mine: boolean; card: CardId; from: Anchor }[] = []; // energy weapons that charged this turn, to fire as they hit
   private effects!: Effects;
   private salvoSide = 1; // which side of the canopy your next weapon fires from
@@ -289,7 +267,7 @@ export class EncounterScene extends Phaser.Scene {
     this.layer = this.add.container(0, 0).setDepth(0);
     this.ambient = this.add.graphics().setDepth(0.5);
     this.ship = new EnemyShip(this);
-    this.shotLayer = this.add.container(0, 0).setDepth(2);
+    this.shots = new ShotsInFlight(this, () => this.ship.at);
     this.effects = new Effects(this, 2.5, VIEW);
     this.fx = this.add.container(0, 0).setDepth(3);
     this.scrim = this.add.rectangle(VIEW.x, VIEW.y, VIEW.w, VIEW.h, hex(P.space)).setOrigin(0, 0).setDepth(3.4).setAlpha(0);
@@ -378,7 +356,7 @@ export class EncounterScene extends Phaser.Scene {
         }
         this.render();
         // Shots already in flight when a fight opens (a tutorial opened mid-script) fly to their places now.
-        if (step === 'turnStart') for (const m of this.unlaunched.splice(0)) this.flyMark(m);
+        if (step === 'turnStart') this.shots.launchAll();
         if (step === 'resolved') {
           await wait(UI_TIMING.cards.awayMs * 0.4);
           await this.playEffects(events(0), id);
@@ -404,13 +382,7 @@ export class EncounterScene extends Phaser.Scene {
 
   private resetViewport() {
     this.ship.reset();
-    for (const m of [...this.shots.values(), ...this.landing]) {
-      this.tweens.killTweensOf(m.obj);
-      m.obj.destroy();
-    }
     this.shots.clear();
-    this.unlaunched = [];
-    this.landing = [];
     this.charged = [];
     this.effects.clear();
     this.tweens.killTweensOf(this.fx.list);
@@ -523,7 +495,7 @@ export class EncounterScene extends Phaser.Scene {
   private guideArea(t: Target, v: PlayerView): Rect | null {
     const button = (id: string) => this.focus.items.find((f) => f.id === id) ?? null;
     const marks = (mine: boolean | null) =>
-      bounds([...this.shots.values()].filter((m) => mine === null || m.mine === mine).map((m) => ({ x: m.x - 4, y: m.y - 15 * m.scale, w: SHOT.w * m.scale + 8, h: 30 * m.scale })));
+      bounds(this.shots.list.filter((m) => mine === null || m.mine === mine).map((m) => ({ x: m.x - 4, y: m.y - 15 * m.scale, w: SHOT.w * m.scale + 8, h: 30 * m.scale })));
     if (typeof t === 'object') {
       const cards = this.spots.filter((s) => s.id.startsWith('card:') && s.card === t.card);
       return cards.find((s) => !this.draft.picked.has(Number(s.id.slice('card:'.length)))) ?? cards[0] ?? null;
@@ -770,25 +742,6 @@ export class EncounterScene extends Phaser.Scene {
   // ── Drawing ───────────────────────────────────────────────────────
 
   /**
-   * The first beats each turn of the pulse round a shot landing on you tick (UI_TIMING.ambient
-   * landingTicks); the rest beat silently, so it warns without nagging while you think.
-   */
-  private tickLanding(now: number) {
-    const a = UI_TIMING.ambient;
-    const turn = this.view?.turn ?? -1;
-    if (turn !== this.tickTurn) {
-      this.tickTurn = turn;
-      this.ticks = 0;
-    }
-    const n = Math.floor(now / a.landingMs);
-    if (n === this.landingBeat) return;
-    this.landingBeat = n;
-    if (this.ticks >= a.landingTicks || ![...this.shots.values()].some((m) => m.halo)) return;
-    this.ticks++;
-    this.sfx.play('incoming');
-  }
-
-  /**
    * Every frame: the combat effects, and motion that never stops: drifting stars, the bobbing
    * ship, the active band's pulse, crawling static, and the beat round a shot landing on you.
    * Also the band labels' details, shown while the pointer is over them, the details of the card
@@ -802,15 +755,12 @@ export class EncounterScene extends Phaser.Scene {
     this.guideOverlay?.update(now);
     this.showDetails(now, spot);
     this.liftCards(delta, spot);
-    const a = UI_TIMING.ambient;
     this.sky.draw(now);
     this.effects.update(now);
     this.ship.update(now);
     this.drawPulse(now);
-    const beat = (now % a.landingMs) / a.landingMs;
-    for (const m of [...this.shots.values(), ...this.landing]) m.halo?.setScale(1 + 0.7 * beat).setAlpha(0.9 * (1 - beat));
-    for (const h of this.tagHalos) h.setScale(1 + 0.7 * beat).setAlpha(0.9 * (1 - beat));
-    this.tickLanding(now);
+    this.shots.update(now, this.view?.turn ?? -1);
+    for (const h of this.tagHalos) beatHalo(h, now);
     this.sensorStatic.update(now);
   }
 
@@ -1103,7 +1053,7 @@ export class EncounterScene extends Phaser.Scene {
   /** Where things are on the viewport, for a projection. */
   private stage(v: PlayerView): Stage {
     const bottom = VIEW.y + VIEW.h;
-    const lanes = (mine: boolean, line: number) => [...this.shots.values()].filter((m) => m.mine === mine && shotLine(m.shot.landsIn, mine) === line).length;
+    const lanes = (mine: boolean, line: number) => this.shots.list.filter((m) => m.mine === mine && shotLine(m.shot.landsIn, mine) === line).length;
     return {
       view: v,
       forecast: this.fc ?? asItStands(v),
@@ -1119,7 +1069,7 @@ export class EncounterScene extends Phaser.Scene {
         const line = shotLine(flight, mine);
         return shotPlace(mine, line, lanes(mine, line), flight);
       },
-      marks: [...this.shots.values()].map((m) => ({ mine: m.mine, at: { x: m.x + 8 * m.scale, y: m.y }, scale: m.scale, shot: m.shot })),
+      marks: this.shots.list.map((m) => ({ mine: m.mine, at: { x: m.x + 8 * m.scale, y: m.y }, scale: m.scale, shot: m.shot })),
       hidden: this.hidden,
       sensors: { x: 24, y: 40, w: 420, h: 16 },
       ghostShip: (into, x, y, s) => {
@@ -1133,117 +1083,10 @@ export class EncounterScene extends Phaser.Scene {
     };
   }
 
-  /**
-   * Shots in flight, on the grid line of the turn they land. Theirs fall down the right half
-   * toward you, growing as they near: two turns out on the Long line, one on Medium, this turn on
-   * Close. Yours climb the left half toward the enemy and land from the Long line. Waiting ones
-   * step one line a turn. A new one waits unseen until its launch effect sends it out
-   * (launchMark), and a landed one waits in place for its hit, intercept or dodge (takeLanding,
-   * landOut).
-   */
+  /** The shots in flight, lit for the counters each ship holds and marked with what your draft does to them. */
   private placeShots(v: PlayerView) {
-    type Want = { shot: ShotView; mine: boolean; lit: boolean; landing: Landing | null; x: number; y: number; scale: number; look: string };
-    const want = new Map<string, Want>();
-    // Whether the ship a shot flies at holds the card that stops it: theirs once your sensors show it,
-    // or yours, not counting the cards in your draft, which are spent on the shots they stop.
-    const holds = (hand: CardId[] | null, kind: WeaponKind) => !!hand?.some((id) => counters(CARDS[id]) === kind);
     const spare = v.me.hand.filter((_, i) => !(this.pending && this.draft.picked.has(i)));
-    // What your draft does to each shot landing on you this turn, if the enemy holds still (forecast).
-    // Yours landing on them stay as they are: their draft can't be known.
-    const landings = (this.fc ?? asItStands(v)).incoming;
-    const lay = (shots: ShotView[], mine: boolean) => {
-      const seen = new Map<string, number>();
-      const lanes = [0, 0, 0];
-      shots.forEach((shot, i) => {
-        const base = `${mine ? 'out' : 'in'}:${shot.card}:${shot.damage}:${v.turn + shot.landsIn}`;
-        const n = (seen.get(base) ?? 0) + 1;
-        seen.set(base, n);
-        const line = shotLine(shot.landsIn, mine);
-        const { x, y, scale } = shotPlace(mine, line, lanes[line]++, shot.landsIn);
-        const lit = holds(mine ? v.enemy.hand : spare, CARDS[shot.card].kind!);
-        const landing = mine ? null : changed(landings[i]);
-        const look = `${paletteName()}:${shot.landsIn}:${lit}:${landing ? JSON.stringify(landing) : ''}`;
-        want.set(`${base}#${n}`, { shot, mine, lit, landing, x, y, scale, look });
-      });
-    };
-    lay(v.incoming, false);
-    lay(v.outgoing, true);
-
-    for (const [key, mark] of this.shots) {
-      if (want.has(key)) continue;
-      this.shots.delete(key);
-      this.unlaunched = this.unlaunched.filter((m) => m !== mark);
-      this.landing.push(mark);
-    }
-    for (const [key, w] of want) {
-      let mark = this.shots.get(key);
-      if (!mark) {
-        const obj = this.add.container(this.ship.at.x, this.ship.at.y).setAlpha(0);
-        this.shotLayer.add(obj);
-        mark = { obj, x: w.x, y: w.y, scale: w.scale, card: w.shot.card, mine: w.mine, shot: w.shot, look: '', halo: null };
-        this.shots.set(key, mark);
-        this.unlaunched.push(mark);
-      }
-      mark.shot = w.shot;
-      if (mark.look !== w.look) {
-        mark.obj.removeAll(true);
-        mark.halo = drawShotMark(this, mark.obj, w.shot, w.mine, w.lit, w.landing);
-        mark.look = w.look;
-      }
-      if (mark.x === w.x && mark.y === w.y && mark.scale === w.scale) continue;
-      mark.x = w.x;
-      mark.y = w.y;
-      mark.scale = w.scale;
-      if (this.unlaunched.includes(mark)) continue; // its launch flies it to the new place
-      this.tweens.killTweensOf(mark.obj);
-      this.tweens.add({ targets: mark.obj, x: w.x, y: w.y, scale: w.scale, duration: UI_TIMING.moveMs, ease: 'Sine.easeInOut' });
-    }
-  }
-
-  /** Send out the mark waiting for this card's launch, theirs or yours (`mine`); null if none waits. */
-  private launchMark(card: CardId, mine = false): ShotMark | null {
-    const i = this.unlaunched.findIndex((m) => m.card === card && m.mine === mine);
-    if (i < 0) return null;
-    const [mark] = this.unlaunched.splice(i, 1);
-    this.flyMark(mark);
-    return mark;
-  }
-
-  /** A mark flies to its place on the grid: theirs out of the enemy ship, yours up from below the canopy. */
-  private flyMark(m: ShotMark) {
-    this.tweens.killTweensOf(m.obj);
-    const from = m.mine ? { x: m.x + (SHOT.w * m.scale) / 2, y: VIEW.y + VIEW.h } : this.ship.at;
-    m.obj.setPosition(from.x, from.y).setAlpha(1).setScale(0.4 * m.scale);
-    this.tweens.add({ targets: m.obj, x: m.x, y: m.y, scale: m.scale, duration: UI_TIMING.moveMs, ease: 'Sine.easeOut' });
-  }
-
-  /**
-   * A landed mark no event called for (the shot escaped by a disengage, say) goes out of sight:
-   * theirs drops past you, yours fades toward the horizon.
-   */
-  private dropMark(m: ShotMark) {
-    const to = m.mine ? { y: HORIZON, scale: 0.4 * m.scale } : { y: GRID_BOTTOM + 30, scale: 1.6 * m.scale };
-    this.tweens.add({ targets: m.obj, ...to, alpha: 0, duration: UI_TIMING.moveMs, onComplete: () => m.obj.destroy() });
-  }
-
-  /** Take away the mark of a shot landing on you, and say where it was; null if it has none (energy lands the turn it fires). */
-  private takeLanding(card: CardId): Point | null {
-    const i = this.landing.findIndex((m) => !m.mine && m.card === card);
-    if (i < 0) return null;
-    const [mark] = this.landing.splice(i, 1);
-    this.tweens.killTweensOf(mark.obj);
-    const at = { x: mark.obj.x, y: mark.obj.y };
-    mark.obj.destroy();
-    return at;
-  }
-
-  /** Your shot lands: its mark fades where it waited on the Long line as the shot closes on the enemy. */
-  private landOut(card: CardId) {
-    const i = this.landing.findIndex((m) => m.mine && m.card === card);
-    if (i < 0) return;
-    const [mark] = this.landing.splice(i, 1);
-    this.tweens.killTweensOf(mark.obj);
-    this.tweens.add({ targets: mark.obj, alpha: 0, scale: 0.6 * mark.scale, duration: UI_TIMING.fx.arriveMs, onComplete: () => mark.obj.destroy() });
+    this.shots.place(v, spare, (this.fc ?? asItStands(v)).incoming);
   }
 
   private drawPlayer(v: PlayerView) {
@@ -1898,8 +1741,7 @@ export class EncounterScene extends Phaser.Scene {
       if (ms > 0) await wait(ms);
     }
     if (id !== this.encounterId) return;
-    for (const m of this.unlaunched.splice(0)) this.flyMark(m);
-    for (const m of this.landing.splice(0)) this.dropMark(m);
+    this.shots.settle();
     this.charged = [];
   }
 
@@ -2007,7 +1849,7 @@ export class EncounterScene extends Phaser.Scene {
     const kind = CARDS[card].kind!;
     const t = tint(P.kind[kind]);
     const f = UI_TIMING.fx;
-    this.launchMark(card, true);
+    this.shots.launch(card, true);
     if (kind === 'energy') {
       const from = fixed(this.launcher(kind));
       this.effects.charge(from, { ...t, ms: f.chargeMs });
@@ -2045,9 +1887,8 @@ export class EncounterScene extends Phaser.Scene {
     }
     const at = muzzle();
     this.effects.flash(at, { ...t, ms: f.sparkMs * 0.5, radius: 28 * at.s });
-    const mark = this.launchMark(card);
-    if (!mark) return;
-    const head = () => ({ x: mark.obj.x, y: mark.obj.y, s: 1 });
+    const head = this.shots.launch(card);
+    if (!head) return;
     const missile = kind === 'missile';
     this.effects.contrail(at, head, { ...t, smoke: missile ? smoke() : undefined, ms: UI_TIMING.moveMs * 1.4, width: missile ? 2 : 1.5 });
   }
@@ -2066,9 +1907,9 @@ export class EncounterScene extends Phaser.Scene {
       if (kind === 'energy') {
         this.effects.beam(charge ?? this.ship.anchor(), fixed(at), { ...t, ms: f.beamMs, width: beamWidth(ev.card) });
         strike();
-      } else this.closeIn(kind, ev.card, this.takeLanding(ev.card), at, strike);
+      } else this.closeIn(kind, ev.card, this.shots.take(ev.card), at, strike);
     } else {
-      this.landOut(ev.card);
+      this.shots.landOut(ev.card);
       const spot = this.ship.anchor(rand(-46, 46), rand(-12, 10));
       const strike = () => this.strikeThem(ev, spot, kind);
       if (kind === 'energy') {
@@ -2170,14 +2011,14 @@ export class EncounterScene extends Phaser.Scene {
       this.float(at.x, at.y - 24, F.moments.intercepted, 15, onYou ? P.you : P.enemy);
     };
     if (onYou) {
-      const from = this.takeLanding(card) ?? this.ship.anchor()();
+      const from = this.shots.take(card) ?? this.ship.anchor()();
       const end = toward(from, this.cockpitSpot(), short);
       this.closeIn('missile', card, from, end, () => pop(end, 1));
       for (let i = 0; i < 3; i++) {
         this.effects.tracer(this.launcher('kinetic'), fixed(end), { ...t, ms: f.arriveMs * 0.7, width: [1.6, 1], reach: 1, delay: f.arriveMs * 0.3 + (i * f.tracerGapMs) / 2 });
       }
     } else {
-      this.landOut(card);
+      this.shots.landOut(card);
       const stop = this.closeOn('missile', card, this.ship.anchor(rand(-40, 40), 0), () => pop(stop(), stop().s), short);
       for (let i = 0; i < 3; i++) {
         const from = this.ship.anchor(rand(-50, 50), rand(-10, 10))();
@@ -2192,11 +2033,11 @@ export class EncounterScene extends Phaser.Scene {
     const side = Math.random() < 0.5 ? -1 : 1;
     const say = (x: number, y: number) => this.float(x, y, F.moments.dodged, 15, onYou ? P.you : P.enemy);
     if (onYou) {
-      const from = this.takeLanding(card) ?? this.ship.anchor()();
+      const from = this.shots.take(card) ?? this.ship.anchor()();
       const past = { x: CX + side * 430, y: VIEW.y + VIEW.h - 40 };
       this.closeIn('kinetic', card, from, past, () => say(CX + 160, GRID_BOTTOM - 20));
     } else {
-      this.landOut(card);
+      this.shots.landOut(card);
       this.ship.jink(side);
       // Aimed where the ship was: beside it now, and on past.
       const past = () => {
@@ -2365,8 +2206,3 @@ const salvo = (id: CardId) => ((CARDS[id].damage ?? 0) >= SALVO.heavyAt ? 1 : SA
 const heft = (id: CardId) => ((CARDS[id].damage ?? 0) >= SALVO.heavyAt ? 1.5 : 1);
 /** An energy beam's width: wider for a harder hit. */
 const beamWidth = (id: CardId) => 2 + (CARDS[id].damage ?? 0) * 0.5;
-
-/** What the forecast says a shot landing on you does, when your draft changes it from a plain hit; null when it doesn't. */
-function changed(l: Landing | null): Landing | null {
-  return l && (l.stop || l.blocked || l.pinned) ? l : null;
-}
