@@ -4,8 +4,11 @@
  * handLayout.ts (your hand's cards) is, so the modules that draw the fight share one set of places.
  */
 import type { WeaponKind } from '../data/tuning';
+import { pick } from '../rules/rng';
 import type { Rect } from './geometry';
 import { NEARING } from './marks';
+import { hex, P } from './palette';
+import type { Sky } from './starfield';
 
 /** The cockpit viewport, on top. */
 export const VIEW: Rect = { x: 12, y: 8, w: 936, h: 400 };
@@ -32,13 +35,35 @@ export const SHIP_AT = [
   { y: 258, scale: 1.25 },
 ] as const;
 /**
- * The starfield behind the viewport: how many stars, the share drawn large and bright, and its
- * fixed seed. Each star drifts at a share of UI_TIMING.ambient.starDrift by its depth, from
- * `farthest` to 1 (the bright ones are the nearest), wrapping round inside the viewport.
+ * The starfield behind the viewport: 160 stars, 7% of them large and bright, from a fixed seed. Each
+ * drifts at a share of UI_TIMING.ambient.starDrift by its depth, from `farthest` to 1 (the bright ones
+ * are the nearest), wrapping round inside the viewport. The bright ones twinkle. Where the viewport has
+ * text (the HUD, the band labels, their hand), stars stay faint.
  */
-export const STARS = { count: 160, brightShare: 0.07, seed: 1977, farthest: 0.25 };
-/** Where the viewport has text (the HUD, the band labels, their hand), stars stay faint, so none reads as punctuation. */
-export const STAR_QUIET = { top: 58, right: 215, fade: 30 };
+const farthest = 0.25;
+export const FIGHT_SKY: Sky = {
+  area: VIEW,
+  inset: 3,
+  depth: { space: -1, stars: -1 },
+  count: 160,
+  seed: 1977,
+  star: (rng) => {
+    const bright = rng() < 0.07;
+    const depth = bright ? 1 : farthest + rng() * (0.7 - farthest);
+    return {
+      x: VIEW.x + rng() * VIEW.w,
+      y: VIEW.y + rng() * VIEW.h,
+      r: bright ? 1.2 + rng() * 0.8 : 0.5 + rng() * 0.6,
+      alpha: bright ? 0.7 + rng() * 0.3 : 0.15 + rng() * 0.45,
+      color: hex(pick(P.stars, rng)),
+      depth,
+      bright,
+      phase: rng(),
+    };
+  },
+  twinkle: true,
+  quiet: { top: 58, bottom: GRID_BOTTOM, right: VIEW.x + VIEW.w - 215, fade: 30 },
+};
 /** Your shield: an arc across the bottom of the canopy, centered below it. */
 export const CANOPY = { y: GRID_BOTTOM + 260, r: 330, from: Math.PI * 1.22, to: Math.PI * 1.78 };
 /** How far from the middle of the canopy's bottom edge each kind of your weapon fires from. */

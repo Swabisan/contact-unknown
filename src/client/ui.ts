@@ -11,7 +11,7 @@
 import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
 import { UI_TIMING, type HullClassId } from '../data/tuning';
-import { mulberry32, pick } from '../rules/rng';
+import { pick } from '../rules/rng';
 import { fill } from '../rules/words';
 import { FONT } from './icons';
 import { cyclePalette, hex, mix, P } from './palette';
@@ -19,6 +19,7 @@ import { bob } from './motion';
 import type { Track } from './music';
 import { sfx } from './sfx';
 import { ShipArt } from './ships';
+import { Starfield, type Sky } from './starfield';
 
 export const SCREEN = { w: 1280, h: 720 };
 
@@ -90,62 +91,28 @@ export function grid(n: number, area: { x: number; y: number; w: number; h: numb
 
 // ── The starfield ────────────────────────────────────────────────────
 
-interface Star {
-  x: number;
-  y: number;
-  r: number;
-  alpha: number;
-  color: number;
-  depth: number;
-}
-
-/**
- * Stars drifting slowly across the whole screen, as out of the cockpit (EncounterScene), at
- * UI_TIMING.ambient.starDrift. A fixed seed, so every screen shows the same sky.
- */
-export class Starfield {
-  private readonly g: Phaser.GameObjects.Graphics;
-  private readonly back: Phaser.GameObjects.Graphics;
-  private stars: Star[] = [];
-
-  constructor(scene: Phaser.Scene) {
-    this.back = scene.add.graphics().setDepth(-2);
-    this.g = scene.add.graphics().setDepth(-1);
-    this.repaint();
-  }
-
-  /** Lay the sky out again in the palette's colors. */
-  repaint() {
-    this.back.clear();
-    this.back.fillStyle(hex(P.space));
-    this.back.fillRect(0, 0, SCREEN.w, SCREEN.h);
-    const rng = mulberry32(1977);
-    this.stars = !P.stars.length
-      ? []
-      : Array.from({ length: 220 }, () => {
-          const bright = rng() < 0.07;
-          return {
-            x: rng() * SCREEN.w,
-            y: rng() * SCREEN.h,
-            r: bright ? 1.2 + rng() * 0.8 : 0.5 + rng() * 0.6,
-            alpha: bright ? 0.6 + rng() * 0.3 : 0.12 + rng() * 0.35,
-            color: hex(pick(P.stars, rng)),
-            depth: bright ? 1 : 0.25 + rng() * 0.45,
-          };
-        });
-  }
-
-  draw(now: number) {
-    const g = this.g;
-    g.clear();
-    const drift = (now / 1000) * UI_TIMING.ambient.starDrift;
-    for (const s of this.stars) {
-      const x = (((s.x - drift * s.depth) % SCREEN.w) + SCREEN.w) % SCREEN.w;
-      g.fillStyle(s.color, s.alpha);
-      g.fillCircle(x, s.y, s.r);
-    }
-  }
-}
+/** The sky behind every screen: 220 stars over the whole screen, 7% of them large and bright, from the fight's seed. */
+const SCREEN_SKY: Sky = {
+  area: { x: 0, y: 0, w: SCREEN.w, h: SCREEN.h },
+  inset: 0,
+  depth: { space: -2, stars: -1 },
+  count: 220,
+  seed: 1977,
+  star: (rng) => {
+    const bright = rng() < 0.07;
+    return {
+      x: rng() * SCREEN.w,
+      y: rng() * SCREEN.h,
+      r: bright ? 1.2 + rng() * 0.8 : 0.5 + rng() * 0.6,
+      alpha: bright ? 0.6 + rng() * 0.3 : 0.12 + rng() * 0.35,
+      color: hex(pick(P.stars, rng)),
+      depth: bright ? 1 : 0.25 + rng() * 0.45,
+      bright,
+      phase: 0,
+    };
+  },
+  twinkle: false,
+};
 
 // ── The screen ───────────────────────────────────────────────────────
 
@@ -206,7 +173,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
   create() {
     // The game loop's clock: a scene's own clock still holds the time it last ran until its first update.
     this.openedAt = this.game.loop.time;
-    this.stars = this.overlay ? null : new Starfield(this);
+    this.stars = this.overlay ? null : new Starfield(this, SCREEN_SKY);
     this.layer = this.add.container(0, 0);
     const onKey = (ev: KeyboardEvent) => this.handleKey(ev);
     const unlock = () => sfx.unlock();

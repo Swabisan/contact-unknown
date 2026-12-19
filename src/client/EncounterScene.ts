@@ -33,7 +33,7 @@ import { cardText, pilotTag } from '../rules/describe';
 import { runEncounter, type Controller } from '../rules/driver';
 import { EMPTY_COMMIT, commitCost, newEncounter, rollNpc, type Combatant } from '../rules/encounter';
 import { asItStands, forecast, type Forecast, type Why } from '../rules/forecast';
-import { mulberry32, pick, rngFrom } from '../rules/rng';
+import { mulberry32, rngFrom } from '../rules/rng';
 import { applyResult, newRun, nextEncounter, withGhost, type Run, type RunOutcome } from '../rules/run';
 import {
   other,
@@ -62,6 +62,7 @@ import {
   CANOPY,
   CX,
   FACEOFF,
+  FIGHT_SKY,
   GRID_BOTTOM,
   HORIZON,
   INSPECTOR,
@@ -73,8 +74,6 @@ import {
   SALVO,
   SHIP_AT,
   SHOT,
-  STAR_QUIET,
-  STARS,
   VIEW,
   halfWidth,
   shotLine,
@@ -91,6 +90,7 @@ import { bob, wave } from './motion';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import { ShipArt, shipSpan } from './ships';
 import { sfx } from './sfx';
+import { Starfield } from './starfield';
 import { scriptedEnemy, tutorialAt, TUTORIAL_STEPS } from './tutorialFight';
 import { Guide, type Action, type Target } from './tutorialGuide';
 import { TutorialOverlay } from './TutorialOverlay';
@@ -100,17 +100,6 @@ import type { Next } from './ui';
 const F = TEXT.fight;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-interface Star {
-  x: number; // where it started, before drifting
-  y: number;
-  r: number;
-  alpha: number;
-  color: number;
-  depth: number; // its share of the drift speed
-  bright: boolean;
-  phase: number; // where in its twinkle it starts
-}
 
 /** A patch of sensor static, redrawn as it crawls. Its Graphics lives in `layer`, so the next render replaces it. */
 interface StaticPatch {
@@ -234,9 +223,7 @@ export interface EncounterData {
 }
 
 export class EncounterScene extends Phaser.Scene {
-  private backdrop!: Phaser.GameObjects.Container; // space, under everything: redrawn when the palette changes
-  private starfield!: Phaser.GameObjects.Graphics; // the stars, redrawn every frame as they drift
-  private stars: Star[] = [];
+  private sky!: Starfield; // space and its stars, under everything
   private layer!: Phaser.GameObjects.Container; // redrawn on every change
   private ambient!: Phaser.GameObjects.Graphics; // the active band's pulse, redrawn every frame
   private activeBand: { y: number; color: string } | null = null; // set by each render
@@ -329,9 +316,8 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   create() {
-    this.backdrop = this.add.container(0, 0).setDepth(-1);
-    this.starfield = this.add.graphics().setDepth(-1);
-    this.drawBackdrop();
+    this.sky = new Starfield(this, FIGHT_SKY);
+    this.sky.draw(this.time.now);
     this.layer = this.add.container(0, 0).setDepth(0);
     this.ambient = this.add.graphics().setDepth(0.5);
     this.ship = this.add.container(CX, SHIP_AT[0].y).setDepth(1);
@@ -748,7 +734,8 @@ export class EncounterScene extends Phaser.Scene {
   private nextPalette() {
     const name = cyclePalette();
     this.shipLook = '';
-    this.drawBackdrop();
+    this.sky.repaint();
+    this.sky.draw(this.time.now);
     this.render();
     this.banner(`PALETTE · ${name.toUpperCase()}`);
   }
@@ -844,55 +831,6 @@ export class EncounterScene extends Phaser.Scene {
   // ── Drawing ───────────────────────────────────────────────────────
 
   /**
-   * Space out of the cockpit: the viewport's fill, and a starfield in the palette's star colors.
-   * The stars come from a fixed seed, so they are the same between palettes and encounters.
-   */
-  private drawBackdrop() {
-    this.backdrop.removeAll(true);
-    const g = this.add.graphics();
-    this.backdrop.add(g);
-    g.fillStyle(hex(P.space));
-    g.fillRect(VIEW.x, VIEW.y, VIEW.w, VIEW.h);
-    const rng = mulberry32(STARS.seed);
-    this.stars = !P.stars.length
-      ? []
-      : Array.from({ length: STARS.count }, () => {
-          const bright = rng() < STARS.brightShare;
-          const depth = bright ? 1 : STARS.farthest + rng() * (0.7 - STARS.farthest);
-          return {
-            x: VIEW.x + rng() * VIEW.w,
-            y: VIEW.y + rng() * VIEW.h,
-            r: bright ? 1.2 + rng() * 0.8 : 0.5 + rng() * 0.6,
-            alpha: bright ? 0.7 + rng() * 0.3 : 0.15 + rng() * 0.45,
-            color: hex(pick(P.stars, rng)),
-            depth,
-            bright,
-            phase: rng(),
-          };
-        });
-    this.drawStars(this.time.now);
-  }
-
-  /** The stars where their drift has taken them, wrapping round inside the viewport. */
-  private drawStars(now: number) {
-    const g = this.starfield;
-    g.clear();
-    const left = VIEW.x + 3;
-    const span = VIEW.w - 6;
-    const drift = (now / 1000) * UI_TIMING.ambient.starDrift;
-    const quietX = VIEW.x + VIEW.w - STAR_QUIET.right;
-    for (const s of this.stars) {
-      const x = left + ((((s.x - left - drift * s.depth) % span) + span) % span);
-      // 1 in the open, 0 where the viewport has text: there a star dims to half and shrinks to a plain dot.
-      const open = s.y < STAR_QUIET.top || s.y > GRID_BOTTOM ? 0 : Math.min(1, Math.max(0, (quietX - x) / STAR_QUIET.fade));
-      const twinkle = s.bright ? 0.75 + 0.25 * wave(now, UI_TIMING.ambient.twinkleMs, s.phase) : 1;
-      const r = s.bright ? 0.8 + (s.r - 0.8) * open : s.r;
-      g.fillStyle(s.color, s.alpha * twinkle * (0.5 + 0.5 * open));
-      g.fillCircle(x, s.y, r);
-    }
-  }
-
-  /**
    * The first beats each turn of the pulse round a shot landing on you tick (UI_TIMING.ambient
    * landingTicks); the rest beat silently, so it warns without nagging while you think.
    */
@@ -926,7 +864,7 @@ export class EncounterScene extends Phaser.Scene {
     this.showDetails(now, spot);
     this.liftCards(delta, spot);
     const a = UI_TIMING.ambient;
-    this.drawStars(now);
+    this.sky.draw(now);
     this.effects.update(now);
     this.shipBody.x = this.jink.x;
     const rest = bob(now);
