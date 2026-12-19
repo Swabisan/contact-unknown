@@ -11,27 +11,25 @@
  *   driver waits on the screen: then both see each step together and the round timer starts fair.
  * - A player who doesn't answer a prompt within PVP.turnMs of the round's first one commits
  *   nothing (SPEC, Turn timer). A redraw is answered with a second prompt, on the same round timer.
- * - A player whose connection drops (drop) is flown by the AI for the rest of the fight (SPEC,
- *   Disconnect): the captain of a persona from their encounter's tier, taking a person's time to
- *   commit. Nobody is told: the enemy sees the same ship fly on.
+ * - A player whose connection drops (drop) disengages (the owner, 2026-12-19: a player's ship flown
+ *   by the AI would bring a player's hull to the other's fight). Their ship commits a disengage at
+ *   its first chance, the prompt open now included, and nothing while one is blocked (a Scrambler
+ *   on it, or a toll that would take its last hull). The other player sees the enemy disengage, as
+ *   any enemy can, and the rules play it out: the shots in flight miss, and nobody wins.
  *
  * No Node here, so tests run fights between fake clients.
  */
-import { captainFor } from '../ai/captain';
-import { thinking, thinkTime } from '../ai/thinking';
 import { PVP } from '../data/tuning';
 import { EMPTY_COMMIT, newEncounter, type Combatant } from '../rules/encounter';
 import { runEncounter, type CommitAnswer, type Controller, type Step } from '../rules/driver';
 import type { PvpEntry, ToClient, ToServer } from '../rules/pvp';
-import { mulberry32, pick, rngFrom } from '../rules/rng';
-import { encounterEnd, runHull, tierAt } from '../rules/run';
+import { mulberry32, rngFrom } from '../rules/rng';
+import { encounterEnd, runHull } from '../rules/run';
 import { SIDES, type Encounter, type GameEvent, type PlayerView, type Result, type Side } from '../rules/types';
 
 export interface FightOptions {
   /** Seeds the encounter's random stream. */
   seed: number;
-  /** A person's time to commit, for the AI that takes over a dropped ship (thinkTime). Tests pass () => 0. */
-  think?: () => number;
   /** The clock, in ms. */
   now?: () => number;
 }
@@ -48,9 +46,10 @@ interface Seat {
   step: { seq: number; done: () => void } | null;
   /** The round the round timer is running for, and when it runs out. */
   round: { turn: number; ends: number } | null;
-  /** Flies the ship once the player drops. */
-  ai: Controller;
 }
+
+/** What a ship whose player dropped commits: a disengage, or nothing while one is blocked. */
+const leaving = (view: PlayerView): CommitAnswer => (view.disengage.blocked ? { ...EMPTY_COMMIT } : { ...EMPTY_COMMIT, disengage: true });
 
 const combatant = (entry: PvpEntry): Combatant => ({
   build: { hullClass: entry.hullClass, cards: [...entry.cards] },
@@ -66,19 +65,8 @@ export class PvpFight {
   /** `entries` and `send` in side order: side 0's first. */
   constructor(entries: [PvpEntry, PvpEntry], send: [(msg: ToClient) => void, (msg: ToClient) => void], options: FightOptions) {
     this.now = options.now ?? Date.now;
-    const rng = mulberry32(options.seed);
-    // The captain that flies a ship whose player drops: a persona from that player's tier, drawn before the fight begins.
-    const personas = entries.map((en) => pick(tierAt(en.encounter).personas, rng));
-    this.encounter = newEncounter([combatant(entries[0]), combatant(entries[1])], rng);
-    const shared = rngFrom(this.encounter.rng);
-    const think = options.think ?? thinkTime;
-    const seat = (s: Side): Seat => {
-      const out: Seat = { send: send[s], dropped: false, seq: 0, prompt: null, step: null, round: null, ai: null! };
-      // Its time to commit never runs past the round timer a person would have had, and with both players gone it doesn't wait.
-      const time = () => (this.seats.every((t) => t.dropped) ? 0 : Math.min(think(), Math.max(0, (out.round?.ends ?? 0) - this.now())));
-      out.ai = thinking(captainFor({ kind: 'npc', persona: personas[s] }, shared), time, this.now);
-      return out;
-    };
+    this.encounter = newEncounter([combatant(entries[0]), combatant(entries[1])], mulberry32(options.seed));
+    const seat = (s: Side): Seat => ({ send: send[s], dropped: false, seq: 0, prompt: null, step: null, round: null });
     this.seats = [seat(0), seat(1)];
   }
 
@@ -103,7 +91,7 @@ export class PvpFight {
     else if (msg.t === 'ready' && seat.step?.seq === msg.seq) seat.step.done();
   }
 
-  /** Side `side`'s player is gone: the AI flies their ship from here, the prompt open now included. */
+  /** Side `side`'s player is gone: their ship disengages at its first chance, the prompt open now included. */
   drop(side: Side) {
     const seat = this.seats[side];
     if (seat.dropped) return;
@@ -111,14 +99,14 @@ export class PvpFight {
     seat.send = () => {};
     seat.step?.done();
     const open = seat.prompt;
-    if (open) void seat.ai.commit(open.view).then(open.settle);
+    if (open) open.settle(leaving(open.view));
   }
 
-  /** The prompt for side `side`: its player's answer, nothing once the round timer runs out, or the AI's once they drop. */
+  /** The prompt for side `side`: its player's answer, nothing once the round timer runs out, or a disengage once they drop. */
   private commit(side: Side, view: PlayerView): Promise<CommitAnswer> {
     const seat = this.seats[side];
     if (seat.round?.turn !== view.turn) seat.round = { turn: view.turn, ends: this.now() + PVP.turnMs };
-    if (seat.dropped) return seat.ai.commit(view);
+    if (seat.dropped) return Promise.resolve(leaving(view));
     const ms = Math.max(0, seat.round.ends - this.now());
     const seq = seat.seq++;
     return new Promise<CommitAnswer>((resolve) => {

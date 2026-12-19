@@ -253,7 +253,7 @@ export class EncounterScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', unlock);
-      this.live?.leave(); // a live fight left before its end: the server's AI flies the ship on
+      this.live?.leave(); // a live fight left before its end: the server disengages the ship
       this.live = null;
     });
     this.startEncounter();

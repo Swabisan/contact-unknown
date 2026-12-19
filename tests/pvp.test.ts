@@ -1,8 +1,8 @@
 /**
  * Live PvP on the server (slice 22): the matching rule (src/server/match.ts), the check of what a
  * player brings (src/rules/pvp.ts), fights the server runs between fake clients
- * (src/server/pvpFight.ts: a whole fight, the hidden cards, the round timer, a redraw, the AI
- * taking over), and the lobby that ties them together (src/server/lobby.ts). No network.
+ * (src/server/pvpFight.ts: a whole fight, the hidden cards, the round timer, a redraw, a dropped
+ * player's ship disengaging), and the lobby that ties them together (src/server/lobby.ts). No network.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { npcCaptain } from '../src/ai/captain';
@@ -13,7 +13,7 @@ import { callsigns } from '../src/rules/ghost';
 import { asAnswer, asToServer, checkEntry, type PvpEntry, type ToClient } from '../src/rules/pvp';
 import { mulberry32 } from '../src/rules/rng';
 import { applyEnd, newRun, runHull, type Run } from '../src/rules/run';
-import type { PlayerView, Side } from '../src/rules/types';
+import type { PlayerView, Result, Side } from '../src/rules/types';
 import { Lobby, type Conn, type ConnEvents } from '../src/server/lobby';
 import { expire, join, leave, partnerFor, type Waiting } from '../src/server/match';
 import { PvpFight } from '../src/server/pvpFight';
@@ -120,7 +120,7 @@ class FakeClient {
 /** Two fake clients in a fight between `a` and `b`. */
 function fightOf(a: PvpEntry, b: PvpEntry, brains: [Brain, Brain], seed = 1) {
   const clients = [new FakeClient(0, brains[0]), new FakeClient(1, brains[1])] as const;
-  const fight = new PvpFight([a, b], [clients[0].receive, clients[1].receive], { seed, think: () => 0 });
+  const fight = new PvpFight([a, b], [clients[0].receive, clients[1].receive], { seed });
   for (const c of clients) c.fight = fight;
   return { fight, clients };
 }
@@ -282,25 +282,46 @@ describe('a fight the server runs', () => {
       expect(clients[1].wire.length).toBe(sent);
     });
 
-    it('lets the AI fly a ship whose player drops, to the end, telling nobody', async () => {
+    it('disengages a ship whose player drops, at its first chance: the other sees the enemy disengage and wins', async () => {
       const a = entry(41, 2);
       const b = entry(42, 2);
       const { fight, clients } = fightOf(a, b, [() => null, () => null]);
       wireCaptain(clients[0], 'rook', 41);
-      let done = false;
-      void fight.run().then(() => (done = true));
+      let result: Result | null = null;
+      void fight.run().then((r) => (result = r));
       await vi.advanceTimersByTimeAsync(0);
       expect(prompts(clients[1])).toHaveLength(1);
       const before = clients[1].wire.length;
       fight.drop(1); // with its first prompt open
-      for (let i = 0; i < 200 && !done; i++) await vi.advanceTimersByTimeAsync(PVP.stepMs);
-      expect(done).toBe(true);
+      for (let i = 0; i < 20 && !result; i++) await vi.advanceTimersByTimeAsync(PVP.stepMs);
+      expect(result).toMatchObject({ winner: 0, how: 'disengage' });
       expect(clients[1].wire.length).toBe(before);
-      const last = steps(clients[0]).at(-1)!;
-      expect(last.step).toBe('over');
-      // Side 1 kept committing, the AI flying it: it fired or moved at some point.
-      expect(steps(clients[0]).some((m) => m.events.some((ev) => ev.type === 'revealed' && ev.side === 1 && (ev.played.cards.length > 0 || ev.played.thrust !== 0)))).toBe(true);
-      expect(JSON.stringify(clients[0].wire).includes('disconnect')).toBe(false);
+      const seen = steps(clients[0]);
+      expect(seen.at(-1)!.step).toBe('over');
+      // Round 1: side 1 disengaged, and that was the end.
+      expect(seen.flatMap((m) => m.events).filter((ev) => ev.type === 'disengaged')).toEqual([expect.objectContaining({ side: 1 })]);
+      expect(seen.at(-1)!.view.turn).toBe(1);
+    });
+
+    it('commits nothing for a dropped ship that may not disengage, which can be destroyed', async () => {
+      // Its last hull would pay the toll at Long, where the fight starts.
+      expect(TUNING.disengage.toll[0]).toBeGreaterThanOrEqual(1);
+      const a = entry(43, 2);
+      const b = { ...entry(44, 2), hp: TUNING.disengage.toll[0] };
+      const { fight, clients } = fightOf(a, b, [() => null, () => null]);
+      wireCaptain(clients[0], 'rook', 43);
+      let result: Result | null = null;
+      void fight.run().then((r) => (result = r));
+      await vi.advanceTimersByTimeAsync(0);
+      fight.drop(1);
+      for (let i = 0; i < 400 && !result; i++) await vi.advanceTimersByTimeAsync(PVP.stepMs);
+      expect(result).toMatchObject({ winner: 0, how: 'hull', destroyed: [false, true] });
+      const events = steps(clients[0]).flatMap((m) => m.events);
+      expect(events.some((ev) => ev.type === 'disengaged')).toBe(false);
+      // Each round it played nothing: no card, no Thrust, no Brace.
+      const its = events.filter((ev) => ev.type === 'revealed' && ev.side === 1);
+      expect(its.length).toBeGreaterThan(0);
+      for (const ev of its) if (ev.type === 'revealed') expect(ev.played).toMatchObject({ cards: [], thrust: 0, brace: false, disengage: false });
     });
   });
 });
@@ -325,7 +346,7 @@ describe('the lobby', () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
 
-  const lobbyOf = () => new Lobby({ rng: mulberry32(9), think: () => 0 });
+  const lobbyOf = () => new Lobby({ rng: mulberry32(9) });
   const connect = (lobby: Lobby) => {
     const c = new FakeConn();
     c.events = lobby.connect(c);
@@ -405,7 +426,7 @@ describe('the lobby', () => {
     expect(gone.got).toEqual([{ t: 'queued' }]);
   });
 
-  it('hands a matched player’s ship to the AI when their connection closes, and the other plays to the end', async () => {
+  it('disengages a matched player’s ship when their connection closes, and the other’s fight ends with the enemy gone', async () => {
     const lobby = lobbyOf();
     const a = joinAs(lobby, entry(1, 2));
     const b = joinAs(lobby, entry(2, 2));
@@ -422,7 +443,9 @@ describe('the lobby', () => {
       await vi.advanceTimersByTimeAsync(1000);
     }
     expect(a.closed).toBe(true);
-    expect(a.got.filter((m) => m.t === 'step').at(-1)).toMatchObject({ step: 'over' });
+    const last = a.got.filter((m) => m.t === 'step').at(-1) as Extract<ToClient, { t: 'step' }>;
+    expect(last).toMatchObject({ step: 'over' });
+    expect(last.view.result).toMatchObject({ winner: last.view.side, how: 'disengage' });
     expect(lobby.counts).toEqual({ players: 0, waiting: 0 });
   });
 });

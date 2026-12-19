@@ -117,7 +117,7 @@ export class RemoteFight {
     this.send({ t: 'ready', seq });
   }
 
-  /** Close the connection: the server's AI flies the ship from here. */
+  /** Close the connection: the server disengages the ship at its first chance. */
   leave() {
     this.link.close();
   }

@@ -68,7 +68,7 @@ export function remoteEnd(view: PlayerView, enemyDeck: readonly CardId[] | null 
 /**
  * Your connection dropped before the fight ended (the owner, 2026-12-18): for you it ends as if you
  * had disengaged, with no toll, at the hull you last saw. No win and no loss: your run counts it as
- * a disengage (applyEnd), while the server's AI flies your ship on for the enemy.
+ * a disengage (applyEnd), and the enemy sees your ship disengage at its first chance (src/server/pvpFight.ts).
  */
 export function lostEnd(view: PlayerView): EncounterEnd {
   return { result: { winner: other(view.side), how: 'disengage', destroyed: [false, false], toll: [0, 0] }, hp: view.me.hp, enemyDeck: null };

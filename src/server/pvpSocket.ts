@@ -8,7 +8,7 @@
  *   isn't a page, and may.
  * - A message longer than PVP.server.maxMessage bytes, or a binary one, ends the connection.
  * - Each connection is pinged every PVP.server.pingMs; one that didn't answer the last ping is
- *   dropped, so a player whose network vanished leaves their ship to the AI.
+ *   dropped, so a player whose network vanished disengages from their fight.
  */
 import type { Server } from 'node:http';
 import { WebSocketServer } from 'ws';

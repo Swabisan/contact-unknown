@@ -41,7 +41,7 @@ describe('a fight over WebSockets', () => {
       res.writeHead(404, {});
       res.end();
     });
-    attachPvp(server, new Lobby({ rng: mulberry32(3), think: () => 0 }), []);
+    attachPvp(server, new Lobby({ rng: mulberry32(3) }), []);
     await new Promise<void>((done) => server.listen(0, done));
     port = (server.address() as { port: number }).port;
   });
