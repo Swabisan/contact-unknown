@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/23-split-encounter-scene
 worktree: .worktrees/23-split-encounter-scene
 port: 5196
 started: 2026-12-18
+merged: 2026-12-19
 ---
 # EncounterScene is split into modules by concern, and the fight looks and plays exactly as before
 
