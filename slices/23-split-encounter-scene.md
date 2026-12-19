@@ -1,5 +1,5 @@
 ---
-status: building
+status: review
 branch: slice/23-split-encounter-scene
 worktree: .worktrees/23-split-encounter-scene
 port: 5196
@@ -74,7 +74,65 @@ EncounterScene.ts is 3,181 lines, with 32 imports and about 75 fields. Every oth
 - **Slice 22's part 1** (the server's matching, fights and lobby) merged before this started (2dd732f) and touched no client file. Its parts 2–4 are slice 24, after this.
 
 ## Hand-back
-<Builder: what changed, how to see it (port, seed, what to look at), and the evidence.>
+**What changed.** EncounterScene.ts went from 3,181 lines to 1,155. Each move is its own commit (22 commits, the first adding the screenshot option below), and the screenshot hashes matched before each one. What stays in the scene is the slice's list: `create`, `startEncounter` and `update`; the driver wiring (`onPending`, `onEvent`), still in one place for slice 24; your input (the toggles, the keys, focus); `render()` with the viewport, your panel, the log, the result box and the card details. Where the rest went:
+
+| Moved | To | Lines |
+|---|---|---|
+| Combat choreography (`effect`, launches, `shotLands`, `closeIn`/`closeOn`, strikes, `intercepted`, `dodge`, `banner`, `float`, `flashRect`, explosions) | `choreography.ts` (`Choreography`) | 480 |
+| Card objects and the face-off (`syncHand` ... `liftCards`) | `cardTable.ts` (`CardTable`); the scene hands it each render's `HandState` and answers its `TableHost` | 625 |
+| The enemy ship (`placeShip`, `onShip`, jink, leaving, breaking up) | `enemyShip.ts` (`EnemyShip`) | 133 |
+| The shots in flight (`placeShots`, launch, land, drop, the landing tick) | `shotsInFlight.ts` (`ShotsInFlight`) | 225 |
+| `underThreat`/`heatUp` | `fightMusic.ts` (`FightMusic`), with tests | 36 |
+| The deck inspector | `inspector.ts` | 181 |
+| `card`, `miniCard`, `deckLine`, `bandRow`, `bandPair` | `cardFace.ts`; the scene's drawing redirect (`target`, `drawInto`) went with them | 163 |
+| The tutorial's wiring | `guidedFight.ts` (`GuidedFight`) | 230 |
+| The draft | `draft.ts` (`Draft`, no Phaser), with tests | 89 |
+| Sentence builders | `screenText.ts`, with tests | |
+| Sensor static | `sensorStatic.ts` (`SensorStatic`) | 73 |
+| Layout constants | `fightLayout.ts` (no Phaser), with tests | 109 |
+
+**Shared, not copied:** one `Starfield` in `starfield.ts` (ui.ts's sky and the fight's are now two `Sky` configs with their own numbers); keyboard focus in `focus.ts` (`FocusList`, `drawFocusRing`, both arrow rules); `drawButton`, `addBar`, `energyPips` and `addText`'s background in ui.ts; `wave` and `bob` in `motion.ts`. The scene still extends `Phaser.Scene`, not `Screen`, because the fight keeps objects between renders. **Defined once:** `RANGES`, `clampRange` (`src/rules/bands.ts`), `sum` (`src/rules/math.ts`), `Point`, `Rect`, `lerp`, `bend`, `toward`, `bounds`, `rand` (`geometry.ts`), `wave` (`motion.ts`), `kindColor` and `cardGlyph` (cardList.ts's), `countCards` (the rules' one; cardList's `countById` is gone), `wait` (`wait.ts`). describe.ts's `tackleText` is now `tackleLogEffect`, and the scene's became screenText's `heldText`.
+
+**Evidence.**
+- `npm run typecheck`, `npm test` (308 pass, up from 278 with the new tests for fightLayout, the fight's sentences, draft, focus and fightMusic), `npm run build` and `npm run build:server` all pass.
+- Screenshots: 284 PNGs from 31 commands, byte-identical to a baseline taken on the untouched code. The baseline was taken twice and matched itself, so the set is repeatable. The set was rerun after every move and at hand-back. I looked through the pictures: the face-off mid-round, the inspector, the tutorial's steps, the screens between fights.
+- To see the face-off and the resolution, scripts/shots.mjs gained `--during MS,MS,...` (first commit; scripts/README.md, Screenshots). After Space on each round in `--turns` it shoots `turn-T-at-MS.png` at those game-clock times after the commit.
+- The set, run in this worktree with `D=200,700,1300,2200,2900,3200,3500,4000`, each as `npm run shots -- <args>`, then `sha256sum shots/*.png`:
+  - `--seed 7 --turns 1,2,3,end --during $D`
+  - `--seed 7 --keys 1,2 --turns 1,2,3,end --during $D`
+  - `--seed 7 --keys i --turns 1`
+  - `--watch --seed 3 --turns 1,3,end`
+  - `--seed 7 --turns 1 --query palette=greybox`
+  - `--seed 1 --keys 1,2,3 --turns 1,2,3,4,5,6,7,end --during $D`
+  - `--seed 3 --keys 1,2,3 --turns 1,2,3,4,end --during $D`
+  - `--seed 5 --keys 1,2,3 --turns 1,2,3,4,5,end --during $D`
+  - `--seed 1 --keys Tab,ArrowUp --turns 1,2,3`
+  - `--seed 3 --keys ArrowRight --turns 1,2`
+  - `--seed 7 --keys e,b --turns 1,2 --during $D` (Thrust in, Brace)
+  - `--seed 7 --keys d --turns 1 --during $D` (disengage)
+  - `--seed 7 --keys r --turns 1,2 --during $D` (redraw)
+  - `--seed 1 --keys q,1 --turns 1,2 --during $D` (Thrust out)
+  - `--screen` title, first, ship, loot, jump, extract and destroyed
+  - `--screen tutorial --query step=N` for N = 0, 5, 10 ... 40, 41
+
+**What the pictures can't show, so please play it.** Run `npm run dev` in a terminal in this worktree (port 5196) and check:
+- a fight from the title through loot and jump to a second fight;
+- card details by hover and by keyboard focus, and arrows and Tab across the hand, their deck list, the inspector and the log;
+- redraw, Brace, Thrust both ways and disengage, and a commit the rules refuse coming back to your hand;
+- M, H, and under `npm run dev` P and the tuning panel;
+- sound: hits, the incoming tick, and the music heating up to the battle song (a slice worktree plays the theme in fights);
+- the tutorial from step 0 to the ship screen, and Esc out of it;
+- `?watch`.
+
+From the sandbox I can't hear the game or move a pointer, so sound and hover are unchecked beyond the code reading the same.
+
+**One judgment call.** When the enemy blows apart, its fade tween is now added just before the explosion's flash instead of just after (`EnemyShip.breakUp`). The two tween different objects, so nothing changes on screen. Every other move kept the order of drawing, tweens and random draws exactly.
 
 ## For main
-<Builder: SPEC changes you want, follow-up slices, anything you noticed outside this slice.>
+- **cardTable.ts is 625 lines,** a little over the 600 the rest of `src/` keeps. It is one concern, the cards that live between renders. The face-off (`faceOff`, `tagUnder`, `burst`, `clearFaceOff`, the row layout) could split from the hand, but both share the card objects and their flips. Worth it only if it grows.
+- **Two arrow rules** are now side by side in focus.ts: `middleAhead` (the screens) and `pastEdge` (the fight). One rule would make the keys feel the same everywhere, but it changes where an arrow lands. The owner's call.
+- **Two star rolls:** the screens' sky and the fight's draw their stars in different orders from the same seed. Unifying them would move the stars, so they stayed.
+- **Layout numbers written twice:** `GuidedFight`'s areas (energy, threat, deck list, their hand, the inspector box) repeat the coordinates the scene and inspector.ts draw at. A table of those rects in fightLayout.ts would keep them in step. That's a small follow-up with no change on screen.
+- **`wait` and `sleep`:** ai/thinking.ts keeps its own `sleep`. The AI and the server can't import the client, so a shared one would have to live in the rules.
+- **The shot set** lives only in this hand-back. If main wants it for later refactors, an npm script that runs it and writes the hashes would keep it.
+- **Slice 24** plugs in where it was meant to: `startEncounter`, `onPending` and `onEvent` are still the one place the driver meets the screen. `CardTable`, `ShotsInFlight` and `Choreography` all work from a `PlayerView` and the events, so a view from the server feeds them the same way.
