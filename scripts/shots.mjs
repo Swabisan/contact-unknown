@@ -65,6 +65,7 @@ const USAGE = `npm run shots -- [options]
                   A key that toggles (I, the inspector) flips every turn.
   --ship N        on the ship screen, pick class N (1 to 5, its number keys) before launching;
                   without it, the run launches in the class the screen picks first
+  --clean         hide the dev server's DEV tab, for pictures that go on a store page
   --screen NAME   a screen between fights instead of a fight: title, first, ship, loot, jump, extract or destroyed,
                   with its sample data (?screen=NAME); one shot, screen-NAME.png. Or tutorial: the guided
                   first fight at the step --query step=N gives (from 0), once that step shows. Or hyperspace:
@@ -91,6 +92,7 @@ const OPTIONS = {
   screen: { type: 'string' },
   keys: { type: 'string', default: '' },
   ship: { type: 'string' },
+  clean: { type: 'boolean', default: false },
   query: { type: 'string', default: '' },
   settle: { type: 'string', default: String(SETTLE_MS) },
   during: { type: 'string', default: '' },
@@ -154,6 +156,7 @@ function options() {
     screen: values.screen,
     keys,
     ship,
+    clean: values.clean,
     query: values.query,
     settle: Math.max(FRAME_MS, whole('settle', values.settle, 0)),
     during,
@@ -164,7 +167,7 @@ function options() {
 }
 
 // ── In the page ──────────────────────────────────────────────────────
-// These two run in Firefox, not Node: they are sent as source text, so they use nothing from here.
+// These run in Firefox, not Node: they are sent as source text, so they use nothing from here.
 
 /**
  * Installed before the page's own scripts. Seeds Math.random (mulberry32, as src/rules/rng.ts)
@@ -297,6 +300,15 @@ function installClock(seed, frameMs, bootLimitMs) {
   };
 }
 
+/** Hides the dev server's DEV tab (src/dev/DevPanel.ts), for pictures that go on a store page. */
+function hideDevTab() {
+  addEventListener('DOMContentLoaded', () => {
+    const style = document.createElement('style');
+    style.textContent = '#dev-tab { display: none !important; }';
+    document.head.append(style);
+  });
+}
+
 /**
  * Where the encounter screen is: 'turn' when turn `turn` is waiting for commits (for your
  * commit, outside watch mode), 'over' when the result is up, 'title' or 'ship' while the game
@@ -406,6 +418,7 @@ async function main() {
       const clock = { functionDeclaration: `() => (${installClock})(${o.seed + i}, ${FRAME_MS}, ${BOOT_LIMIT_MS})` };
       await bidi.send('script.addPreloadScript', o.seats > 1 ? { ...clock, contexts: [context] } : clock);
     }
+    if (o.clean) await bidi.send('script.addPreloadScript', { functionDeclaration: `() => (${hideDevTab})()` });
     await mkdir(o.out, { recursive: true });
     const pages = contextIds.map((context, i) => {
       const at = new URL(url);
