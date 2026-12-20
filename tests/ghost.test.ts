@@ -118,6 +118,16 @@ describe('a ghost contact', () => {
     expect(held.run.ghost).toEqual(g);
   });
 
+  it('comes for sure with meetGhost, at any encounter and any share; with no ghost held, meetGhost changes nothing', () => {
+    GHOSTS.share = 0;
+    const g = ghostOf(5);
+    const met = nextEncounter(withGhost(runBefore(1), g), { meetGhost: true });
+    expect(met.contact.pilot).toMatchObject({ kind: 'ghost', callsign: g.callsign });
+    expect(met.contact.build).toEqual({ hullClass: g.hullClass, cards: g.cards });
+    expect(met.run.ghost).toBeNull();
+    expect(nextEncounter(runBefore(1), { meetGhost: true })).toEqual(nextEncounter(runBefore(1)));
+  });
+
   it('meets the share it is given, about', () => {
     GHOSTS.share = 0.33;
     let met = 0;
