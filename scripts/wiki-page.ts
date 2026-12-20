@@ -148,7 +148,7 @@ function glossarySection(): string {
   const retired = (t: (typeof GLOSSARY)[number]) => (t.retires ?? []).map((r) => (typeof r === 'string' ? r : r.shown)).join(', ');
   return [
     '## Glossary',
-    "The one word the game uses for each mechanic, chosen by the owner; `tests/terms.test.ts` fails on a replaced word in anything the player reads. The code keeps its own names.",
+    "The one word the game uses for each mechanic; `tests/terms.test.ts` fails on a replaced word in anything the player reads. The code keeps its own names.",
     table(['Term', 'Means', 'In the code', 'Replaces'], GLOSSARY.map((t) => [`**${t.term}**`, t.means, t.code, retired(t)])),
   ].join('\n\n');
 }

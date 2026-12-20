@@ -489,7 +489,7 @@ function economyLines(): string[] {
     `    hull         ${weapons.join(' · ')}${lock ? ` · ${lock.name} +${lock.lock} per weapon (${e(lock.cost)})` : ''}`,
     `    escape       disengage tolls ${TUNING.disengage.toll.join('/')} hull at ${RANGE_NAMES.join('/')}, allowed out to ${RANGE_NAMES[TUNING.disengage.closest]}; hull stays lost for the run`,
     `    information  ${jam?.name}: the enemy's level −${jam?.jam} next turn, and its sensors fail this turn`,
-    'Across a run (SPEC; not in the game code yet, modeled here)',
+    'Across a run (modeled here; `npm run runs` plays the real run loop)',
     '  Sources',
     '    loot         enemy destroyed: pick 1 card from its deck, and the haul grows · enemy disengages: a win (streak +1) with nothing attached',
     '    streak/haul  +1 streak per win; the haul grows per win (no number yet, so counted as 1 per win)',

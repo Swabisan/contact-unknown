@@ -230,7 +230,7 @@ What a kill pays: 100 at encounter 1, ×1.3 for each encounter after, rounded.
 
 ## Glossary
 
-The one word the game uses for each mechanic, chosen by the owner; `tests/terms.test.ts` fails on a replaced word in anything the player reads. The code keeps its own names.
+The one word the game uses for each mechanic; `tests/terms.test.ts` fails on a replaced word in anything the player reads. The code keeps its own names.
 
 | Term | Means | In the code | Replaces |
 | --- | --- | --- | --- |

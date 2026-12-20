@@ -97,7 +97,7 @@ describe('the jump to a fight with a live server', () => {
     expect(data.run?.status).toBe('jump');
   });
 
-  it("lands in the run's own contact when nobody came, fought as a live fight; or as today, when the server was lost on the way", async () => {
+  it("lands in the run's own contact when nobody came, fought as a live fight; or as a local fight, when the server was lost on the way", async () => {
     for (const answer of [{ kind: 'none' }, { kind: 'offline' }] as QueueAnswer[]) {
       fake.answer = answer;
       const { interdicted, data } = await land(launch());
@@ -109,7 +109,7 @@ describe('the jump to a fight with a live server', () => {
     }
   });
 
-  it("goes straight to the fight as today with no server, or one that was down at its last check", () => {
+  it("goes straight to a local fight with no server, or one that was down at its last check", () => {
     fake.up = false;
     expect(launch().key).toBe('encounter');
     fake.on = false;

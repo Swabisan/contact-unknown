@@ -105,7 +105,7 @@ describe('a run in the ship you choose', () => {
     });
   });
 
-  it('with no class given, rolls one at random as before', () => {
+  it('with no class given, rolls one at random', () => {
     const seen = new Set<HullClassId>();
     for (let seed = 1; seed <= 40; seed++) {
       const run = newRun(NOTHING_BANKED, seed);
