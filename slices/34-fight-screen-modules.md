@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/34-fight-screen-modules
 worktree: .worktrees/34-fight-screen-modules
 port: 5207
 started: 2026-12-20
+merged: 2026-12-20
 ---
 # The fight screen's round timer and band labels live in modules of their own, and nothing is defined twice
 
