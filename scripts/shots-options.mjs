@@ -2,7 +2,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { FRAME_MS } from './shots-in-page.mjs';
+import { FRAME_MS, VIEWPORT } from './shots-in-page.mjs';
 
 /** The ship screen's classes, picked with its number keys 1 to 5 (--ship). */
 const SHIP_CLASSES = 5;
@@ -40,10 +40,13 @@ const USAGE = `npm run shots -- [options]
   --keys LIST     your play, pressed at every prompt before Space, comma- or space-separated:
                   one character (1, q, i) or ${Object.keys(KEY_CODES).join(', ')}.
                   --keys 1,2 plays your first two cards each turn, when you can pay for them.
-                  A key that toggles (I, the inspector) flips every turn.
+                  A key that toggles (I, the inspector) flips every turn. On a --screen, they are
+                  pressed once it has settled, and it settles again before its shot: --keys h.
   --keys-at T:LIST
                   keys pressed at turn T alone, after --keys: --keys-at 3:1,2 plays your first two
                   cards at turn 3 and at no other. Give it again for another turn.
+  --point X,Y     after the keys, move the pointer to X,Y on the ${VIEWPORT.width}×${VIEWPORT.height} page, to point at
+                  a card: at every prompt in a fight, once on a --screen
   --ship N        on the ship screen, pick class N (1 to 5, its number keys) before launching;
                   without it, the run launches in the class the screen picks first
   --clean         hide the dev server's DEV tab, for pictures that go on a store page
@@ -75,6 +78,7 @@ const OPTIONS = {
   screen: { type: 'string' },
   keys: { type: 'string', default: '' },
   'keys-at': { type: 'string', multiple: true, default: [] },
+  point: { type: 'string' },
   ship: { type: 'string' },
   clean: { type: 'boolean', default: false },
   query: { type: 'string', multiple: true, default: [] },
@@ -101,6 +105,13 @@ export function options() {
     console.log(USAGE);
     process.exit(0);
   }
+  /** A spot on the page, as --point takes it: X,Y in its pixels. */
+  const spot = (text) => {
+    const [x, y] = text.split(',').map(Number);
+    const on = (n, size) => Number.isInteger(n) && n >= 0 && n < size;
+    if (!on(x, VIEWPORT.width) || !on(y, VIEWPORT.height)) fail(`--point wants X,Y on the ${VIEWPORT.width}×${VIEWPORT.height} page, not "${text}".`);
+    return { x, y };
+  };
   const whole = (name, text, min) => {
     const n = Number(text);
     if (!Number.isInteger(n) || n < min) fail(`--${name} wants a whole number from ${min}, not "${text}".`);
@@ -134,13 +145,14 @@ export function options() {
     keysAt.set(turn, [...(keysAt.get(turn) ?? []), ...keyList('keys-at', at[2])]);
   }
   const played = [keys, ...keysAt.values()].flat();
-  if (played.includes(' ')) fail('--keys, --keys-at: leave Space out; the script presses it after your keys to commit.');
+  if (values.screen === undefined && played.includes(' ')) fail('--keys, --keys-at: leave Space out; the script presses it after your keys to commit.');
   if (values.watch && played.length) fail('--keys and --keys-at play your side, and in --watch the AI plays it.');
   const lastShot = Math.max(...turns);
   const late = [...keysAt.keys()].filter((t) => !end && t > lastShot);
   if (late.length) fail(`--keys-at ${late.join(', ')}: past the last turn shot (${lastShot}), so it would change no picture.`);
   if (values.screen !== undefined && !SCREENS.includes(values.screen)) fail(`--screen wants one of ${SCREENS.join(', ')}.`);
-  if (values.screen !== undefined && (values.watch || played.length)) fail('--screen opens a screen between fights; --watch, --keys and --keys-at play a fight.');
+  if (values.screen !== undefined && (values.watch || keysAt.size)) fail('--screen opens a screen between fights; --watch and --keys-at play a fight.');
+  const point = values.point === undefined ? undefined : spot(values.point);
   const ship = values.ship === undefined ? undefined : whole('ship', values.ship, 1);
   if (ship > SHIP_CLASSES) fail(`--ship wants 1 to ${SHIP_CLASSES}, the ship screen's number keys.`);
   if (ship !== undefined && (values.watch || values.screen !== undefined)) fail('--ship picks the class a run launches in: not with --watch or --screen.');
@@ -157,6 +169,7 @@ export function options() {
     screen: values.screen,
     keys,
     keysAt,
+    point,
     ship,
     clean: values.clean,
     query,

@@ -136,6 +136,11 @@ async function main() {
       const at = await page.inPage(`(limit) => window.__shots.until(${ready}, limit)`, TURN_LIMIT_MS);
       if (at === 'timeout') throw new Error(`the ${o.screen} screen did not open in ${TURN_LIMIT_MS / 1000} s of game time`);
       await page.settle();
+      if (o.keys.length || o.point) {
+        // Past the screen's input delay, so the keys reach it; then it settles again.
+        await page.input(o.keys);
+        await page.settle();
+      }
       await page.shoot();
       return;
     }
@@ -185,6 +190,16 @@ function pageIn(bidi, context, o, seat, url) {
     ]);
     await bidi.send('input.performActions', { context, actions: [{ type: 'key', id: 'keyboard', actions }] });
   };
+  /** Your input: press `keys`, then move the pointer to --point, by way of the corner so it always arrives there anew. */
+  const input = async (keys) => {
+    await press(keys);
+    if (!o.point) return;
+    const actions = [
+      { type: 'pointerMove', x: 0, y: 0 },
+      { type: 'pointerMove', ...o.point },
+    ];
+    await bidi.send('input.performActions', { context, actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions }] });
+  };
   const settle = () => inPage(`(ms) => window.__shots.advance(ms)`, o.settle);
   /** Shoot the page as it is now; `moment` names a fight's turn or end, and a screen has none. */
   const shoot = async (moment) => {
@@ -194,7 +209,7 @@ function pageIn(bidi, context, o, seat, url) {
     await writeFile(file, Buffer.from(data, 'base64'));
     console.log(relative(process.cwd(), file));
   };
-  return { context, url, inPage, press, settle, shoot };
+  return { context, url, inPage, press, input, settle, shoot };
 }
 
 /**
@@ -203,7 +218,7 @@ function pageIn(bidi, context, o, seat, url) {
  * In a live fight (--seats 2), the end is followed on to the screen the run goes to next.
  */
 async function playFight(page, o) {
-  const { inPage, press, settle, shoot } = page;
+  const { inPage, press, input, settle, shoot } = page;
   // A live fight waits on the other seat and the server, in real time, while this page's clock runs on.
   const limit = o.seats > 1 ? LIVE_LIMIT_MS : TURN_LIMIT_MS;
   const last = o.end ? MAX_TURNS : o.turns.at(-1);
@@ -241,7 +256,7 @@ async function playFight(page, o) {
       }
       return;
     }
-    await press([...o.keys, ...(o.keysAt.get(turn) ?? [])]);
+    await input([...o.keys, ...(o.keysAt.get(turn) ?? [])]);
     await settle();
     if (o.turns.includes(turn)) await shoot(`turn-${turn}`);
     if (!o.watch) await press([' ']);
