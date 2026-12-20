@@ -1,7 +1,7 @@
 /**
  * Headless Firefox driven over WebDriver BiDi with Node's own WebSocket, so a script needs no npm
  * dependency for it: start it with a throwaway profile, send it commands, close it.
- * scripts/shots.mjs uses it.
+ * scripts/shots.mjs and promo/build.mjs use it.
  */
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -70,6 +70,10 @@ const PREFS = [
   ['app.update.disabledForTesting', true],
   ['datareporting.policy.dataSubmissionEnabled', false],
   ['toolkit.telemetry.reportingpolicy.firstRun', false],
+  // Fingerprinting protection adds noise to what a page reads back from its canvas: off, so a page
+  // that draws a picture and hands it back (promo/render) gives the same picture every time.
+  ['privacy.baselineFingerprintingProtection', false],
+  ['privacy.fingerprintingProtection', false],
 ];
 
 /**

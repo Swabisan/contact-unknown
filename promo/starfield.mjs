@@ -1,4 +1,4 @@
-// The game's starfield as a PNG: the sky every screen draws (src/client/ui.ts, Starfield.repaint),
+// The game's starfield as a PNG: the sky the title and the screens between fights draw (SCREEN_SKY in src/client/ui.ts),
 // seed 1977, in the Dusk palette's star colors on its space color. At 1920x1080 it is the game's own
 // 1280x720 sky at 1.5x; at other sizes it keeps that density and star size. Stars that cross an edge
 // wrap to the other side, so the picture tiles seamlessly.

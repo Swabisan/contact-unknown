@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Social card</title>
+    <style>
+      html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: var(--space); }
+      body { position: relative; font-family: var(--font); }
+      /* The fight from screenshot 01, fading out to the left behind the words and at the bottom. */
+      .fight {
+        position: absolute; left: 440px; top: 0; width: 760px; height: 630px; overflow: hidden;
+        mask-image: linear-gradient(to right, transparent 40px, #000 210px), linear-gradient(to bottom, #000 520px, transparent 630px);
+        mask-composite: intersect;
+      }
+      .fight img { position: absolute; left: -190px; top: -62px; width: 1280px; height: 720px; }
+      .words { position: absolute; left: 56px; top: 150px; width: 400px; }
+      h1 { margin: 0; font-size: 62px; line-height: 72px; font-weight: 400; color: var(--text); white-space: pre-line; }
+      .rule { width: 80px; height: 3px; background: var(--you); margin: 30px 0 28px; }
+      p { margin: 0; font-size: 20px; line-height: 32px; color: color-mix(in srgb, var(--text), var(--dim)); }
+    </style>
+  </head>
+  <body>
+    <div class="fight"><img src="../screenshots/01-close-their-laser.png" alt="" /></div>
+    <div class="words">
+      <h1 id="title"></h1>
+      <div class="rule"></div>
+      <p id="pitch"></p>
+    </div>
+    <script type="module" src="./social.ts"></script>
+  </body>
+</html>

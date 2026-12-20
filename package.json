@@ -20,6 +20,7 @@
     "runs": "node scripts/runs.mjs",
     "wiki": "node scripts/wiki.mjs",
     "shots": "node scripts/shots.mjs",
+    "promo": "node promo/build.mjs",
     "sound-lab": "node scripts/sound-lab.mjs",
     "slice:list": "node scripts/slice.mjs list",
     "slice:start": "node scripts/slice.mjs start",
