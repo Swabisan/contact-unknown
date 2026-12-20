@@ -203,7 +203,7 @@ export const TEXT = {
       stopped: 'Point Defense shot down their missile, and your move dodged their slug.',
       webbed: "The Web landed. Next round their Thrust costs more, and their moves won't dodge your kinetic shots.",
       // Turn 4, at Medium.
-      deckList: 'At {band} your sensors show their deck list.',
+      deckList: 'At {band} your sensors show their deck list and hull.',
       closeIn: 'Their slug lands this round. Thrust in again: you dodge it, and close the range.',
       lance: 'Energy weapons hit hardest at Close and land at once. Play the {card}.',
       pinned: 'They moved, but the Web held them: your Railgun hit.',
