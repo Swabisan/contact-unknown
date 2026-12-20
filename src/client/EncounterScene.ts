@@ -8,16 +8,7 @@ import * as Phaser from 'phaser';
 import { captainFor } from '../ai/captain';
 import { thinking } from '../ai/thinking';
 import { TEXT } from '../data/text';
-import {
-  CARDS,
-  HULLS,
-  RANGE_NAMES,
-  TUNING,
-  UI_TIMING,
-  WEAPON_KINDS,
-  type CardId,
-  type RangeIndex,
-} from '../data/tuning';
+import { CARDS, HULLS, RANGE_NAMES, TUNING, UI_TIMING, type CardId } from '../data/tuning';
 import { pilotTag } from '../rules/describe';
 import { runEncounter, type Controller, type Step } from '../rules/driver';
 import { EMPTY_COMMIT, commitCost, newEncounter, rollNpc, type Combatant } from '../rules/encounter';
@@ -35,6 +26,7 @@ import {
 } from '../rules/types';
 import { fill } from '../rules/words';
 import { loadBanked } from './bankedStore';
+import { BandLabels } from './bandLabels';
 import { drawDeckLine, drawMiniCard } from './cardFace';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
 import { CardTable } from './cardTable';
@@ -43,7 +35,6 @@ import { Draft } from './draft';
 import { EnemyShip } from './enemyShip';
 import {
   AREA,
-  BAND_GHOST,
   BAND_Y,
   CANOPY,
   CX,
@@ -68,7 +59,7 @@ import type { Rect } from './geometry';
 import { ghosts } from './ghosts';
 import { GuidedFight } from './guidedFight';
 import { HAND } from './handLayout';
-import { bandBox, bandIcon, kindIcon, meter, runIcon, tackleIcon } from './icons';
+import { bandBox } from './icons';
 import { drawInspector } from './inspector';
 import { LocalController, type Pending } from './LocalController';
 import { drawShotMark } from './marks';
@@ -131,8 +122,7 @@ export class EncounterScene extends Phaser.Scene {
   private ambient!: Phaser.GameObjects.Graphics; // the active band's pulse, redrawn every frame
   private activeBand: { y: number; color: string } | null = null; // set by each render
   private readonly sensorStatic = new SensorStatic(this); // its patches are in `layer`, set by each render
-  private bandRows: { band: RangeIndex; row: Phaser.GameObjects.Container; x: number; y: number; w: number; h: number }[] = []; // each band label's details and the area that shows them, set by each render
-  private bandShown = [BAND_GHOST, BAND_GHOST, BAND_GHOST]; // each band label's details' alpha now, kept across renders
+  private readonly bands = new BandLabels(this); // the range bands' labels, drawn by each render
   private ship!: EnemyShip;
   private shots!: ShotsInFlight;
   private overlay!: Phaser.GameObjects.Container; // the result box and the focus ring, over everything
@@ -671,7 +661,7 @@ export class EncounterScene extends Phaser.Scene {
   /** Every frame: the combat effects, the ambient motion, the band labels' details, the card details and the lifting cards. */
   update(_time: number, delta: number) {
     const now = this.time.now;
-    this.revealBands(delta);
+    this.bands.update(delta, this.input.isOver && !this.inspecting ? this.input.activePointer : null);
     const spot = this.detailSpot();
     this.guided?.hover(spot && spot.owner === this.view?.side && spot.id.startsWith('card:') ? spot.card : null);
     this.guided?.update(now);
@@ -722,7 +712,7 @@ export class EncounterScene extends Phaser.Scene {
     this.renders++;
     this.sensorStatic.clear();
     this.timer.clear();
-    this.bandRows = [];
+    this.bands.clear();
     this.activeBand = null;
     this.resultBox = null;
     this.cameras.main.setBackgroundColor(P.page);
@@ -772,8 +762,8 @@ export class EncounterScene extends Phaser.Scene {
       g.lineStyle(on ? 2 : 1, on ? hex(P.range) : mix(P.space, P.range, 0.35));
       g.lineBetween(CX - halfWidth(y), y, CX + halfWidth(y), y);
       if (on) this.activeBand = { y, color: P.range };
-      this.bandLabel(r as RangeIndex, y, on);
     });
+    this.bands.draw(this.layer, v.range);
 
     // HUD: who it is, its hull, the threat, in the enemy's color from the first round; pink is for what sensors show.
     const hull = e.hullClass ? HULLS[e.hullClass] : null;
@@ -852,57 +842,6 @@ export class EncounterScene extends Phaser.Scene {
     arrow.setX(x + was.width + 6);
     is.setX(arrow.x + arrow.width + 10);
     bandBox(this.graphics(), is.x - 5, is.y - 1, is.width + 10, is.height + 2, hex(P.bright), { dashed: true, radius: 3 });
-  }
-
-  /**
-   * A band's label at the end of its grid line, with its details: each weapon kind's strength there, Tackle's
-   * reach and the disengage toll, in fixed slots so rows line up. The details stay faint until pointed at.
-   */
-  private bandLabel(r: RangeIndex, y: number, on: boolean) {
-    const right = VIEW.x + VIEW.w - 10;
-    const ink = (c: string) => (on ? hex(c) : mix(P.space, c, 0.5));
-    const name = this.label(0, y - 36, RANGE_NAMES[r].toUpperCase(), 13, on ? P.bright : P.dim);
-    name.setX(right - name.width);
-    bandIcon(this.graphics(), r, right - name.width - 14, y - 28, 16, ink(on ? P.range : P.dim));
-
-    // The details, right to left: the toll, Tackle, then the kinds.
-    const row = this.add.container(0, 0).setAlpha(this.bandShown[r]);
-    this.layer.add(row);
-    const g = this.add.graphics();
-    row.add(g);
-    const cy = y - 12;
-    let x = right;
-    const run = r <= TUNING.disengage.closest;
-    if (run) {
-      const toll = this.label(0, cy - 8, fill(F.toll, { toll: TUNING.disengage.toll[r] }), 12, on ? P.text : P.dim, undefined, undefined, row);
-      toll.setX(right - toll.width);
-    }
-    x -= 18;
-    runIcon(g, x - 6, cy, 12, ink(P.text), 1, !run);
-    x -= 12 + 10;
-    if (TUNING.tackle.ranges.includes(r)) tackleIcon(g, x - 7, cy, 14, ink(P.text));
-    x -= 14 + 10;
-    for (const k of [...WEAPON_KINDS].reverse()) {
-      meter(g, x - 22, cy - 3, 22, 6, TUNING.weapons[k].bands[r], ink(P.kind[k]));
-      kindIcon(g, k, x - 22 - 9, cy, 11, ink(P.kind[k]));
-      x -= 22 + 3 + 11 + 9;
-    }
-    // The area that shows them: the whole label, from the last kind's icon to the viewport's edge, down to the band's line.
-    const left = x + 4;
-    this.bandRows.push({ band: r, row, x: left, y: y - 40, w: VIEW.x + VIEW.w - left, h: 44 });
-  }
-
-  /** Fades each band label's details in while pointed at, and out after, unless the inspector covers them. */
-  private revealBands(delta: number) {
-    const p = this.input.activePointer;
-    const step = ((1 - BAND_GHOST) * delta) / UI_TIMING.bandHoverMs;
-    for (const b of this.bandRows) {
-      const over = this.input.isOver && !this.inspecting && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
-      const to = over ? 1 : BAND_GHOST;
-      const now = this.bandShown[b.band];
-      this.bandShown[b.band] = now < to ? Math.min(to, now + step) : Math.max(to, now - step);
-      b.row.setAlpha(this.bandShown[b.band]);
-    }
   }
 
   // ── Card details ──────────────────────────────────────────────────
