@@ -1,16 +1,10 @@
 /**
  * Screenshots of the running game in a known state: `npm run shots -- --seed 7 --turns 1,3,end`.
+ * Starts this checkout's dev server and a headless Firefox, driven over WebDriver BiDi with Node's own
+ * WebSocket, plays a seeded encounter and saves a PNG at each chosen turn. scripts/README.md has the options.
  *
- * Starts this checkout's Vite dev server (on its port: 5173 on main, 5173 + NN in slice NN's
- * worktree) and a headless Firefox, plays a seeded encounter, saves a PNG at each chosen turn,
- * and stops both. Plain Node: it drives Firefox over WebDriver BiDi with Node's own WebSocket,
- * so it needs no npm dependency beyond Vite.
- *
- * The same seed gives the same pictures because the page runs on a game clock this script
- * drives: Math.random is seeded, and performance.now, Date.now, requestAnimationFrame and the
- * timers all read that clock. It moves one fixed frame at a time and stands still while this
- * script acts or the page loads, so the frame a picture is taken on never depends on how fast
- * the machine is. scripts/README.md has the options.
+ * The same seed gives the same pictures: the page runs on a game clock this script steps one frame at a
+ * time, with Math.random seeded, so the frame a picture is taken on never depends on the machine's speed.
  */
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';

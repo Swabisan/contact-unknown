@@ -1,15 +1,9 @@
 /**
- * Economy simulation, run by `npm run economy` (scripts/economy.mjs loads this file).
+ * Economy simulation, run by `npm run economy`. A good and a bad player each play a run loop, modelled
+ * here, for a set stretch of real time, many times over; the report lists the economy's sources and sinks
+ * and when each player first gains each thing a run offers.
  *
- * A player who plays well and one who plays badly each play the run loop for a set
- * stretch of real time, many times over. The report lists the economy's sources and
- * sinks, says when each player first gains each thing a run offers, and measures
- * where each one runs out of things to do.
- *
- * Every game number comes from src/data/tuning.ts, so rerun this after changing them.
- * The run loop (streak, haul, loot, extraction, stash) is not in the game code yet; this
- * file models it from SPEC.md (Run, Goal). PACE and PLAYERS describe the simulated people,
- * not the game, so they live here and not in tuning.ts.
+ * Game numbers come from tuning.ts. PACE and PLAYERS describe the simulated people, so they live here.
  */
 import { enemyHull, npcCaptain, preferredRange } from '../src/ai/captain';
 import {
@@ -117,11 +111,8 @@ function sampleHands(deck: () => CardId[], n: number, rng: Rng): CardId[][] {
 // The two players. Each sees only its PlayerView, like a person at the screen.
 
 /**
- * Plays well: tries every allowed commit and keeps the best by expected damage dealt and
- * blocked, energy carried over and range position. It has learned the AI's habit of moving
- * toward the range its deck likes (SPEC, AI: habits are tells), counts the enemy's energy from
- * what it reveals, disengages only when the damage landing this turn that it can see or bound
- * would kill it, and extracts at a target streak or when the run is worn down.
+ * Plays well: keeps the best of every allowed commit, expects the AI to move toward the range its deck
+ * likes, disengages only when what lands this turn would kill it, and extracts at a target streak or when worn down.
  */
 class GoodPlayer implements Controller {
   private enemyEnergy = 0;
@@ -232,7 +223,7 @@ class BadPlayer implements Controller {
 type Kind = 'good' | 'bad';
 
 // ---------------------------------------------------------------------------
-// One session: the run loop from SPEC.md, played for a set number of seconds.
+// One session: the run loop, played for a set number of seconds.
 
 const MILESTONES = [
   ['win', 'first win (streak 1; the haul starts)'],
@@ -296,7 +287,7 @@ interface Session {
 interface RunState {
   hullClass: HullClassId;
   deck: CardId[];
-  hull: number; // nothing repairs it during a run (SPEC, Attrition)
+  hull: number; // nothing repairs it during a run
   streak: number;
   haul: number;
 }
@@ -418,12 +409,11 @@ async function playSession(kind: Kind, seed: number, limitSec: number): Promise<
       continue;
     } else if (result.winner === 0) {
       const enemyDeck = buildList(e.ships[1]);
-      // SPEC: a hull win picks 1 card from the loser's deck (the code does not do this yet).
-      // What a forced disengage pays the winner is still open, so it loots nothing here.
+      // A kill picks one card from the loser's deck; a forced disengage loots nothing.
       const loot = result.how === 'hull' ? [kind === 'good' ? bestCard(enemyDeck) : pick(enemyDeck, mind)] : [];
       run.deck.push(...loot);
       run.streak++;
-      if (result.how === 'hull') run.haul++; // a forced disengage is a win with nothing attached (SPEC, 2026-12-15)
+      if (result.how === 'hull') run.haul++; // a forced disengage is a win with nothing attached
       s.wins++;
       s.looted.push(...loot);
       if (loot.length) s.lootedWins++;

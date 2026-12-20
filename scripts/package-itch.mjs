@@ -3,7 +3,7 @@
  * Run it with `npm run package`, which builds first.
  * Writes release/<name>-<version>.zip. Each run takes the next patch version past both
  * package.json's and the newest zip's in release/, so no package overwrites another, and writes
- * it to package.json and package-lock.json for the owner to commit. `npm run package -- --again`
+ * it to package.json and package-lock.json, ready to commit. `npm run package -- --again`
  * repackages package.json's version instead, overwriting its zip. Uses only Node, so it needs no zip tool.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
