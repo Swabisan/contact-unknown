@@ -1,9 +1,6 @@
 /**
- * What outlasts a run, the best score and the stash (Banked in src/rules/run.ts), and your callsign
- * (slice 14), kept in the browser under one localStorage key (SPEC, Goal), with the hull class you
- * flew last beside them, which the ship screen focuses first and which changes no rule, and where
- * you stand on the guided first fight (slice 18). The run in progress is not saved: a reload starts
- * a new one (LATER.md: saving a run in progress).
+ * What outlasts a run, under one localStorage key: the best score and stash, your callsign, the class
+ * you last flew and the tutorial's state. A run in progress isn't saved: a reload starts a new one.
  */
 import { CARDS, HULLS, type CardId, type HullClassId } from '../data/tuning';
 import { isCallsign, rollCallsign } from '../rules/ghost';
@@ -55,10 +52,7 @@ export function saveLastClass(hullClass: HullClassId) {
 
 const roll = (not?: string) => rollCallsign(mulberry32((Math.random() * 2 ** 32) >>> 0), not);
 
-/**
- * Your callsign: the saved one, or a new one from the word lists, saved, when there is none or the
- * lists no longer make it (src/rules/ghost.ts).
- */
+/** Your callsign: the saved one, or a new one, saved, when there is none or the word lists no longer make it. */
 export function loadCallsign(): string {
   const saved = stored().callsign;
   if (isCallsign(saved)) return saved;
@@ -89,9 +83,8 @@ export function saveTutorial(seen: Exclude<TutorialSeen, null>) {
 }
 
 /**
- * A first launch, which offers the tutorial before the first run: it was never offered, and no run
- * has left anything saved (a best score, a stash, a class launched in). The callsign doesn't count:
- * the title saves one the first time it opens.
+ * Whether this is a first launch, which offers the tutorial: it was never offered and no run left a
+ * record. The callsign doesn't count, since the title saves one on first opening.
  */
 export function firstLaunch(): boolean {
   const saved = stored();

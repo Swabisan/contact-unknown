@@ -1,10 +1,7 @@
 /** Seeded random numbers so tests and replays are repeatable. */
 export type Rng = () => number;
 
-/**
- * Where a random stream has got to, as plain data, so it can sit inside saved state
- * (Encounter.rng). mulberry32 advances `counter` by a fixed step on every draw.
- */
+/** Where a random stream has got to, as plain data that can sit in saved state. Each draw advances `counter`. */
 export interface RngState {
   counter: number;
 }

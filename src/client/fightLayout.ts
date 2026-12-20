@@ -1,8 +1,4 @@
-/**
- * Where things are on the fight screen (1280 × 720): the cockpit viewport and its perspective grid,
- * your panel, the log, the face-off, the deck inspector and the shots in flight. No Phaser, as
- * handLayout.ts (your hand's cards) is, so the modules that draw the fight share one set of places.
- */
+/** Where things are on the fight screen, with no Phaser, so every module that draws the fight shares one set of places. */
 import type { WeaponKind } from '../data/tuning';
 import { pick } from '../rules/rng';
 import type { Rect } from './geometry';
@@ -35,10 +31,8 @@ export const SHIP_AT = [
   { y: 258, scale: 1.25 },
 ] as const;
 /**
- * The starfield behind the viewport: 160 stars, 7% of them large and bright, from a fixed seed. Each
- * drifts at a share of UI_TIMING.ambient.starDrift by its depth, from `farthest` to 1 (the bright ones
- * are the nearest), wrapping round inside the viewport. The bright ones twinkle. Where the viewport has
- * text (the HUD, the band labels, their hand), stars stay faint.
+ * The starfield behind the viewport. Each star drifts by its depth, from `farthest` to 1, the bright ones
+ * nearest and twinkling; stars stay faint where the viewport has text (`quiet`).
  */
 const farthest = 0.25;
 export const FIGHT_SKY: Sky = {
@@ -71,24 +65,17 @@ export const LAUNCHER: Record<WeaponKind, number> = { missile: 320, kinetic: 120
 /** A weapon dealing `heavyAt` or more is drawn as one heavy shot; a lighter one as a salvo of `count`. */
 export const SALVO = { heavyAt: 6, count: 3 };
 /**
- * Shots in flight on the grid: theirs right of center, yours left, each mark `w` wide, at `inset`
- * plus `spread` of the grid's half-width from the center line, `below` under its line. Marks
- * sharing a line stack in rows `rowGap` apart, two deep, then in columns `colGap` apart.
+ * Shots in flight on the grid, theirs right of center and yours left, `inset` plus `spread` of the half-width
+ * out. Marks sharing a line stack `rows` deep, then form columns.
  */
 export const SHOT = { w: 72, inset: 50, spread: 0.35, below: 13, rowGap: 25, colGap: 96, rows: 2 };
-/**
- * The deck inspector: rows at most `rowH` apart (closer when a pile is long), your deck's table
- * `deckW` wide with its glyph and band cells at these offsets, and the key's rows and spacing.
- */
+/** The deck inspector: row spacing (closer when a pile is long), the deck table's columns, and the key's rows. */
 export const INSPECTOR = { rowH: 22, deckW: 320, glyph: 152, cells: 182, cellGap: 36, keyRow: 20, keyGap: 18 };
-/**
- * The parts of the fight screen as areas: where the scene draws each one, and what the tutorial
- * lights when a step points at it (guidedFight.ts), so the two stay in step.
- */
+/** Parts of the fight screen, shared by the scene that draws them and the tutorial that lights them, so the two stay in step. */
 export const AREA = {
   /** Their deck list's frame, left in the viewport. */
   theirDeck: { x: 20, y: 62, w: 196, h: 280 },
-  /** Their hull: its label, bar and number, or the static over them until the sensors show it, top of the viewport. */
+  /** Their hull's label, bar and number, or the static over them, top of the viewport. */
   theirHull: { x: 556, y: 12, w: 258, h: 24 },
   /** The THREAT number, top right in the viewport, with what your draft makes of it. */
   threat: { x: 818, y: 10, w: 126, h: 32 },
@@ -115,11 +102,8 @@ export function theirHandArea(count: number): Rect {
 }
 
 /**
- * The round timer's tells in a live fight (slice 24), beside COMMIT's background draining: a bar
- * across the gutter between their hand and your panel (`gutter`: its top and height), the edge of
- * the screen left of the log glowing `glow` deep (`edge`: the viewport and your panel, so the
- * countdown sits in its middle), and once the round is nearly up, the seconds left in the
- * viewport's middle, `count` high.
+ * The round timer's tells: a bar in the gutter under the viewport, a glow `glow` deep round the `edge`
+ * of the screen left of the log, and a countdown `count` high in the viewport's middle.
  */
 export const ROUND_TIMER = {
   gutter: { y: VIEW.y + VIEW.h + 2, h: 4 },
@@ -131,14 +115,11 @@ export const ROUND_TIMER = {
 /** Where your cards come from and go: the DECK and DISCARD words on the deck button. */
 export const PILE = { deck: { x: 790, y: 434 }, discard: { x: 884, y: 434 } };
 /**
- * The face-off at the reveal, across the middle of the viewport, which dims to `scrim` behind it:
- * their commit in a row whose top is at `theirs`, near their ship, and yours at `yours`, near your
- * hand. A row is a column of plates for the base actions (`plateW` × `plateH`, `plateGap` apart),
- * then the cards at full size, `gap` apart, closer when a row would pass `margin` from the
- * viewport's edges. Under each card that fired, the shot it launched, `tag` below the card.
+ * The face-off at the reveal: their row's top at `theirs`, yours at `yours`, each a column of base-action
+ * plates then the cards, closer when a row would pass `margin`. The viewport dims to `scrim` behind it.
  */
 export const FACEOFF = { theirs: 40, yours: 224, gap: 8, plateW: 120, plateH: 40, plateGap: 6, margin: 24, tag: 14, scrim: 0.72 };
-/** How visible a band label's details (kind meters, Tackle, the toll) are until the pointer is over the label. */
+/** How visible a band label's details are until the pointer is over it. */
 export const BAND_GHOST = 0.2;
 
 /** The grid line a shot waits on: theirs fall from Long to Close as they near you, yours climb from Close to Long. */

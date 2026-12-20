@@ -1,13 +1,6 @@
 /**
- * The client's side of the ghost server (slice 14; src/server/). It fetches a few stored builds
- * ahead of time, at the title and after each fight, so the run can meet one (withGhost in
- * src/rules/run.ts), and it sends the build of each run that ends. The server's address is the
- * build's VITE_GHOSTS_URL; `npm run dev` without one looks for `npm run server` on this machine
- * (LOCAL_SERVER). A release build without one never calls out, and plays as before ghosts.
- *
- * The game never waits on the server and never shows its errors: a request that fails, or that
- * hasn't finished within GHOSTS.timeoutMs, is dropped, and contacts stay NPCs. Every build it
- * fetches goes through checkGhost (src/rules/ghost.ts) before the run sees it.
+ * The client's side of the ghost server: it fetches builds ahead of time and sends each finished run's.
+ * The game never waits on it or shows its errors; a request that fails or runs late is dropped.
  */
 import { GHOSTS } from '../data/tuning';
 import { asGhost, type GhostBuild } from '../rules/ghost';
@@ -43,10 +36,7 @@ export class GhostClient {
     return this.pool.length;
   }
 
-  /**
-   * Fetch builds whose run reached near encounter `near`, in place of those at hand. A fetch that
-   * fails keeps them. Settles once the server answers or is given up on, and never rejects.
-   */
+  /** Replaces the builds at hand with ones whose run reached near encounter `near`; a failed fetch keeps them. Never rejects. */
   async prefetch(near: number): Promise<void> {
     if (!this.endpoint) return;
     const answer = await this.request(`${this.endpoint}?near=${Math.max(1, Math.floor(near))}`, { method: 'GET' });
@@ -96,17 +86,10 @@ export class GhostClient {
   }
 }
 
-/**
- * Where `npm run server` listens (its default PORT, src/server/server.ts). Tooling, not gameplay,
- * as the dev server's port is. Only the dev server's mode uses it: tests run in 'test' mode and the
- * release build in 'production', so neither calls out unless VITE_GHOSTS_URL says where.
- */
+/** Where `npm run server` listens by default. Only `npm run dev` uses it; tests and release builds never call out unasked. */
 const LOCAL_SERVER = 'http://localhost:8787';
 
-/**
- * The server's address the build was made with: VITE_GHOSTS_URL, else under `npm run dev` this machine's
- * `npm run server`. VITE_GHOSTS_URL= (empty) turns it off under `npm run dev`. Live PvP (pvp.ts) calls the same server.
- */
+/** The server's address: VITE_GHOSTS_URL, else the local server under `npm run dev`. An empty VITE_GHOSTS_URL turns it off. */
 export const SERVER_URL: string | undefined = import.meta.env.VITE_GHOSTS_URL ?? (import.meta.env.MODE === 'development' ? LOCAL_SERVER : undefined);
 
 /** The game's one client, on the server's address. */

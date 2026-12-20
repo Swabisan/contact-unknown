@@ -1,9 +1,6 @@
 /**
- * Loot, after a kill (SPEC, Encounter: the winner picks 1 card from the loser's deck): the cards
- * of the enemy's deck the run offers (RUN.lootChoices, drawn at random), each in full as slice 04's
- * card panel, all one height, with how many of it you have. The one you take joins your deck;
- * where the run allows, you may leave them all and keep your deck lean.
- * The pilot is named only if your sensors identified it (SPEC, Multiplayer: hidden pilot).
+ * Loot, after a kill: pick one of a few cards from the enemy's deck to join yours, or leave them all.
+ * The pilot is named only if your sensors identified it.
  */
 import { TEXT } from '../data/text';
 import { CARDS, HULLS, type CardId, type HullClassId } from '../data/tuning';

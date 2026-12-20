@@ -1,8 +1,6 @@
 /**
- * Jump, after a fight you survive (SPEC, Run: fight on, or extract). It shows what the run has
- * at stake: your hull, which nothing repairs, the streak, the haul you would lose if destroyed,
- * your best score, and the next encounter's number. FIGHT ON (F) jumps to the next fight;
- * EXTRACT (X) asks which card of your deck to stash for your next run, then banks the haul.
+ * The jump, after a fight you survive: what the run has at stake, then FIGHT ON, or EXTRACT, which
+ * asks for a card to stash and banks the haul.
  */
 import { TEXT } from '../data/text';
 import { CARDS, HULLS, type CardId, type HullClassId } from '../data/tuning';
@@ -30,7 +28,7 @@ export interface JumpData {
   deck: CardId[];
   /** The card in your stash now: an extraction replaces it. */
   stash: CardId | null;
-  /** Whether extracting stashes a card at all (SPEC, Goal: the stash is a switch in the data file). */
+  /** Whether extracting stashes a card at all. */
   stashOn: boolean;
   /** Open on the stash step, as if EXTRACT were already chosen (the sample screens). */
   stashing?: boolean;

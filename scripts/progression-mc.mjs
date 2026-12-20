@@ -1,7 +1,6 @@
-// Monte Carlo of the redesign's run progression (SPEC, Open items, "Progression numbers").
-// It models the redesign, which the game code doesn't play yet, so it uses none of src/.
-// A fight is simulated turn by turn at the level of "net damage a ship lands per turn";
-// a run strings fights together with permanent hull, escalation, loot and extraction.
+// Monte Carlo of a run's progression, modelled abstractly with none of src/: a fight is turn by turn
+// at the level of "net damage a ship lands per turn", and a run strings fights together with
+// permanent hull, escalation, loot and extraction.
 //
 // Usage: npm run progression -- <mode>   (no mode runs them all, about a minute)
 //   calibrate   encounter-1 fights by enemy hull and strength, then fights at encounters 1-8
@@ -10,10 +9,8 @@
 //   escalation  new patterns vs inflation, on the candidate numbers (CAND)
 //   rewards     loot power, rarity, upgrades, forced-disengage pay, on the candidate numbers
 //
-// Every number here is a design hypothesis under test or a model of the player (PLAYER,
-// courage), not a game number, so it stays here rather than in src/data/tuning.ts
-// (CLAUDE.md rule 1). When the redesign is built, the chosen numbers move to tuning.ts.
-// Seeded: the same mode prints the same numbers.
+// Every number here is a design hypothesis or a model of the player, not a game number, so it stays
+// here rather than in tuning.ts. Seeded: the same mode prints the same numbers.
 
 // ── Random numbers (seeded, so runs repeat) ───────────────────────────────
 function mulberry32(a) {

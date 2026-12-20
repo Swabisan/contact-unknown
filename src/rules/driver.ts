@@ -1,7 +1,6 @@
 /**
- * Runs one encounter by asking two controllers for moves (SPEC, architecture rule 2).
- * A controller can be the local player, the AI, or later a remote player; the driver
- * treats them all the same and hands each one only its own view.
+ * Runs one encounter by asking two controllers for moves: the local player, the AI or a remote
+ * player, all treated the same, each handed only its own view.
  */
 import { EMPTY_COMMIT, applyCommits, redraw, resolveTurn, startTurn } from './encounter';
 import type { SeededRng } from './rng';
@@ -11,10 +10,7 @@ import { eventsFor, viewFor } from './view';
 /** An answer to the commit prompt: the commit, or a request to redraw the hand first. */
 export type CommitAnswer = Commit | { redraw: true };
 
-/**
- * One prompt a turn: the commit, which may hold a disengage. A controller may answer it
- * with a redraw instead; it is then asked again, with its new hand in the view.
- */
+/** Asked once a turn for a commit. Answering with a redraw asks again, with the new hand in the view. */
 export interface Controller {
   commit(view: PlayerView): Promise<CommitAnswer>;
 }
@@ -26,9 +22,8 @@ export type Step = 'turnStart' | 'committed' | 'resolved' | 'over';
 
 export interface DriverHooks {
   /**
-   * Called after each step. The driver waits if it returns a promise, so a screen can pause.
-   * `events(side)` is what happened since the previous call, as that side may see it
-   * (GameEvent in types.ts): hang sound and animation on these.
+   * Called after each step, and awaited, so a screen can pause. `events(side)` is what happened
+   * since the previous call, as that side may see it.
    */
   onEvent?(step: Step, view: (side: Side) => PlayerView, events: (side: Side) => GameEvent[]): void | Promise<void>;
   /** Stop after this many turns without a result. For simulations. */

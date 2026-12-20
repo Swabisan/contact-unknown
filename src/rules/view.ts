@@ -1,7 +1,6 @@
 /**
- * What one ship is allowed to see (SPEC, architecture rule 4). The server sends exactly
- * this. Range sets the base level: hull class at Long, deck list at Medium, hand, pilot and
- * hull at Close. Scans can push one level further: the enemy's stored energy.
+ * What one ship is allowed to see; the server sends exactly this. Range sets the reveal level:
+ * hull class at Long, deck list and hull at Medium, hand and pilot at Close, stored energy one scan past.
  */
 import { CARD_ORDER, TUNING, type CardId } from '../data/tuning';
 import { logLines } from './describe';
@@ -77,16 +76,12 @@ export function viewFor(e: Encounter, side: Side): PlayerView {
   };
 }
 
-/** Hull ship `side` has lost to hits this encounter, from the hits every ship sees land: no more than the events tell. */
+/** Hull ship `side` has lost to hits this encounter, from the public hit events. */
 function hullTaken(e: Encounter, side: Side): number {
   return sum(e.events.map((ev) => (ev.type === 'hit' && ev.target === side ? ev.damage - ev.blocked : 0)));
 }
 
-/**
- * The events one ship may see, from index `from` of Encounter.events on. Every event
- * is public today; a private one (the cards a ship draws) gets filtered here, so the
- * server can send this list as it is.
- */
+/** The events one ship may see, from index `from` on. All are public today; a private one would be filtered here. */
 export function eventsFor(e: Encounter, _side: Side, from = 0): GameEvent[] {
   return e.events.slice(from);
 }

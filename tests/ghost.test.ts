@@ -1,8 +1,4 @@
-/**
- * Ghosts in the rules (slice 14; src/rules/ghost.ts, src/rules/run.ts): the check every stored build
- * passes, the callsigns the word lists make, a run meeting its ghost and Close naming it as a person,
- * and a run holding a ghost saved as JSON.
- */
+/** Ghosts in the rules: the build check, the callsigns, a run meeting its ghost as a person, and saving it as JSON. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captainFor } from '../src/ai/captain';
 import { fightOn } from '../src/ai/sim';

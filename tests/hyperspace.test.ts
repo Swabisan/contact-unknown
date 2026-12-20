@@ -1,8 +1,4 @@
-/**
- * The hyperspace jump's timeline (slice 24; src/client/hyperspace.ts): leaving, the stretch held as
- * long as the queue runs, the countdown to its arrival, and the two ways it ends: arriving at its
- * ETA, or torn open early by another player.
- */
+/** The hyperspace jump's timeline: the stretch held while the queue runs, the countdown, and arriving or being interdicted. */
 import { describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
 import { PVP, UI_TIMING } from '../src/data/tuning';

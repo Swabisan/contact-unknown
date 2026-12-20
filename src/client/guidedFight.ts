@@ -1,8 +1,6 @@
 /**
- * The guided first fight on the fight screen (tutorialFight.ts): the guide that walks its steps
- * and holds every action to the one a step asks for (tutorialGuide.ts), the overlay that shows
- * each step (TutorialOverlay.ts), and under `npm run dev` the steps before the one asked for
- * (?screen=tutorial&step=N), played as the player would.
+ * Wires the tutorial into the fight screen: the guide that holds each action to the one a step asks for,
+ * the overlay that shows the step, and under `npm run dev` autoplay up to a chosen step.
  */
 import type * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
@@ -108,7 +106,7 @@ export class GuidedFight {
     this.guide.hover(card);
   }
 
-  /** A key the guided fight takes: Esc leaves it (unless it closes the inspector), and Space or Enter goes on from a step that asks for nothing else. */
+  /** Takes Esc to leave (unless it closes the inspector), and Space or Enter to go on. Returns whether it took the key. */
   key(k: string, inspecting: boolean): boolean {
     if (k === 'Escape' && !inspecting) {
       this.host.quit();
@@ -134,7 +132,7 @@ export class GuidedFight {
         energy: TUNING.energyPerTurn,
         max: TUNING.energyMax,
         toll: v.disengage.toll,
-        // Their hull, once sensors show it (the finish step is at Close, where they do), else the unknown mark.
+        // Their hull once sensors show it, else the unknown mark.
         hp: v.enemy.hp ?? TEXT.fight.unknownThreat,
       },
     });

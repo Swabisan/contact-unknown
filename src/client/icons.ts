@@ -1,13 +1,6 @@
 /**
- * The screen's icon set, drawn in code (SPEC, Screen, Art direction). One glyph per idea, the same
- * wherever the idea appears: a weapon's kind, a range band, Tackle, the disengage toll, the cards
- * that stop a shot, and the verbs of the action language (effectIcon). Turns until impact is a
- * number in a ring (timeBadge), the one icon with text in it.
- *
- * The weapon kinds: a chevron for missiles, a slug for kinetic shots, a bolt for energy. Each goes
- * wherever its kind's color does, so the kinds stay apart without color: for colorblind players,
- * in the greybox palette, and where kinetic cream looks like plain text. The three differ in
- * outline, so they read at 9 pixels. Every icon is one color, so shape carries the meaning.
+ * The icon set: one glyph per idea, the same wherever it appears. Every icon is one color, so shape
+ * carries the meaning: the weapon kinds read apart without their colors, for colorblind players too.
  */
 import type * as Phaser from 'phaser';
 import type { RangeIndex, WeaponKind } from '../data/tuning';
@@ -48,11 +41,7 @@ const OUTLINES: Record<WeaponKind, Corner[]> = {
   ],
 };
 
-/**
- * The box round the band a card fires from. Solid: the band the ships are in. `dashed`: the band your
- * draft moves them to if the enemy holds still, which can't be known, so the box is broken, as a
- * projection's lines are for what hasn't happened yet. Shape says it, not color, so the greybox reads.
- */
+/** The box round the band a card fires from: solid where the ships are, `dashed` where your draft would take them. */
 export function bandBox(g: G, x: number, y: number, w: number, h: number, color: number, o: { dashed: boolean; width?: number; radius?: number }) {
   const width = o.width ?? 1.5;
   g.lineStyle(width, color);
@@ -73,10 +62,7 @@ export function bandBox(g: G, x: number, y: number, w: number, h: number, color:
   side(x, y + h, x, y);
 }
 
-/**
- * Draw a kind's icon into `g`, `size` pixels tall, centered on (x, y). `down` turns it to point
- * down the screen, as a shot coming at you does.
- */
+/** A weapon kind's icon, `size` pixels tall, centered on (x, y); `down` points it at you. */
 export function kindIcon(g: G, kind: WeaponKind, x: number, y: number, size: number, color: number, alpha = 1, down = false) {
   const half = size / 2;
   const flip = down ? -1 : 1;
@@ -92,10 +78,7 @@ export function kindIcon(g: G, kind: WeaponKind, x: number, y: number, size: num
   g.fillPath();
 }
 
-/**
- * A range band: its letter, L, M or C, in a key cap, `size` pixels square. The letter is drawn in
- * strokes, so the glyph needs no text and reads in one color down to 11 pixels.
- */
+/** A range band's letter in a key cap, drawn in strokes so it needs no text and reads down to 11 pixels. */
 export function bandIcon(g: G, band: RangeIndex, x: number, y: number, size: number, color: number, alpha = 1) {
   const half = size / 2;
   g.lineStyle(1, color, alpha * 0.6);
@@ -171,10 +154,7 @@ export function meter(g: G, x: number, y: number, w: number, h: number, share: n
   g.fillRect(x, y, Math.max(0, Math.min(1, share)) * w, h);
 }
 
-/**
- * Turns until a shot lands: the number in a ring, or on the turn it lands (or for a weapon that
- * lands the turn it fires) a solid disc with a "!". `label` writes something else in the ring.
- */
+/** Turns until a shot lands, as a number in a ring, or a solid disc with "!" when it lands now. `label` replaces the number. */
 export function timeBadge(scene: Phaser.Scene, into: Phaser.GameObjects.Container, x: number, y: number, turns: number, color: string, r = 8, label?: string) {
   const g = scene.add.graphics();
   into.add(g);
@@ -195,16 +175,7 @@ export function timeBadge(scene: Phaser.Scene, into: Phaser.GameObjects.Containe
   into.add(t);
 }
 
-/**
- * One verb of the action language (cardEffects in src/rules/cards.ts), `size` pixels across: the
- * same glyph beside its words in the card details and on the viewport's projection.
- * - hit: the weapon kind's icon. stop: the icon of the card that stops that kind.
- * - move: two chevrons, pointing right for closer and left for farther, as the IN ▶ and ◀ OUT
- *   buttons do.
- * - hold: a chevron against a wall: movement stopped.
- * - block: a shield's arc. see: an eye. jam: the eye struck through.
- * - lock: the corners of a lock-on reticle round a dot. free: a chain link broken.
- */
+/** The glyph for one verb of cardEffects, `size` pixels across. */
 export function effectIcon(g: G, e: CardEffect, x: number, y: number, size: number, color: number, alpha = 1) {
   const h = size / 2;
   const w = Math.max(1.6, size * 0.12);

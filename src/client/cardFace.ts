@@ -1,9 +1,4 @@
-/**
- * A card on the fight screen, at each size it is drawn: in full on a card's face (your hand, the
- * face-off), in small in their hand once your sensors show it, and as a line of their deck list.
- * Each draws into the container it is given. The detail panel (cardPanel.ts) is a card in full
- * with its words.
- */
+/** A card on the fight screen at each size: its full face, a mini card in their hand, and a line of their deck list. */
 import type * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
 import { CARDS, type CardDef, type CardId, type RangeIndex } from '../data/tuning';
@@ -20,11 +15,8 @@ import { addGraphics, addRect, addText, energyPips } from './ui';
 type Container = Phaser.GameObjects.Container;
 
 /**
- * How a card's face is drawn. `picked`: in your commit; `dim`: you can't play it now; `key`: the
- * number key that picks it. `range`: the band it would fire from, boxed; `why`: your draft or a
- * Tractor pull moves the ships there (Forecast.why). `lock`: your draft's Target Lock, in a weapon's
- * damage. Where either changes the number in the box from the here-and-now, the box is the one
- * mark: dashed. `side`: in the face-off, the color of the side that played it, which edges it.
+ * How a card's face is drawn. `range` is the band it would fire from, boxed, and dashed when `why` or
+ * `lock` changes it from the here-and-now. `side` edges a face-off card in the color of who played it.
  */
 export interface FaceLook {
   picked: boolean;
@@ -90,10 +82,7 @@ export function drawCardFace(scene: Phaser.Scene, into: Container, id: CardId, x
   else text(x + 8, y + CARD_TEXT.top, cardText(c), CARD_TEXT.size, ink(P.text), CARD_TEXT.wrap);
 }
 
-/**
- * A weapon's damage at each band, Long to Close, under each band's key cap: the band where it
- * hits hardest large, in its kind's color. The band it would fire from is boxed (bandBox).
- */
+/** A weapon's damage at each band under its key cap, largest where it hits hardest, the band it would fire from boxed. */
 function bandRow(scene: Phaser.Scene, into: Container, c: CardDef, x: number, top: number, w: number, h: number, o: FaceLook) {
   const g = addGraphics(scene, into);
   const cw = w / 3;
@@ -110,11 +99,7 @@ function bandRow(scene: Phaser.Scene, into: Container, c: CardDef, x: number, to
   }
 }
 
-/**
- * One card of their hand, shown once your sensors reach it: framed in intel pink, striped in its
- * kind's color, with the glyphs of their deck list: a weapon's damage at the band it would fire
- * from (`moved`: your draft or a Tractor pull moves it there) and when it lands, or any other card's type.
- */
+/** One card of their hand, in small: a weapon's damage where it would fire and when it lands, else its type. */
 export function drawMiniCard(scene: Phaser.Scene, into: Container, id: CardId, x: number, y: number, w: number, h: number, range: RangeIndex, moved: boolean) {
   const c = CARDS[id];
   const kind = kindColor(id);
@@ -131,11 +116,7 @@ export function drawMiniCard(scene: Phaser.Scene, into: Container, id: CardId, x
   }
 }
 
-/**
- * One line of their deck list: the card's glyph and `text` (its name and count), and for a weapon
- * its damage at the band it would fire from (`moved`: your draft or a Tractor pull moves it there)
- * and when it lands. A Tackle card that can't reach that band is dimmed.
- */
+/** One line of their deck list: glyph, name and count, a weapon's damage and flight, dimmed for Tackle out of reach. */
 export function drawDeckLine(scene: Phaser.Scene, into: Container, id: CardId, text: string, x: number, cy: number, w: number, range: RangeIndex, moved: boolean) {
   const c = CARDS[id];
   cardGlyph(addGraphics(scene, into), id, x + 5, cy, P.enemy);
@@ -146,11 +127,7 @@ export function drawDeckLine(scene: Phaser.Scene, into: Container, id: CardId, t
   }
 }
 
-/**
- * A band's key cap and a card's damage there, as on the hand card's band row: the number in the
- * card's kind color at the band where it hits hardest. `moved`: the band isn't the one the ships are
- * in, since your draft or a Tractor pull moves them there, so the pair wears the one mark, a dashed box.
- */
+/** A band's key cap and a card's damage there, in a dashed box when `moved` from the band the ships are in. */
 function bandPair(scene: Phaser.Scene, into: Container, c: CardDef, r: RangeIndex, x: number, cy: number, moved: boolean) {
   const size = 12;
   const g = addGraphics(scene, into);

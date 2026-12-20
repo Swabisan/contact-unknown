@@ -1,7 +1,6 @@
 /**
- * Card details (slice 04): the cards each log line names, each card's place in the action
- * language, and the words the detail panel shows. The numbers are read from tuning.ts and the
- * sentences from src/data/text.ts, so rewording one breaks no test.
+ * Card details: the cards each log line names, each card's effects, and the panel's words. Numbers come
+ * from tuning.ts and sentences from text.ts, so rewording one breaks no test.
  */
 import { describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
@@ -127,7 +126,7 @@ describe('the damage a projection shows', () => {
 describe('the Tackle pin in card text', () => {
   const tackles = CARD_ORDER.filter((id) => CARDS[id].type === 'tackle');
   const pin = () => fill(TEXT.tackle.cardPin, { pin: capital(fill(TEXT.tackle.pin, { whose: TEXT.tackle.its })) });
-  // A scrambled ship can't move, so the pin never bites under a Scrambler: its card leaves it out (the owner, 2026-12-17).
+  // A scrambled ship can't move, so the pin never bites under a Scrambler: its card leaves it out.
   const pins = tackles.filter((id) => !CARDS[id].scramble);
 
   it('is on every Tackle card but the Scrambler while moves dodge kinetic shots, and on no other card', () => {

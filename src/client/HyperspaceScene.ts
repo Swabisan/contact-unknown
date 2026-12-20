@@ -1,16 +1,7 @@
 /**
- * The hyperspace jump (slice 24): with a live server, every jump to a fight plays it while the queue
- * runs (flow.ts). The jump is travel to the next system (the owner, 2026-12-19): a navigation
- * hologram counts down to its arrival, and your deck sits beside it, to read on the way. Another
- * player meeting you is an interdiction: the jump is torn open early, in the enemy's color.
- *
- * The camera rides ahead of your ship, looking back at it: the ship faces us, as ships.ts draws them.
- * Leaving, its drive charges and the stars behind it stream away into the point it leaves from, until
- * a flash. The stretch is a tunnel of the game's octagons, each ring falling away behind the ship to
- * that point, until the jump's ETA. Dropping out, the tunnel rushes, a flash and a thump, and the
- * stars snap back to points. Interdicted, the tunnel buckles and turns violet, a rift tears across
- * it with a wrench, and it drops out in a violet flash. Then the fight. No skip: the arrows and the
- * pointer read your deck, and M mutes. Its timeline is hyperspace.ts's; its numbers UI_TIMING.jump.
+ * The hyperspace jump, played while the live queue runs: travel through a tunnel of octagons, a
+ * hologram counting down to arrival, and your deck beside it to read. Another player meeting you
+ * interdicts it: the tunnel tears open early in the enemy's color. Its timeline is in hyperspace.ts.
  */
 import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
@@ -37,10 +28,7 @@ export interface HyperspaceData {
   deck: readonly CardId[];
   /** When the jump drops out if nobody interdicts it, in ms after it starts: the queue's wait. */
   etaMs: number;
-  /**
-   * Start the wait (the queue, flow.ts). It settles with whether another player interdicts the
-   * jump, and where it lands; it never rejects.
-   */
+  /** Starts the queue's wait; settles with whether another player interdicts the jump, and where it lands. Never rejects. */
   wait: () => Promise<{ interdicted: boolean; next: () => Next }>;
 }
 
@@ -52,7 +40,7 @@ const CENTER = { x: SCREEN.w / 2, y: SCREEN.h / 2 - 20 };
 const SHIP_SCALE = 1.05;
 /** How far out the tunnel's rings start: past the screen's corners. */
 const REACH = Math.hypot(SCREEN.w, SCREEN.h) / 2 + 40;
-/** How far away a ring is when it fades out, as a share of where it started: its size is 1 / (1 + DEPTH · u). */
+/** How deep the tunnel runs: a ring's size is 1 / (1 + DEPTH · u) as it falls away. */
 const DEPTH = 14;
 /** The tunnel's rings have eight sides, as the game's grid and badges do. */
 const SIDES = 8;
@@ -436,11 +424,8 @@ export class HyperspaceScene extends Screen<HyperspaceData> {
   }
 
   /**
-   * The tunnel at `t` ms into the stretch: a ring passes every UI_TIMING.jump.ringMs, each falling away
-   * from past the screen's edge to the point behind the ship, a little turned from the one before, so the
-   * tunnel twists. Rails run down its corners, and dashes of light fall away along it. `alpha` dims it;
-   * `born` (1 to 0) thins out new rings as it ends. `hostile` (0 to 1) turns it the enemy's color, and
-   * `buckle` (0 to 1) shakes its near rings out of line, as an interdiction tears it.
+   * The tunnel `t` ms into the stretch: rings falling away to the point behind the ship, each turned a little
+   * from the last, so it twists. `born` thins new rings as it ends; `hostile` and `buckle` tear it open.
    */
   private drawTunnel(t: number, alpha: number, born: number, hostile = 0, buckle = 0) {
     const J = UI_TIMING.jump;
@@ -492,10 +477,7 @@ export class HyperspaceScene extends Screen<HyperspaceData> {
     }
   }
 
-  /**
-   * The rift an interdiction tears across the tunnel, behind your ship: a jagged line opening from the
-   * middle out (`open`, 0 to 1), `width` times its usual glow, stuttering with violet light.
-   */
+  /** The rift an interdiction tears across the tunnel: a jagged line opening from the middle out (`open`, 0 to 1). */
   private drawRift(g: Graphics, open: number, width: number, now: number) {
     if (open <= 0) return;
     const pts = this.rift;

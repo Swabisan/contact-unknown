@@ -1,16 +1,7 @@
 /**
- * The projected numbers (SPEC, Screen, Projected numbers): what this turn would do with the commit
- * you are drafting, if the enemy holds still and plays nothing. Nothing here predicts anything by
- * itself. `forecast` sets your view's table out as an encounter and plays the turn through the
- * rules' own steps (applyCommits, then resolveTurn's order of operations), the enemy committing
- * nothing. So a projection can't disagree with the resolution, and a new card needs no new code here.
- *
- * Your view holds everything a turn reads when the enemy plays nothing: the range, your hull, both
- * ships' Tackle, your hand and energy, and every shot in flight. What it hides (their deck, and their
- * hand short of Close) a turn they sit out never reads. Their hull a turn reads only to see whether it
- * hits 0, which no projected number shows, so they sit at a stand-in (STAND_IN) whether your sensors
- * show their hull or not: nothing here can let the true one through. tests/forecast.test.ts holds the
- * forecast to resolveTurn on the full encounter, turn by turn through AI fights.
+ * The projected numbers: what this turn would do with the commit you are drafting if the enemy plays
+ * nothing. It plays your view through the rules' own applyCommits and resolveTurn, so a projection
+ * can't disagree with the resolution. A turn the enemy sits out reads nothing your view hides.
  */
 import { CARDS, type CardId, type RangeIndex } from '../data/tuning';
 import { lockOf } from './cards';
@@ -30,10 +21,7 @@ export interface Forecast {
   lock: number;
   /** The shield your commit raises this turn. */
   shield: number;
-  /**
-   * What each shot in flight toward you (PlayerView.incoming) does as it lands this turn, in the
-   * same order; null for one that lands on a later turn, or doesn't land (a disengage).
-   */
+  /** What each shot in PlayerView.incoming does as it lands this turn; null for one that doesn't land now. */
   incoming: (Landing | null)[];
   /** The same for your shots in flight (PlayerView.outgoing). */
   outgoing: (Landing | null)[];
@@ -43,7 +31,7 @@ export interface Forecast {
   refused: CommitError | null;
 }
 
-/** Cards played on top of the forecast's commits, whatever they cost: what a card's projection asks. */
+/** Cards added to the forecast's commits, whatever they cost, for a card's projection. */
 export interface WhatIf {
   /** Yours, added to your draft. */
   mine?: readonly CardId[];
@@ -109,16 +97,16 @@ export function asItStands(v: PlayerView): Forecast {
   return { range: v.range, why: null, lock: 0, shield: 0, incoming: none(v.incoming), outgoing: none(v.outgoing), threat: v.enemy.threat, refused: null };
 }
 
-/** The enemy's hull in the forecast: more than any turn deals, so they are never destroyed in it. Not a number anyone sees. */
+/** The enemy's hull in the forecast: more than any turn deals, so the true one, perhaps hidden, never enters it. */
 const STAND_IN = { hp: Number.MAX_SAFE_INTEGER, maxHp: Number.MAX_SAFE_INTEGER, startHp: Number.MAX_SAFE_INTEGER };
 
-/** A ship as your view shows it. What a resolution never reads (its draw and discard piles, next turn's reveal change) is left empty. */
+/** A ship as your view shows it, with what a resolution never reads left empty. */
 function seat(s: Pick<Ship, 'hullClass' | 'hp' | 'maxHp' | 'startHp' | 'energy' | 'hand' | 'tackle'>): Ship {
   const { hullClass, hp, maxHp, startHp, energy, hand, tackle } = s;
   return { hullClass, hp, maxHp, startHp, energy, hand: [...hand], handIds: hand.map((_, i) => i), drawn: hand.length, deck: [], discard: [], revealMod: 0, tackle: { ...tackle } };
 }
 
-/** A shot in flight as the view shows it. The turn it was launched isn't shown, and a resolution doesn't read it. */
+/** A shot in flight as the view shows it; a resolution doesn't read its launch turn, which the view lacks. */
 const shot = (v: PlayerView, from: Side, s: ShotView): Shot => ({ from, card: s.card, damage: s.damage, launched: v.turn, lands: v.turn + s.landsIn });
 
 /** The first event of `type` about `side` this turn. */

@@ -1,7 +1,4 @@
-/**
- * Short text for log lines and result screens, shared by the rules and the client. The words are
- * src/data/text.ts's; this file picks the sentence and fills its slots.
- */
+/** The log's and the card details' words: picks each sentence from TEXT and fills its slots. */
 import { TEXT } from '../data/text';
 import { CARDS, PERSONAS, RANGE_NAMES, TUNING, type CardDef, type CardId, type RangeIndex, type WeaponKind } from '../data/tuning';
 import { bestRange, counterCard, flightByBand, flightOf, rangesOf, type CardEffect } from './cards';
@@ -10,26 +7,22 @@ import { other, seenPilot, type GameEvent, type LogLine, type NamedCard, type Pi
 import { capital, fill, joinAnd, joinCommas, type SlotValue } from './words';
 
 /**
- * A card's rules text with its current stats filled in, so the text follows any change to the numbers.
- * {best} names the range where a weapon hits hardest (TUNING.weapons), and {pin} is the sentence
- * that Tackle stops its target's moves from dodging, while that rule is on (pinText).
+ * A card's rules text with its current stats filled in. {best} names the range where a weapon hits
+ * hardest, and {pin} says Tackle stops the target's moves from dodging, while that rule is on.
  */
 export function cardText(c: CardDef): string {
   const values: Record<string, SlotValue> = {};
   for (const [key, v] of Object.entries(c)) if (typeof v === 'number') values[key] = Math.abs(v);
   values.best = RANGE_NAMES[bestRange(c)];
   const pin = pinText(TEXT.tackle.its);
-  values.pin = pin && fill(TEXT.tackle.cardPin, { pin: capital(pin) }); // after the sentence before it, so with the rule off nothing is left
+  values.pin = pin && fill(TEXT.tackle.cardPin, { pin: capital(pin) }); // cardPin brings its own leading space
   return fill(c.text, values);
 }
 
-/** What any Tackle does to the ship it holds, besides its own effect: `whose` moves don't dodge kinetic shots. '' with that rule off (TUNING.moveDodge). */
+/** The sentence that `whose` moves don't dodge kinetic shots under Tackle; '' while moves dodge nothing. */
 export const pinText = (whose: string) => (TUNING.moveDodge > 0 ? fill(TEXT.tackle.pin, { whose }) : '');
 
-/**
- * The band your draft or a Tractor pull leaves the ships in, and what it rests on (Forecast.why): the
- * enemy's move can't be known, so every projected band holds only if they hold still.
- */
+/** The band your draft or a Tractor pull leaves the ships in, which holds only if the enemy holds still. */
 export const stillText = (r: RangeIndex, why: Why = 'move') => fill(why === 'pull' ? TEXT.details.pulled : TEXT.details.still, { band: RANGE_NAMES[r] });
 
 export function describePlayed(p: Played): string {
@@ -50,21 +43,21 @@ function tackleLogEffect(id: CardId): string {
   return fill(TEXT.log.webbed, { web: c.web ?? 0 });
 }
 
-/** Who a pilot is, as sensors show it (seenPilot): an NPC persona's name, a callsign, or a human. A ghost reads as its callsign. */
+/** Who a pilot is, as sensors show it: a persona's name, a callsign, or a human. */
 export function describePilot(p: Pilot): string {
   const seen = seenPilot(p);
   if (seen.kind === 'npc') return fill(TEXT.pilot.npc, { name: PERSONAS[seen.persona].name });
   return seen.callsign ? fill(TEXT.pilot.callsign, { callsign: seen.callsign }) : TEXT.pilot.human;
 }
 
-/** A pilot's name in capitals, for the contact line and the banner when it is identified: a persona's name, a callsign, or HUMAN. */
+/** A pilot's name in capitals, for the contact line and the identified banner. */
 export function pilotTag(p: Pilot): string {
   const seen = seenPilot(p);
   if (seen.kind === 'npc') return PERSONAS[seen.persona].name.toUpperCase();
   return seen.callsign ? seen.callsign.toUpperCase() : TEXT.pilot.humanTag;
 }
 
-/** The log line for an event, or null for the events the log leaves out. Its words are TEXT.log's. */
+/** The log line for an event, or null for the events the log leaves out. */
 export function describeEvent(ev: GameEvent): { actor: Side | null; text: string } | null {
   const L = TEXT.log;
   const name = (id: CardId) => CARDS[id].name;
@@ -122,13 +115,10 @@ export function describeEvent(ev: GameEvent): { actor: Side | null; text: string
   }
 }
 
-/** The card that stops a kind's shots, for the log: there is always one where an event says a shot was stopped. */
+/** The card that stopped a kind's shot; an event that says a shot was stopped implies there is one. */
 const stopper = (kind: WeaponKind): CardId => counterCard(kind)!;
 
-/**
- * The cards an event's log line names, in the order its text names them, each with the ship
- * that played it. Every name here appears in describeEvent's text (tests/details.test.ts).
- */
+/** The cards an event's log line names, in order, each with the ship that played it. */
 export function cardsNamed(ev: GameEvent): NamedCard[] {
   switch (ev.type) {
     case 'revealed':
@@ -167,7 +157,7 @@ export function logLines(events: readonly GameEvent[]): LogLine[] {
 
 // ── A card's details: the words for what its icons say (the card detail panel) ──
 
-/** When a shot lands, from its flight time: "at once", "next turn", "in 2 turns". The card details and the how-to-play panel both say it so. */
+/** When a shot lands, from its flight time: "at once", "next turn", "in 2 turns". */
 export function landsIn(flight: number): string {
   if (flight <= 0) return TEXT.lands.now;
   if (flight === 1) return TEXT.lands.next;
@@ -179,10 +169,7 @@ export function landsFromEach(flights: readonly [RangeIndex, number][]): string 
   return joinAnd(flights.map(([r, n]) => fill(TEXT.lands.from, { when: landsIn(n), band: RANGE_NAMES[r] })));
 }
 
-/**
- * When a weapon's shot lands, in words: one phrase when its kind's flight is the same from every
- * band it fires from, else the flight from each (kinetic: by distance).
- */
+/** When a weapon's shot lands, in words: one phrase, or one per band when its flight depends on the band. */
 export function landsText(c: CardDef): string {
   const from = rangesOf(c);
   const when = flightByBand(c) ? landsFromEach(from.map((r) => [r, flightOf(c, r)])) : landsIn(flightOf(c, from[0] ?? 0));
@@ -201,10 +188,7 @@ export function reachText(c: CardDef): string {
   return at.length ? fill(TEXT.details.reach, { bands: joinAnd(at.map((r) => RANGE_NAMES[r])) }) : TEXT.details.reachNowhere;
 }
 
-/**
- * One of a card's effects (cardEffects), as a short label: the words beside its glyph in the
- * card details and on the viewport's projection.
- */
+/** One of a card's effects as a short label, shown beside its glyph. */
 export function effectLabel(e: CardEffect): string {
   const E = TEXT.effects;
   const when = (next: boolean) => (next ? E.nextTurn : E.thisTurn);

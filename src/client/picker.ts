@@ -1,9 +1,6 @@
 /**
- * Picking one card, as the loot screen and the stash step of an extraction do. A card shows in
- * full as slice 04's card panel (cardPanel.ts), the panel the fight shows when you point at a
- * card: the loot's few side by side, all one height; a whole deck as a list, with the picked
- * card's panel beside it. A click, a number key or the arrows pick a card; picking it again,
- * Enter or Space takes it.
+ * Picking one card, for the loot and stash screens: a few cards as panels side by side, or a whole
+ * deck as a list beside the picked card's panel. Picking a card again, Enter or Space takes it.
  */
 import { TEXT } from '../data/text';
 import { CARDS, type CardId } from '../data/tuning';
@@ -29,11 +26,7 @@ export abstract class PickScreen<D extends object> extends Screen<D> {
     this.picked = null;
   }
 
-  /**
-   * Each card of `cards` as a panel, side by side across `area` from its top, all as tall as the
-   * tallest. Its header carries its key, `note(id)`, and `tag` once picked; `take` is called with
-   * the card taken. Returns where the panels end.
-   */
+  /** Each card as a panel side by side across `area`, all as tall as the tallest; `take` gets the card taken. Returns their bottom. */
   protected panelRow(cards: readonly CardId[], area: { x: number; y: number; w: number }, tag: string, note: (id: CardId) => string, take: (id: CardId) => void): number {
     this.choices = [...cards];
     this.take = take;
@@ -49,10 +42,7 @@ export abstract class PickScreen<D extends object> extends Screen<D> {
     return area.y + h;
   }
 
-  /**
-   * A deck as a list of its different cards in `area`, one line each with its key, glyph, count and
-   * `note(id)`, and the picked card's panel beside the list. `take` is called with the card taken.
-   */
+  /** A deck as a list of its different cards in `area`, with the picked card's panel beside it; `take` gets the card taken. */
   protected panelList(cards: readonly CardId[], area: { x: number; y: number; w: number; h: number }, tag: string, note: (id: CardId) => string, take: (id: CardId) => void) {
     const counts = countCards(cards);
     this.choices = counts.map((c) => c.card);

@@ -1,8 +1,4 @@
-/**
- * A deck as a list: one line a card, its glyph and "2 × Railgun" in its kind's color. The loot
- * screen lists your deck under the cards on offer, the stash step picks from it, and the
- * destroyed screen shows your next run's. A card drawn in full is slice 04's panel (cardPanel.ts).
- */
+/** A deck as a list: one line a card, its glyph and "2 × Railgun" in its kind's color. */
 import type * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
 import { CARDS, type CardId } from '../data/tuning';
@@ -35,11 +31,7 @@ export function cardGlyph(g: Phaser.GameObjects.Graphics, id: CardId, x: number,
   return true;
 }
 
-/**
- * A deck as a list, one line a card: its glyph, "2 × Railgun" in its kind's color, flowing down
- * columns of `rows` lines across `w` (each column at most `colW` wide). `mark` is drawn bright,
- * with `markNote` after it.
- */
+/** A deck as a list flowing down columns of `rows` lines across `w`. `mark` is drawn bright, with `markNote` after it. */
 export function deckList(
   scene: Phaser.Scene,
   into: Container,

@@ -1,8 +1,6 @@
 /**
- * Keyboard focus over what a screen can act on (SPEC, Controls): everything a click reaches, Tab
- * and the arrows reach too, and Enter acts on. A screen fills the list as it draws and clears it
- * before each redraw; the focus stays on its id from one redraw to the next. The screens around
- * the fights (ui.ts) and the fight (EncounterScene) each keep one, and an arrow moves the same on all.
+ * Keyboard focus: whatever a click reaches, Tab and the arrows reach too, and Enter acts on. A screen
+ * refills the list on each redraw; the focus follows its id across redraws.
  */
 import type * as Phaser from 'phaser';
 import type { Rect } from './geometry';
@@ -16,10 +14,8 @@ export interface Focusable extends Rect {
 const middle = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
 /**
- * Whether `f` lies wholly past `cur`'s edge in the direction (dx, dy), so that an arrow that way may
- * reach it. Where nothing lies that way, the arrow does nothing rather than jump aside. One rule for
- * every screen: the fight's cards, lines and buttons sit close together, and it keeps an arrow there
- * from landing on a neighbor that overlaps the focused one.
+ * Whether `f` lies wholly past `cur`'s edge in direction (dx, dy). Requiring it keeps an arrow from landing
+ * on an overlapping neighbor; where nothing lies that way, the arrow does nothing.
  */
 const pastEdge = (f: Rect, cur: Rect, dx: number, dy: number) =>
   dx > 0 ? f.x >= cur.x + cur.w - 1 : dx < 0 ? f.x + f.w <= cur.x + 1 : dy > 0 ? f.y >= cur.y + cur.h - 1 : f.y + f.h <= cur.y + 1;
@@ -53,10 +49,7 @@ export class FocusList {
     return this.items.find((f) => f.id === this.id);
   }
 
-  /**
-   * Make a shape clickable and reachable by Tab and the arrows: Enter on it does `act`, and so does
-   * a click, unless `click` says otherwise. A click does nothing while `enabled` says no.
-   */
+  /** Makes a shape clickable and reachable by keys: Enter does `act`, a click does `click`, while `enabled` allows. */
   clickable(obj: Phaser.GameObjects.Rectangle, id: string, act: () => void, click: () => void = act, enabled: () => boolean = () => true) {
     this.add({ id, x: obj.x, y: obj.y, w: obj.width, h: obj.height, act });
     obj.setInteractive({ useHandCursor: true });
@@ -68,7 +61,7 @@ export class FocusList {
     });
   }
 
-  /** Tab: the item `d` steps on from the focused one, round past the ends; the first if none is focused, null if none is listed. */
+  /** Tab: the item `d` steps on, wrapping round; the first if none is focused, null if none is listed. */
   step(d: number): Focusable | null {
     const n = this.items.length;
     if (n === 0) return null;
@@ -76,10 +69,7 @@ export class FocusList {
     return this.items[i < 0 ? 0 : (i + d + n) % n];
   }
 
-  /**
-   * An arrow: the nearest item wholly past the focused one's edge in the direction (dx, dy), judged
-   * from the middles, a step off the arrow's line counting double one along it. Null if none is there.
-   */
+  /** An arrow: the nearest item past the focused one's edge that way, a step off its line counting double. */
   nearest(dx: number, dy: number): Focusable | null {
     const cur = this.current;
     if (!cur) return null;

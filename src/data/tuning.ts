@@ -1,6 +1,6 @@
 /**
- * Every card stat and tuning number in the game (SPEC, architecture rule 3).
- * Tune here by hand. No other file holds a gameplay number.
+ * Every card stat and tuning number in the game; no other file holds a gameplay number. Keep each a
+ * plain literal (`damage: 3`), so the dev panel can find and save it.
  */
 
 export type CardType = 'maneuver' | 'sensor' | 'shield' | 'weapon' | 'tackle';
@@ -17,7 +17,7 @@ export interface CardDef {
   name: string;
   type: CardType;
   cost: number;
-  /** {stat} is filled in from this card's stats; {s:stat} adds an s unless the stat is 1; {best} is the range where it hits hardest; {pin} says Tackle stops its target's moves from dodging, while moveDodge is on. */
+  /** {stat} fills in a stat, {s:stat} adds an s unless it is 1, {best} names the range where it hits hardest, {pin} says Tackle stops moves from dodging. */
   text: string;
   // maneuver
   move?: number; // bands toward the enemy (+) or away (−)
@@ -139,23 +139,13 @@ export const TUNING = {
   },
   thrust: { cost: 1, move: 1 },
   /**
-   * Moving dodges kinetic shots (a prototype, slice 08): a ship whose own commit would move it from where
-   * the turn started (Thrust, Afterburner, Hard Reverse) dodges this many of the hardest kinetic shots
-   * landing on it that turn, after any Evasive Roll's. A move that can't go anywhere (in at Close, out at
-   * Long) dodges nothing, nor does one the enemy's move cancels or Station Keep holds: the range must
-   * change (2026-12-18). A Tractor pull is not a move. Moving never dodges missiles or energy shots. 0 turns the rule off.
-   * Tackle pins a ship (slice 15): while a Web, Tractor or Scrambler holds it, its moves dodge nothing,
-   * unless it plays a Jammer, which breaks the Tackle. Evasive Roll dodges as ever.
+   * Kinetic shots a ship dodges, after Evasive Roll's, when its own move changes the range. A Tractor pull
+   * is not a move, and Tackle on the ship stops it unless the ship plays a Jammer. 0 turns the rule off.
    */
   moveDodge: 1,
   /**
-   * Each weapon kind's rules for the range bands. `bands` scales the card's damage at
-   * Long, Medium and Close: 1 full, 0.5 half (rounded, at least 1), 0 can't fire there.
-   * Target Lock adds after the scaling. `flight` is turns from launch to impact when fired at
-   * Long, Medium and Close (0: the same turn).
-   * Steep falloff (decided 2026-12-15): every kind fires everywhere, full in its own band,
-   * half one band off, a quarter two off. Kinetic flight by distance (slice 08, 2026-12-16):
-   * 2 turns from Long, 1 from Medium, at once from Close, where only a dodge can meet it.
+   * Each weapon kind at Long, Medium and Close. `bands` scales a card's damage there (rounded, at least 1;
+   * 0 can't fire), before Target Lock adds. `flight` is turns from launch to impact (0: the same turn).
    */
   weapons: {
     missile: { bands: [1, 0.5, 0.25], flight: [2, 2, 2] },
@@ -295,9 +285,8 @@ export const CAPTAINS: Record<CaptainId, CaptainDef> = {
 };
 
 /**
- * The NPC pilots (SPEC, Multiplayer: hidden pilot). A persona is the name the enemy's sensors
- * reveal at Close and the captain it flies by, so its habits are tells a player can learn.
- * Any persona can fly any hull class: an encounter picks the two apart (rollNpc).
+ * An NPC pilot: the name the enemy's sensors reveal and the captain it flies by, so its habits are tells
+ * a player can learn. Any persona can fly any hull class.
  */
 export interface PersonaDef {
   name: string;
@@ -322,9 +311,8 @@ export interface TierDef {
 }
 
 /**
- * A run (SPEC, Run, Goal and Progression; src/rules/run.ts): encounters strung together with one
- * build. Hull lost stays lost. The encounter number, won or disengaged, sets the tier the contact is
- * drawn from: new patterns at each tier's first encounter, not more hull. A kill pays more every encounter. First guesses from 2026-12-16 (slice 10), to tune on day 5.
+ * A run: encounters strung together with one build, hull lost for good. The encounter number sets the
+ * tier the contact comes from, which brings new patterns rather than more hull. A kill pays more each encounter.
  */
 export interface RunDef {
   hullScale: number; // your max hull: this times your hull class's
@@ -359,13 +347,7 @@ export const RUN: RunDef = {
   ],
 };
 
-/**
- * Ghosts (SPEC, Multiplayer; slice 14): a real player's build from an earlier run, flown by the AI
- * under the callsign it was stored with. A small server (src/server/) stores the build of every run
- * that ends and hands a few back; the client fetches them ahead of time and hands one to the run
- * (Run.ghost in src/rules/run.ts). A build with no server address (VITE_GHOSTS_URL) meets none.
- * First guesses from 2026-12-17, to tune.
- */
+/** Ghosts: real players' builds from earlier runs, flown by the AI under their callsigns, from the ghost server. */
 export const GHOSTS = {
   from: 2, // the first encounter number whose contact may be a ghost
   share: 0.5, // from then on, the chance a contact is a ghost, when the run has one at hand
@@ -380,10 +362,8 @@ export const GHOSTS = {
 };
 
 /**
- * Live PvP (SPEC, Multiplayer; slice 22): two players in runs at the same time meet in a fight the
- * server runs (src/server/). Each jump waits the same time, matched or not, so the wait never tells
- * a human from an NPC; and with a server live, NPCs and ghosts take a human's time to commit.
- * First guesses from 2026-12-18, to tune.
+ * Live PvP: two players in runs at once meet in a fight the server runs. Every jump waits the same,
+ * matched or not, and with a server live the AI commits at a person's pace, so neither tells a human from an NPC.
  */
 export const PVP = {
   waitMs: 10000, // the queue: a player nobody meets by then fights the contact they'd have met anyway
@@ -402,7 +382,7 @@ export const PVP = {
   },
 };
 
-/** One side of the guided first fight: its hull class, its hull, and its deck in the order it is dealt, first card first. */
+/** One side of the tutorial: its hull class, its hull, and its deck in the order it is dealt. */
 export interface TutorialSide {
   hullClass: HullClassId;
   hull: number;
@@ -416,10 +396,8 @@ export interface TutorialPlay {
 }
 
 /**
- * The guided first fight (SPEC, Screen, Tutorial; src/client/tutorialFight.ts): the same fight every
- * time. Both decks are dealt in this order and never shuffled, and each deck has just the cards the
- * fight draws, so neither runs out. The enemy plays `plays`, one a turn; the steps choose yours.
- * Change a card or a number here and tests/tutorial.test.ts says whether the script still plays.
+ * The tutorial, the same fight every time: decks dealt in this order and never shuffled, each holding just
+ * the cards the fight draws. The enemy plays `plays`, one a round. tests/tutorial.test.ts says whether a change breaks it.
  */
 export const TUTORIAL: { you: TutorialSide; enemy: TutorialSide & { persona: PersonaId; plays: TutorialPlay[] } } = {
   you: {
@@ -488,9 +466,7 @@ export const UI_TIMING = {
     explodeMs: 1600, // a ship blowing apart, from the flash to the last smoke
     explodeHoldMs: 700, // how long the result waits for the explosion
   },
-  // The screens around the fights: title, loot, jump, destroyed, and the how-to-play panel (src/client/ui.ts).
-  // The hyperspace jump between fights with a live server (src/client/HyperspaceScene.ts): it holds its
-  // stretch for as long as the queue runs, and drops out only once the fight's start is known.
+  // The hyperspace jump: it holds its stretch while the queue runs, and drops out once the fight is known.
   jump: {
     leaveMs: 1600, // your drive charging and the stars streaking, until the flash into hyperspace
     minStretchMs: 600, // the shortest stretch of hyperspace, when the queue answers at once
@@ -508,6 +484,7 @@ export const UI_TIMING = {
     tearPulseMs: 160, // the violet light from the tear, and the hologram, stuttering while it tears
     holoMs: 400, // the navigation hologram flickering on as the jump begins
   },
+  // The screens around the fights.
   screens: {
     fadeMs: 250, // a screen fading in from the page color
     inputDelayMs: 350, // a new screen ignores keys and clicks this long, so a press meant for the last screen doesn't choose on this one
@@ -536,10 +513,8 @@ export const UI_TIMING = {
 };
 
 /**
- * One synthesized sound (src/client/synth.ts): a tone that slides from `from` to `to` Hz over
- * `ms` on a `wave`, with noise mixed in by `noise` (0–1), at `volume` (0–1). The layers after
- * `bright` are optional, each 0 when left out, and SYNTH.juice scales them all; SYNTH says what
- * one unit of each does.
+ * One synthesized sound: a tone sliding from `from` to `to` Hz over `ms`, with `noise` (0–1) mixed in,
+ * at `volume` (0–1). The layers after `bright` are 0 when left out; SYNTH says what one unit of each does.
  */
 export interface SoundDef {
   from: number;

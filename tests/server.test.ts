@@ -1,8 +1,4 @@
-/**
- * The ghost server (slice 14; src/server/ghostServer.ts), by calling its handler: no network. Its
- * checks, its cap with the oldest going first, handing out builds near an encounter, which pages
- * may call it, and its store's file.
- */
+/** The ghost server through its handler, with no network: its checks, its cap, its hand-outs, its origins and its file. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GHOSTS, HULLS, type HullClassId } from '../src/data/tuning';
 import { callsigns, checkGhost, type GhostBuild } from '../src/rules/ghost';

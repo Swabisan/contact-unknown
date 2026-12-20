@@ -1,16 +1,7 @@
 /**
- * The live PvP lobby (SPEC, Multiplayer; slice 22): each WebSocket connection is a player, who joins
- * the queue with their entry (src/rules/pvp.ts), is matched by the rule in match.ts, and fights a
- * PvpFight (pvpFight.ts), or is told nobody came, to fight their own contact. No Node here: the
- * shell (pvpSocket.ts) hands it each connection as a `Conn`, and tests hand it fakes.
- *
- * - A connection that hasn't joined within PVP.server.joinMs, or sends an entry checkEntry
- *   refuses, is told why and closed; past PVP.server.maxPlayers connections, a new one is refused.
- * - Matched players are both told so, and their fight starts at once (the owner, 2026-12-19): its
- *   first step waits for both screens to play it (pvpFight.ts), so a jump still dropping out holds
- *   nothing up. The server keeps nothing about a player once their connection closes.
- * - A player whose wait runs out is told so and closed. One whose connection drops leaves the
- *   queue or, once matched, disengages from their fight (pvpFight.ts).
+ * The live PvP lobby: each connection is a player who joins the queue, is matched, and fights, or
+ * is told nobody came. A connection that doesn't join in time, or sends a bad entry, is closed.
+ * No Node here, so tests hand it fake connections.
  */
 import { PVP } from '../data/tuning';
 import { asToServer, type PvpEntry, type ToClient } from '../rules/pvp';

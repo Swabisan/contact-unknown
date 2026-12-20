@@ -1,8 +1,4 @@
-/**
- * Sensor static: what your sensors can't show yet is covered by patches of crawling dashes.
- * The fight adds its patches with each render and calls update() every frame; the static
- * moves on every `UI_TIMING.ambient.staticStepMs`.
- */
+/** Patches of crawling dashes over what your sensors can't show yet, added each render and animated each frame. */
 import type * as Phaser from 'phaser';
 import { UI_TIMING } from '../data/tuning';
 import type { Rect } from './geometry';

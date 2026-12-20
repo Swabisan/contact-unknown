@@ -1,24 +1,7 @@
 /**
- * A card's effect, projected onto the viewport while the card is hovered or focused (slice 04):
- * what it would do if its owner played it now. A weapon or Tackle card fires after the maneuvers, so
- * yours and theirs are drawn from the band your draft would leave if the enemy holds still
- * (Stage.forecast), with a ghost of their ship there. Which shots a card stops is the rules' own
- * pick: the forecast of the turn with the card, against the turn without it (Play). It is drawn in the action language
- * (cardEffects in src/rules/cards.ts), one picture per verb, shared by every card that speaks it:
- *
- * - hit: an arrow from the shooter to its target, through the place on the grid where its shot
- *   would wait, with that shot's mark (damage at that band, turns until it lands). Missiles arc,
- *   kinetic shots fly straight, and energy is a beam that lands at once.
- * - move: a ghost of the enemy ship at the band the range would reach, and an arrow to it.
- * - hold: clamps on the ship that can't move, both ships for Station Keep.
- * - block: a ghost of the shield on its owner. stop: rings on the shots it would stop.
- * - see: outlines on the static it would clear next turn. jam: a jagged line at the enemy's
- *   sensors. lock: lock-on corners round the target. free: the broken link, when Tackle holds.
- *
- * Each wears its verb's glyph (effectIcon) and its words (effectLabel). Your cards are drawn in
- * your color from your canopy, theirs in the enemy's from their ship. Your shots take their kind's
- * color; theirs are danger red, aimed at you, and the icon on the shot's mark still tells the kind.
- * The scene says where everything is through a Stage.
+ * A hovered or focused card's effect, drawn on the viewport as its owner would play it now: one picture
+ * per verb of cardEffects, from the band your draft would leave. Which shots it stops comes from the
+ * forecast with the card against the one without it. Their shots are drawn in danger red.
  */
 import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
@@ -56,7 +39,7 @@ export interface Stage {
   canopy: { x: number; y: number; r: number; from: number; to: number };
   /** Where your weapon of a kind fires from. */
   launcher(kind: WeaponKind): Point;
-  /** Where a shot fired now would wait on the grid, `flight` turns from landing: its mark's left middle, and the mark's scale. */
+  /** Where a shot fired now would wait on the grid, `flight` turns from landing, and its mark's scale. */
   waitAt(mine: boolean, flight: number): Point & { scale: number };
   /** The shot marks on the grid: each one's icon, and its shot. */
   marks: { mine: boolean; at: Point; scale: number; shot: ShotView }[];
@@ -70,10 +53,7 @@ export interface Stage {
   shotMark(into: Container, shot: ShotView, mine: boolean): void;
 }
 
-/**
- * The turn without the card and with it, each as the rules would play it (forecast): yours on top of
- * your draft, theirs played instead of nothing. What changes between them is what the card does.
- */
+/** The forecast without the card and with it: what changes between them is what the card does. */
 export interface Play {
   base: Forecast;
   with: Forecast;
@@ -91,7 +71,7 @@ interface Ctx {
   c: CardDef;
   card: CardId;
   mine: boolean;
-  /** The owner's color. */
+  /** The color of the card's owner. */
   side: string;
   /** The band the card acts at: for a card that fires, the one your draft would launch from; else the one the ships are in. */
   band: RangeIndex;
@@ -105,7 +85,7 @@ interface Ctx {
   tags: Tags;
 }
 
-/** Draw `card`'s projection into `into`, as its owner would play it now: you (`mine`) or the enemy. */
+/** Draws `card`'s projection as its owner, you (`mine`) or the enemy, would play it now. */
 export function drawProjection(scene: Phaser.Scene, into: Container, card: CardId, mine: boolean, st: Stage, play: Play) {
   const g = scene.add.graphics();
   into.add(g);
@@ -231,8 +211,7 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
 
   stop(x, e) {
     const { g, st, play } = x;
-    // The shots landing on the card's owner this turn that a card of its kind stops with it played and
-    // not without: the rules' own pick. Theirs land on you, yours on them.
+    // The shots of its kind that the forecast stops with the card and not without.
     const shots = x.mine ? st.view.incoming : st.view.outgoing;
     const landings = (f: Forecast) => (x.mine ? f.incoming : f.outgoing);
     const by: Landing['stop'] = e.kind === 'missile' ? 'shotDown' : 'card';
@@ -296,10 +275,7 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
   },
 };
 
-/**
- * The range changing to band `to`, from the enemy ship at `from`: a ghost of it there, that band's
- * line lit, and an arrow between them with words beside it. `dashed`: next turn, not this one.
- */
+/** The range changing to band `to`: a ghost of the enemy ship there and an arrow to it; `dashed` for next turn. */
 function shift(x: Ctx, from: Point & { s: number }, to: RangeIndex, color: string, dashed: boolean, e: CardEffect, words: string) {
   const { g, st } = x;
   const ghost = st.shipAt(to);
@@ -449,10 +425,7 @@ function dashedRect(g: Graphics, r: Rect, color: string) {
 
 // ── Words ─────────────────────────────────────────────────────────
 
-/**
- * The words of a projection: each a verb's glyph and its label, centered on (or right of) a point,
- * kept inside the viewport. Words at the same point stack upward.
- */
+/** A projection's words: a verb's glyph and label at a point, kept inside the viewport, stacking upward. */
 class Tags {
   private stacks = new Map<string, number>();
   constructor(

@@ -1,11 +1,6 @@
 /**
- * The screen's colors by role (SPEC, Screen, Art direction: Dusk). Screens read the current
- * palette from P and never write a color of their own.
- *
- * The greybox palette stays as a check: under `npm run dev`, P switches to it and back, and
- * anything that stops making sense without color needs a shape or a word as well.
- * ?palette=<name> picks one in any build. Colors are CSS hex strings, so they paste to and
- * from design tools; Phaser's shapes take numbers, through hex() and mix().
+ * The screen's colors by role. Screens read the current palette from P and write no color of their
+ * own. The colorless greybox palette checks that shape and words carry meaning without color.
  */
 import type { WeaponKind } from '../data/tuning';
 
@@ -52,12 +47,7 @@ export interface Palette {
   stars: string[];
 }
 
-/**
- * Dusk: cream whites on a dark starfield, with orange, violet and pink accents (chosen 2026-12-15,
- * revised 2026-12-16). You in orange, the enemy violet from the first turn, pink for sensors and
- * intel. The weapon kinds take the rest of a sunset: missile gold, kinetic cream, and energy in a
- * cold cyan, clear of violet and pink.
- */
+/** Dusk: cream on a dark starfield. You in orange, the enemy violet, pink for intel; energy in cyan, clear of both. */
 const DUSK: Palette = {
   page: '#07060c',
   space: '#0a0912',

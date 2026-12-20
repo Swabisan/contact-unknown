@@ -1,7 +1,4 @@
-/**
- * WIKI.md is generated from tuning.ts (scripts/wiki-page.ts), and its card text carries the Tackle
- * pin sentence from src/data/text.ts; this fails when it falls behind.
- */
+/** WIKI.md is generated from tuning.ts and text.ts; this fails when it falls behind. */
 import { describe, expect, it } from 'vitest';
 import source from '../src/data/tuning.ts?raw';
 import page from '../WIKI.md?raw';

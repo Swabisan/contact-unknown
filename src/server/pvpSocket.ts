@@ -1,14 +1,7 @@
 /**
- * Live PvP's WebSockets (slice 22): the `ws` package on the ghost server's own HTTP server, at
- * /pvp, handing each connection to the lobby (lobby.ts) as text in and out. `npm run build:server`
- * bundles ws into dist-server/server.mjs, so the server still deploys as one file.
- *
- * - The same pages may connect as may call /ghosts (originAllowed in ghostServer.ts): the itch.io
- *   embed, local ports, and the origins the server is started with. A script that sends no Origin
- *   isn't a page, and may.
- * - A message longer than PVP.server.maxMessage bytes, or a binary one, ends the connection.
- * - Each connection is pinged every PVP.server.pingMs; one that didn't answer the last ping is
- *   dropped, so a player whose network vanished disengages from their fight.
+ * Live PvP's WebSockets at /pvp, on the ghost server's HTTP server, open to the same pages as /ghosts.
+ * A binary or oversized message ends the connection, and so does a missed ping, so a player whose
+ * network vanished disengages.
  */
 import type { Server } from 'node:http';
 import { WebSocketServer } from 'ws';

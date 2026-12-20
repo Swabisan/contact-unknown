@@ -1,14 +1,7 @@
 /**
- * The guided first fight's steps, as a machine with no Phaser (SPEC, Screen, Tutorial): which step
- * shows now, what it waits for, and whether an action the player tries may go ahead. The fight
- * screen asks it before every action and tells it where the fight has got to; TutorialOverlay.ts
- * draws the step it shows. tests/tutorial.test.ts drives it with simulated input.
- *
- * A step belongs to one moment of one turn: your commit prompt, the face-off, the turn's results
- * on screen, or the end of the fight. It shows when the fight reaches that moment, and, if it names
- * an event (`on`), only when that turn's events (the driver's, GameEvent) hold one: steps react to
- * what happened, never to differences between views. It waits for its trigger: Space or a click to
- * go on, or the one action it asks for. Anything else is refused with a nudge.
+ * The tutorial's steps as a machine with no Phaser: which step shows, what it waits for, and whether
+ * an action may go ahead. Each step belongs to one moment of one round, and may also wait for an event
+ * (`on`); it then waits for Space, a click or the action it asks for, and refuses anything else with a nudge.
  */
 import type { CardId } from '../data/tuning';
 import type { GameEvent } from '../rules/types';
@@ -62,7 +55,7 @@ export type Target =
   | 'result' // the box at the end of the fight
   | { card: CardId };
 
-/** The keys of the steps' sentences: TEXT.tutorial.steps (src/data/text.ts). */
+/** The keys of the steps' sentences in TEXT.tutorial.steps. */
 export type Say =
   | 'contact' | 'bands' | 'hand' | 'energy' | 'hover' | 'details' | 'projection' | 'pick' | 'spendAll' | 'commit' | 'faceOff' | 'inFlight'
   | 'incoming' | 'inspect' | 'inspector' | 'keepEnergy' | 'commitAgain' | 'bothLand' | 'pointDefense' | 'dodge' | 'dashed' | 'web'
@@ -152,9 +145,8 @@ export class Guide {
   }
 
   /**
-   * Whether an action may go ahead. The one the step asks for may, and the step is done; anything
-   * else is refused with a nudge. Between moments, while the fight plays on screen, nothing may,
-   * except closing the deck inspector, which is never in the way.
+   * Whether an action may go ahead: the one the step asks for does, and ends the step; anything else is
+   * nudged. Between moments only closing the deck inspector may.
    */
   allow(a: Action): boolean {
     const s = this.step;

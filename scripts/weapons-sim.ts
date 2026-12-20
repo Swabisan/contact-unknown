@@ -1,15 +1,7 @@
 /**
- * Weapon band experiments, run by `npm run weapons` (scripts/weapons.mjs loads this file).
- *
- * Plays the AI-vs-AI simulation (src/ai/sim.ts, the same seeds every time) under several
- * layouts of TUNING.weapons[kind].bands, the damage factor each weapon kind has at Long,
- * Medium and Close (0: can't fire there), and compares how the fights go: how long they
- * last, how they end, which hull class wins, and where each kind is fired and how much of
- * the hull damage it deals. Everything else comes from tuning.ts.
- *
- * The layouts are design candidates (SPEC, Open items: weapon ranges), not the game's
- * numbers, so they live here; the chosen one moves to tuning.ts. The AI was tuned with one
- * band per kind, so a layout's numbers include how well the AI copes with it.
+ * Weapon band experiments, run by `npm run weapons`: the seeded AI-vs-AI sim under candidate layouts
+ * of TUNING.weapons[kind].bands, comparing fight length, endings, wins by hull class, and each kind's use.
+ * The layouts are design candidates, so they live here. The AI's skill with a layout counts in its numbers.
  */
 import { simulate, type SimTally } from '../src/ai/sim';
 import { CARDS, HULLS, RANGE_NAMES, TUNING, WEAPON_KINDS, type HullClassId, type RangeIndex, type WeaponKind } from '../src/data/tuning';
@@ -34,7 +26,7 @@ export const LAYOUTS: Record<string, { about: string; bands: Bands }> = {
     about: "missiles can't arm at Close; energy fires everywhere, fading with range",
     bands: { missile: [1, 1, 0], kinetic: [0, 1, 0], energy: [0.5, 0.75, 1] },
   },
-  // Not in SPEC: candidates from the first runs, which keep range mattering more than falloff does.
+  // Candidates that keep range mattering more than falloff does.
   'neighbor-half': {
     about: 'full damage in its own band, half one band off, none two bands off',
     bands: { missile: [1, 0.5, 0], kinetic: [0.5, 1, 0.5], energy: [0, 0.5, 1] },

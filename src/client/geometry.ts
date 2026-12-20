@@ -32,10 +32,7 @@ export function bounds(rs: Rect[]): Rect | null {
   return { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y };
 }
 
-/**
- * What of a w × h area lies outside every rect of `holes`, as rows of rectangles: what a dim covers
- * round the spots it leaves lit. One hole gives the four rects round it; none, the whole area.
- */
+/** What of a w × h area lies outside every rect of `holes`, as rows of rectangles: what a dim covers round its lit spots. */
 export function outside(holes: Rect[], w: number, h: number): Rect[] {
   if (!holes.length) return [{ x: 0, y: 0, w, h }];
   const clampY = (y: number) => Math.min(h, Math.max(0, y));
@@ -55,7 +52,7 @@ export function outside(holes: Rect[], w: number, h: number): Rect[] {
     }
     if (x < w) parts.push({ x, y: top, w: w - x, h: bottom - top });
   }
-  // Whole rows first, as the one-spot dim always drew them: where soft edges meet at a corner, the order rounds the blend.
+  // Whole rows first: where soft edges meet at a corner, the order decides the blend.
   return [...parts.filter((p) => p.w === w), ...parts.filter((p) => p.w !== w)];
 }
 

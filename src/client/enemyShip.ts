@@ -91,10 +91,7 @@ export class EnemyShip {
     this.art?.animate(now);
   }
 
-  /**
-   * A spot on it, (dx, dy) from its middle at full size. It follows the ship as it slides
-   * between bands and bobs, and its size is the ship's.
-   */
+  /** A spot (dx, dy) from its middle at full size, which follows the ship as it slides and bobs. */
   anchor(dx = 0, dy = 0): Anchor {
     return () => {
       const s = this.root.scale;

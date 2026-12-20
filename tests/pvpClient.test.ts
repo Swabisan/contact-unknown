@@ -1,8 +1,6 @@
 /**
- * The client's side of live PvP (slice 24; src/client/pvp.ts): the queue settles with how it ended
- * and never rejects (offline, none or match), a matched fight hands over the server's messages in
- * order, the jump's length varies the same way however the queue ends, and a client queues against
- * the real server over Node's WebSocket, the one browsers share.
+ * The client's side of live PvP: the queue never rejects, a match hands over the server's messages in order,
+ * and a client queues against the real server over Node's WebSocket, the one browsers share.
  */
 import { createServer, type Server } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -84,7 +82,7 @@ describe('the queue', () => {
       (f) => f.drop(),
       (f) => {
         f.say({ t: 'queued' });
-        f.drop(); // dropped before a match: today's game
+        f.drop(); // dropped before a match: offline
       },
       (f) => f.say({ t: 'refused', error: 'full' }),
       () => vi.advanceTimersByTime(PVP.connectMs),

@@ -1,17 +1,9 @@
 /**
- * The game's vocabulary: one word for each mechanic, chosen by the owner (slice 21, 2026-12-18),
- * following the how-to-play panel's words wherever they are true to the rules. Every sentence the
- * player reads (text.ts, and the names and card text in tuning.ts) uses these words, and
- * tests/terms.test.ts fails on a word an entry retires, naming the sentence and the word.
- * WIKI.md prints this list (`npm run wiki`). Code identifiers keep their names: `code` maps them.
+ * The game's vocabulary: one word for each mechanic, which every sentence the player reads uses;
+ * tests/terms.test.ts fails on a retired word. Code identifiers keep their names, mapped by `code`.
  *
- * A retired word or phrase is matched whole, with the sentence's slots taken out: in any case when
- * written in lower case, exactly when written with a capital ('HP'). A pattern (`re`) is matched
- * against the sentence as written, slots and all. `allows` lists phrases that hold a retired word
- * but mean something else: a card that turns over is not a round. Names (cards, hull classes,
- * personas, ranges, callsigns) are never checked.
- *
- * Imports nothing, like text.ts.
+ * A retired word is matched whole, slots taken out: in any case when written lower case, exactly when
+ * capitalized ('HP'). A pattern (`re`) matches the sentence as written. Names are never checked.
  */
 export interface Term {
   /** The word the player reads. */
@@ -239,9 +231,5 @@ export const KEEP: Kept[] = [
   { path: 'ship.footer', word: 'launches', why: 'launching your ship, not firing' },
 ];
 
-/**
- * The owner's sentences that still use a retired word, until they rewrite them: slice 21's
- * Hand-back lists each with a proposed fix. The test fails once a word here is gone, so the list
- * only shrinks: take the entry out with the rewrite.
- */
+/** Sentences still waiting to lose a retired word. The test fails once a word here is gone, so the list only shrinks. */
 export const NOT_YET: { path: string; word: string }[] = [];

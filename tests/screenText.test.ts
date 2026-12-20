@@ -1,8 +1,6 @@
 /**
- * The words on the run's screens: their sentences are src/data/text.ts's, and their numbers come
- * from tuning.ts, as card text's do: change a number and the how-to-play panel, a cheat sheet,
- * shows the new one. The expected sentences are filled from the text file, so rewording one breaks
- * no test.
+ * The screens' words carry tuning.ts's numbers: change one and the how-to-play panel shows it. Expected
+ * sentences are filled from the text file, so rewording one breaks no test.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
@@ -167,7 +165,7 @@ describe('how to play: the cheat sheet', () => {
 
   it('names each thing your sensors show at the level tuning.ts gives it', () => {
     const { deckList, hand, pilot, hull } = F.reveals;
-    // One part a level, joined with commas: no level shows three things today, so none holds a comma of its own.
+    // One part a level, joined with commas; no level shows three things, so none holds a comma of its own.
     expect(revealsText(0, TUNING.reveal.max).split(TEXT.list.comma)).toHaveLength(TUNING.reveal.max);
     tune('TUNING.reveal.hull', TUNING.reveal.hand);
     expect(cheatSheet().sensors[1].seen).toBe(deckList);

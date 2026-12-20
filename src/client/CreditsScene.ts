@@ -1,7 +1,6 @@
 /**
- * The credits, as an overlay over the title (its CREDITS button): who developed the game and who made
- * its battle music, each with a link a click or Enter opens in a new tab. Esc or a click anywhere else closes it.
- * While it is open it takes every key and click, and the title under it waits.
+ * The credits, as an overlay over the title, each with a link that opens in a new tab. Esc or a click
+ * elsewhere closes it; while open it takes every key and click.
  */
 import { TEXT } from '../data/text';
 import { hex, P } from './palette';

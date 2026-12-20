@@ -1,18 +1,9 @@
 /**
- * The ghost server (slice 14), which also runs live PvP fights (slice 22): plain Node, and the `ws`
- * package for WebSockets, bundled in. `npm run server` builds it to one file, dist-server/server.mjs,
- * and runs it; to deploy it, copy that file to the host and run it with Node (scripts/README.md, The
- * ghost server). The work is ghostServer.ts's and lobby.ts's; this file only reads requests, saves
- * the store, hands WebSocket upgrades at /pvp to the lobby (pvpSocket.ts), and reads its settings
- * from the environment:
- *
- * - PORT: the port it listens on (8787, where `npm run dev` looks for it: LOCAL_SERVER in src/client/ghosts.ts).
- * - GHOSTS_FILE: the JSON file it keeps the builds in (ghosts.json in the folder it runs from).
- *   Until a build is stored, it serves the seed builds and writes nothing.
- * - GHOSTS_ORIGINS: pages besides the itch.io embed and local ports that may call it or connect to
- *   it, comma-separated origins such as https://example.com.
- *
- * It logs nothing about who calls it.
+ * The ghost and live PvP server's Node shell: it reads requests, saves the store and hands WebSocket
+ * upgrades to the lobby. It logs nothing about who calls it. Settings come from the environment:
+ * - PORT: the port it listens on (8787).
+ * - GHOSTS_FILE: the JSON file it keeps builds in (ghosts.json); nothing is written until a build is stored.
+ * - GHOSTS_ORIGINS: comma-separated origins, besides the itch.io embed and local ports, that may call it.
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -22,7 +13,7 @@ import { handle, loadStore, saveStore } from './ghostServer';
 import { Lobby } from './lobby';
 import { attachPvp } from './pvpSocket';
 
-/** Tooling, not gameplay, so it stays out of tuning.ts, as the dev server's port does. */
+/** A deployment setting, not a gameplay number, so it lives here rather than in tuning.ts. */
 const DEFAULT_PORT = 8787;
 
 const port = Number(process.env.PORT ?? DEFAULT_PORT);

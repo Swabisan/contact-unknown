@@ -1,8 +1,4 @@
-/**
- * Marks the fight draws that other screens draw too, the same way: a card's back, and a shot in
- * flight with its damage, its turns until impact and the card that stops it. The how-to-play
- * panel (cheatSheet.ts) draws them so a player knows them on sight in a fight.
- */
+/** Marks the fight and other screens draw alike, so a player knows them on sight: a card's back and a shot in flight. */
 import type * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
 import { CARDS, CARD_ORDER } from '../data/tuning';
@@ -24,10 +20,7 @@ export const NEARING = [
   { scale: 0.8, disc: 0.1, icon: 0.75 },
 ] as const;
 
-/**
- * A card's back, centered on (0, 0): edged in its side's color, hatched, with a "?" in a diamond.
- * Hatching and the mark carry it in the greybox palette, where the sides have no color.
- */
+/** A card's back, centered on (0, 0): edged in its side's color, hatched, with a "?" so it reads without color. */
 export function drawCardBack(scene: Phaser.Scene, into: Phaser.GameObjects.Container, w: number, h: number, color: string) {
   const g = scene.add.graphics();
   into.add(g);
@@ -66,16 +59,9 @@ export function drawCardBack(scene: Phaser.Scene, into: Phaser.GameObjects.Conta
 }
 
 /**
- * A shot in flight: its kind's icon pointing where it flies over a disc that brightens as it
- * nears, its damage, the turns until it lands in a ring (solid on its landing turn), and the icon
- * of the card that stops it, lit when the ship it flies at holds one. Drawn from (0, 0) rightward,
- * about SHOT.w wide. Returns the ring that pulses round a shot landing on you this turn, for
- * update() to beat, or null.
- *
- * `landing`: what your draft does to a shot landing on you this turn (forecast), in the one mark, a
- * dashed box, where the counter's icon goes. Stopped: the glyph of what stops it, a card's or your
- * move's, and its damage struck through. A shield: how much it takes off. Pinned: the Tackle that
- * stops your move from dodging it, in the enemy's color, with no box, since your draft changes nothing.
+ * A shot in flight, drawn from (0, 0) rightward: its kind, damage, turns until it lands, and the card
+ * that stops it. `landing` shows in a dashed box what your draft does to it. Returns the ring that
+ * beats round a shot landing on you this round, or null.
  */
 export function drawShotMark(scene: Phaser.Scene, into: Phaser.GameObjects.Container, s: ShotView, mine: boolean, lit: boolean, landing: Landing | null = null) {
   const kind = CARDS[s.card].kind!;

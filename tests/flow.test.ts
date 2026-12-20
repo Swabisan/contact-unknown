@@ -1,8 +1,6 @@
 /**
- * The screens between fights, walked as the game walks them (src/client/flow.ts): the title's
- * START opens the ship screen and the ship you launch flies the run, a kill opens loot and the
- * card joins your deck, any fight you survive opens the jump, extracting banks the haul and
- * stashes a card, and destruction opens the destroyed screen, then the ship screen again.
+ * The screens between fights, walked as the game walks them: title, ship, loot after a kill, the jump,
+ * extracting, and the destroyed screen leading back to the ship screen.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';

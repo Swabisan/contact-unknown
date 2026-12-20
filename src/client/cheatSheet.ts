@@ -1,17 +1,6 @@
 /**
- * The how-to-play panel, a cheat sheet (SPEC, Screen, Tutorial): the core principles drawn with the
- * fight's own glyphs (icons.ts, marks.ts) and few words. The title shows it beside START RUN; H
- * opens it over a fight or any screen between fights (HelpScene). Its words and numbers come from
- * cheatSheet() (screenText.ts): text.ts's sentences filled with tuning.ts's numbers.
- *
- *   THE TURN            draw → commit (cards and the buttons) → reveal; the steps a turn resolves
- *                       in; spend all your energy
- *   RANGE AND WEAPONS   each kind's share of its damage by band, when it lands, what stops it; the
- *                       disengage toll by band; what your sensors show; shields
- *   READING THE SCREEN  a shot at you, the dashed mark, red, the threat   |   TACKLE
- *   THE RUN             your hull never repairs; loot, fight on, extract, destroyed
- *
- * Every label wraps in its own room, and the rows under it move down to make way.
+ * The how-to-play panel: the core principles drawn in the fight's own glyphs, with few words, which come
+ * from cheatSheet() in screenText.ts. Every label wraps in its own room, and the rows under it move down.
  */
 import type * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
@@ -34,16 +23,12 @@ const GAP = { section: 8, row: 6 };
 /** A section's head, and the smallest row. */
 const HEAD = 22;
 const ROW = 24;
-/** The words: the smallest size the screen allows (SPEC, Art direction), and the table's. */
+/** The text size: the smallest the screen allows. */
 const SIZE = 12;
 const TABLE_SIZE = 13;
 /** A section beside another: its width, and the column its glyphs take before the words. */
 const HALF = { w: 350, glyph: 96 };
-/**
- * The turn's strip: each step's width (draw, commit, reveal), the arrow between them, the glyphs'
- * height over their words, the buttons' row height and gap; then the resolve steps' cells, after
- * a first cell for their caption.
- */
+/** The turn's strip: each step's width, the arrow, the glyphs' height, the buttons, and the resolve steps' cells. */
 const TURN = { draw: 124, commit: 108, reveal: 108, arrow: 18, glyphs: 44, button: 20, buttonGap: 4, caption: 136, step: 97, stepGlyph: 22 };
 /** The band table's columns from its left edge: the bands' middles, when a kind lands, what stops it. */
 const TABLE = { band: 168, bandGap: 52, lands: 330, landsGap: 40, stop: 456, row: 22 };
@@ -94,11 +79,7 @@ class Pen {
     return y + HEAD;
   }
 
-  /**
-   * A row `w` wide: a glyph in its first `glyph` pixels, drawn round the row's middle height, and
-   * words wrapping in the rest. `strong`: bright, with an accent bar, so it stands out in the
-   * greybox too. Returns the row's bottom.
-   */
+  /** A row: a glyph in its first `glyph` pixels and words wrapping in the rest; `strong` adds an accent bar. Returns its bottom. */
   row(x: number, y: number, w: number, glyph: number, draw: (x: number, cy: number) => void, words: string, strong = false): number {
     const t = this.text(x + glyph, y, words, strong ? P.bright : P.text, SIZE, w - glyph);
     const h = Math.max(ROW, t.height + 6);
@@ -191,10 +172,7 @@ class Pen {
   }
 }
 
-/**
- * Draw the sheet with its top left at (x, y). `hint` goes top right (how to close it), after the
- * keys every screen shares.
- */
+/** Draws the sheet with its top left at (x, y); `hint`, how to close it, goes top right. */
 export function drawCheatSheet(scene: Phaser.Scene, into: Container, x: number, y: number, hint = '') {
   const { w, h } = CHEAT_SHEET;
   addRect(scene, into, x, y, w, h, hex(P.overlay), hex(P.buttonEdge), 1, 0.97);
@@ -325,11 +303,7 @@ function stepGlyph(p: Pen, step: ResolveStep, x: number, cy: number) {
 
 // ── Range and weapons ────────────────────────────────────────────────
 
-/**
- * The bands as a table, as each band's label on the viewport reads: each weapon kind's share of a
- * card's damage there (full in the kind's color), when its shot lands and what stops it; the
- * disengage toll at each band. Then what your sensors show at each band, and what raises a shield.
- */
+/** The bands as a table: each weapon kind's share there, when it lands and what stops it, the toll, sensors and shields. */
 function bands(p: Pen, s: CheatSheet, x: number, y: number, w: number): number {
   let top = p.head(x, y, w, H.rangeTitle);
   const word = (tx: number, cy: number, t: string, color: string, size = TABLE_SIZE) => p.word(tx, cy, t, color, size);

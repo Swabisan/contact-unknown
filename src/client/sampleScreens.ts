@@ -1,15 +1,7 @@
 /**
- * Sample data for the screens between fights, so each opens on its own under `npm run dev`
- * before the run loop feeds them (slice 10): ?screen=title, first (a first launch, nothing saved:
- * START RUN offers the tutorial), ship, loot, jump, extract (the jump's stash step) or destroyed.
- * Their choices lead on through the other samples, so the whole loop can be clicked through by
- * mouse or keys: title → ship → a real fight, loot → jump → fight on → destroyed → ship, or jump →
- * extract → stash → title. ?screen=hyperspace plays the jump a live server's queue runs behind
- * (slice 24): its queue answers 4 s in that nobody came, and the jump arrives at its ETA; with
- * &interdict, a player is found then and tears the jump open. Then a fight. ?seed=<n> rolls
- * different decks. ?screen=tutorial&step=N opens the guided first fight at step N (from 0), the
- * steps before it played by themselves; leaving it goes to the title, finishing it to the ship
- * screen. Dev only: the release build never loads this file.
+ * Sample data that opens any screen on its own under `npm run dev` (?screen=title, first, ship, loot, jump,
+ * extract, destroyed, hyperspace or tutorial&step=N). Choices lead through the other samples, so the
+ * loop can be clicked through. ?seed=<n> rolls other decks. The release build never loads this file.
  */
 import { CARDS, PVP, type CardId } from '../data/tuning';
 import { rollBuild, rollNpc } from '../rules/encounter';
@@ -38,7 +30,7 @@ export function sampleScreen(name: string): Next | null {
   const fight = (): Next => ({ key: 'encounter' });
 
   // A callsign as the title shows it when the build has a ghost server; C rolls another.
-  let sign = rollCallsign(mulberry32(seed)); // its own stream, so the decks below roll as before
+  let sign = rollCallsign(mulberry32(seed)); // its own stream, so it leaves the decks' rolls alone
   const callsign = ghosts.on ? { name: sign, onReroll: () => (sign = rollCallsign(Math.random, sign)) } : undefined;
   const title = (data: Omit<TitleData, 'onStart' | 'onTutorial' | 'offerTutorial'>, offerTutorial = false): Next => ({
     key: 'title',

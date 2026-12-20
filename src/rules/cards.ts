@@ -18,10 +18,7 @@ export function rangesOf(c: CardDef): RangeIndex[] {
   return RANGES.filter((r) => firesAt(c, r));
 }
 
-/**
- * The damage a weapon's shot carries when fired at `range`, before Target Lock: its card
- * damage times its kind's band factor, rounded, and at least 1 where it fires. 0 elsewhere.
- */
+/** A weapon's damage fired at `range`, before Target Lock: scaled by its band, rounded, at least 1 where it fires. */
 export function damageAt(c: CardDef, range: RangeIndex): number {
   if (c.type !== 'weapon' || !firesAt(c, range)) return 0;
   return Math.max(1, Math.round(c.damage! * bandFactor(c, range)));
@@ -32,7 +29,7 @@ export function lockOf(cards: readonly CardId[]): number {
   return cards.reduce((n, id) => n + (CARDS[id].lock ?? 0), 0);
 }
 
-/** The damage a weapon's shot is launched with at `range`: damageAt plus its side's Target Lock (`lock`), where it fires. */
+/** A weapon's damage fired at `range`, with its side's Target Lock (`lock`) added where it fires. */
 export function launchDamage(c: CardDef, range: RangeIndex, lock: number): number {
   const damage = damageAt(c, range);
   return damage > 0 ? damage + lock : 0;
@@ -43,28 +40,22 @@ export function bestRange(c: CardDef): RangeIndex {
   return RANGES.reduce((best, r) => (bandFactor(c, r) > bandFactor(c, best) ? r : best), RANGES[0]);
 }
 
-/** Turns from launch until a weapon's shot fired at `range` lands: its kind's flight from that band. 0 lands the turn it fires. */
+/** Turns until a weapon's shot fired at `range` lands; 0 lands the turn it fires. */
 export function flightOf(c: CardDef, range: RangeIndex): number {
   return c.type === 'weapon' ? (TUNING.weapons[c.kind!].flight[range] ?? 0) : 0;
 }
 
-/** A weapon whose flight differs by the band it fires from (kinetic: by distance), so a full view of it shows each band's. */
+/** Whether a weapon's flight time depends on the band it fires from (kinetic weapons). */
 export function flightByBand(c: CardDef): boolean {
   return new Set(rangesOf(c).map((r) => flightOf(c, r))).size > 1;
 }
 
-/**
- * A weapon whose shot fired at `range` lands the turn it fires, with no warning: energy weapons,
- * and kinetic ones at Close. Only a shield, or a dodge for a kinetic shot, can meet it, and only by a guess.
- */
+/** Whether a shot fired at `range` lands the turn it fires, with no warning to react to: energy, and kinetic at Close. */
 export function landsAtOnce(c: CardDef, range: RangeIndex): boolean {
   return c.type === 'weapon' && flightOf(c, range) === 0;
 }
 
-/**
- * The weapon kind whose shots a card stops as they land, or null: Point Defense destroys
- * missiles (`intercept`), Evasive Roll dodges kinetic shots (`dodge`).
- */
+/** The weapon kind whose shots a card stops as they land, or null: missiles for `intercept`, kinetic for `dodge`. */
 export function counters(c: CardDef): WeaponKind | null {
   if (c.intercept) return 'missile';
   if (c.dodge) return 'kinetic';
@@ -77,9 +68,7 @@ export function counterCard(kind: WeaponKind): CardId | null {
 }
 
 /**
- * What a card does, in the screen's action language: a few verbs that many cards share. Web,
- * Scrambler and Station Keep all stop movement (`hold`); Afterburner, Hard Reverse and Tractor all
- * move the range. Read from the card's stats, so a new card speaks the language with no new
+ * What a card does, as a few verbs many cards share, read from its stats so a new card needs no new
  * drawing code. `next`: it takes effect next turn, not this one.
  *
  * - hit: a weapon's shot at the enemy.

@@ -1,8 +1,6 @@
 /**
- * The guided first fight (src/client/tutorialFight.ts, tutorialGuide.ts): the whole script walked
- * through the driver as the game walks it, the enemy playing its script and a simulated player
- * doing what each step asks, after first trying something it doesn't. Every commit is one the rules
- * accept, every step shows once, and the fight ends the way the steps say it does.
+ * The tutorial's whole script, walked through the driver with a simulated player that first tries
+ * something else at each step: every commit is legal, every step shows once, and the fight ends as written.
  */
 import { describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
@@ -182,7 +180,7 @@ describe('the guided first fight', () => {
       expect(from).toBeLessThanOrEqual(n);
       expect(encounter.turn).toBe(turn - 1);
       expect(JSON.parse(JSON.stringify(encounter)) as Encounter).toEqual(encounter);
-      // The same table the walk had at the end of that turn's turn before.
+      // The same table the walk had at the end of the round before.
       const replay = tutorialEncounter();
       playTurns(replay, turn - 1);
       expect(viewFor(encounter, 0)).toEqual(viewFor(replay, 0));

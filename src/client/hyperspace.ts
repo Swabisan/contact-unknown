@@ -1,15 +1,7 @@
 /**
- * The hyperspace jump's timeline (slice 24), no Phaser: which part of the jump shows at a moment,
- * how far through it that part is, and when the jump arrives. The jump leaves normal space over
- * UI_TIMING.jump.leaveMs, then holds its stretch of hyperspace until it is told how it ends:
- *
- * - arrive: nobody interdicted it. The drop-out begins at the ETA, the queue's wait (PVP.waitMs),
- *   or at once if the wait ran past it. The countdown the hologram shows runs down to it.
- * - interdict: another player pulls the ship out early (the owner, 2026-12-19: PvP as an
- *   interdiction). The tunnel tears for UI_TIMING.jump.tearMs, then drops out.
- *
- * Either way the stretch runs its shortest first, so the jump looks whole however soon the queue
- * answers. HyperspaceScene.ts draws it.
+ * The hyperspace jump's timeline, no Phaser: it leaves normal space, holds its stretch until told it
+ * arrives (at the ETA) or is interdicted (torn open early), then drops out. The stretch always runs its
+ * shortest, so the jump looks whole however soon the queue answers.
  */
 import { UI_TIMING } from '../data/tuning';
 
@@ -50,14 +42,14 @@ export class JumpClock {
     this.dropAt(Math.max(now, this.start + this.etaMs));
   }
 
-  /** Another player pulls the ship out at `now`: the tunnel tears (from the stretch, if it is still leaving), then drops out. The first word holds. */
+  /** Another player pulls the ship out at `now`: the tunnel tears, then drops out. The first word holds. */
   interdict(now: number) {
     if (this.dropFrom !== null) return;
     this.tornFrom = Math.max(now, this.stretchFrom);
     this.dropAt(this.tornFrom + UI_TIMING.jump.tearMs);
   }
 
-  /** When the jump arrives, as reckoned at `now`: the end of its drop-out, set or due at the ETA (or later, while the wait runs past it). */
+  /** When the jump arrives, as reckoned at `now`: the end of its drop-out. */
   arrival(now: number): number {
     const J = UI_TIMING.jump;
     const from = this.dropFrom ?? Math.max(now, this.start + this.etaMs, this.start + J.leaveMs + J.minStretchMs);

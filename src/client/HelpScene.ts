@@ -1,7 +1,6 @@
 /**
- * The how-to-play panel, a cheat sheet (cheatSheet.ts), as an overlay: H opens it over a fight or a
- * screen between fights, and H, Esc or a click anywhere closes it. While it is open it takes every key and click, and the
- * scene under it waits.
+ * The how-to-play panel as an overlay over any screen. H, Esc or a click closes it; while open it
+ * takes every key and click.
  */
 import { TEXT } from '../data/text';
 import { CHEAT_SHEET, drawCheatSheet } from './cheatSheet';

@@ -1,8 +1,6 @@
 /**
- * The words on the screens: the how-to-play panel (a cheat sheet), what destroyed you, what a fight
- * did to the run, and the fight screen's status line, result box, plates and Tackle warnings. The sentences are src/data/text.ts's; their numbers come from tuning.ts, as cardText
- * fills a card's text (src/rules/describe.ts), so the words follow any change to the numbers.
- * Plain text with no Phaser, so tests can read it.
+ * The screens' words: text.ts's sentences filled with tuning.ts's numbers, so they follow any change
+ * to the numbers. No Phaser, so tests can read them.
  */
 import {
   CARDS,
@@ -32,19 +30,19 @@ import { other, type Commit, type Pilot, type PlayerView, type ShotView, type Ta
 /** One weapon kind's row of the how-to-play table. */
 export interface KindRow {
   kind: WeaponKind;
-  /** Its share of a card's damage at Long, Medium and Close (TEXT.help.shares): full, a half, a quarter, or none where it can't fire. */
+  /** Its share of a card's damage at Long, Medium and Close: full, a half, a quarter, or none. */
   shares: string[];
   /** The bands where it deals full damage. */
   full: RangeIndex[];
   /** Turns from launch until it lands, fired from Long, Medium and Close: 0 lands the turn it fires. */
   flight: number[];
-  /** Its flight differs by the band it fires from (kinetic: by distance): the table shows it from each. */
+  /** Whether its flight depends on the band it fires from, so the table shows each. */
   byBand: boolean;
   /** When it lands, short (landsIn), where it is the same from every band it fires from. */
   lands: string;
   /** The card that stops it as it lands, or TEXT.help.shieldsOnly. */
   stoppedBy: string;
-  /** A move of your own dodges it too (TUNING.moveDodge): TEXT.help.orMove, or null. */
+  /** TEXT.help.orMove when your own move dodges it too, else null. */
   orMove: string | null;
 }
 
@@ -85,14 +83,11 @@ export function kindRows(): KindRow[] {
 /** The cards with a stat, in the game's card order. */
 const cardsWith = (has: (c: (typeof CARDS)[CardId]) => boolean) => CARD_ORDER.filter((id) => has(CARDS[id]));
 
-/** The steps a turn resolves in, in resolveTurn's order (src/rules/encounter.ts): the strip on the sheet. */
+/** The steps a turn resolves in, in resolveTurn's order. */
 export const RESOLVE_STEPS = ['disengage', 'maneuvers', 'sensors', 'shields', 'weapons', 'hull'] as const;
 export type ResolveStep = (typeof RESOLVE_STEPS)[number];
 
-/**
- * The how-to-play panel's contents, a cheat sheet: its words, filled with tuning.ts's numbers, and
- * the numbers its glyphs show. cheatSheet.ts lays it out; with no Phaser, tests read it whole.
- */
+/** The how-to-play panel's contents: its words and the numbers its glyphs show. cheatSheet.ts lays it out. */
 export interface CheatSheet {
   turn: {
     /** Cards in a hand: the fan the draw step shows. */
@@ -134,7 +129,7 @@ export interface CheatSheet {
     breaker: string;
     breaks: string;
   };
-  /** The disengage row of the band table: the toll at each band, as a band label says it (null where you can't disengage), and what it does. */
+  /** The band table's disengage row: the toll at each band (null where you can't disengage), and what it does. */
   disengage: {
     name: string;
     tolls: { band: RangeIndex; toll: string | null }[];
@@ -221,7 +216,7 @@ export function cheatSheet(): CheatSheet {
   };
 }
 
-/** The status line while a round resolves: the panel's names for the steps (help.steps), so both say the same. */
+/** The status line while a round resolves, in the how-to-play panel's names for the steps. */
 export function resolvingText(): string {
   const steps = RESOLVE_STEPS.slice(0, -1).map((step) => H.steps[step].toLowerCase());
   return fill(F.status.resolving, { steps: joinCommas(steps) });
@@ -238,7 +233,7 @@ export interface Cause {
   card: CardId | null;
   /** The enemy's hull class, or null if it was never seen. */
   hullClass: HullClassId | null;
-  /** The enemy pilot, or null if it was never identified (SPEC, Multiplayer: hidden pilot). */
+  /** The enemy pilot, or null if it was never identified. */
   pilot: Pilot | null;
   /** Both hulls hit 0 in the same exchange. */
   mutual: boolean;
@@ -280,10 +275,7 @@ export function arrivingText(seconds: number): string {
 
 // ── The fight screen ─────────────────────────────────────────────────
 
-/**
- * What sensors levels above `from` and up to `to` show of the enemy, in the fight's words: each
- * level's things joined with "and" (TUNING.reveal says which level shows each), the levels with commas.
- */
+/** What reveal levels above `from` and up to `to` show of the enemy, in words. */
 export function revealsText(from: number, to: number): string {
   const things = Object.keys(F.reveals) as (keyof typeof F.reveals)[];
   const levels: string[] = [];
@@ -322,8 +314,8 @@ export function statusText(v: PlayerView, o: { watch: boolean; inRun: boolean; d
 }
 
 /**
- * A warning when the drafted commit leaves energy the cap will take next turn while a card in
- * hand could still spend it; '' otherwise. Energy kept back under the cap is a choice, not waste.
+ * A warning when the draft leaves energy the cap will take next round while a hand card could spend it;
+ * '' otherwise. Energy kept back under the cap is a choice, not waste.
  */
 export function wasteText(v: PlayerView, draft: Commit): string {
   const me = v.me;
@@ -335,9 +327,8 @@ export function wasteText(v: PlayerView, draft: Commit): string {
 }
 
 /**
- * What Tackle is holding a ship with, or '' if nothing: each card's effect, then what any of them does
- * to `whose` moves (pinText). A Scrambled ship can't Thrust or move unless a Jammer breaks every
- * Tackle on it, so under a Scrambler the Web's cost and the pin go unsaid.
+ * What Tackle is holding a ship with, or ''. A Scrambled ship can't move at all, so under a Scrambler
+ * the Web's cost and the pin go unsaid.
  */
 export function heldText(t: TackleEffect, whose: string): string {
   const H = F.held;
@@ -375,11 +366,7 @@ export function deckLines(cards: readonly CardId[]): { id: CardId; line: string 
   return countCards(cards).map(({ card, count }) => ({ id: card, line: fill(F.deckLine, { card: CARDS[card].name, count }) }));
 }
 
-/**
- * How a fight ended, for the result box: its title, then what it did to you and the run, a line each.
- * `run`: the run the fight belongs to, null outside one; `outcome`: what the fight did to it; `lost`:
- * a live fight your connection dropped out of.
- */
+/** The result box: its title, then what the fight did to you and the run. `lost`: your connection dropped. */
 export function resultText(v: PlayerView, o: { run: Run | null; outcome: RunOutcome | null; watch: boolean; lost?: boolean }): { title: string; lines: string[] } {
   const r = v.result!;
   const me = v.side;

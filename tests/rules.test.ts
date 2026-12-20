@@ -744,7 +744,7 @@ describe('sensors and range reveal', () => {
     const them = { hp: 11, maxHp: 30, startHp: 14 };
     const hidden = { hp: null, maxHp: null, startHp: null };
     const shown = (e: Encounter) => (viewFor(e, 0).revealLevel >= R.hull ? them : hidden);
-    expect(R.hull).toBe(R.deckList); // the owner's choice (2026-12-19): their hull shows with their deck list, at Medium
+    expect(R.hull).toBe(R.deckList); // their hull shows with their deck list, at Medium
     expect(blindBand).toBeGreaterThanOrEqual(0); // somewhere it is hidden
     for (const r of [0, 1, 2] as RangeIndex[]) {
       const e = encounter(r, {}, them);
