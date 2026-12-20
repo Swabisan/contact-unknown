@@ -337,7 +337,7 @@ export const TEXT = {
       waste: '  {energy} energy will be wasted.',
       disengaging: 'ROUND {turn} · DISENGAGE: you leave before anything else resolves, paying {toll} hull. Space commits; D takes it back.',
       waiting: 'Waiting for the enemy to commit…',
-      timeUp: '[write: the round timer is up: your ship commits the actions you had picked (none, if you had picked none), and you wait for the enemy]',
+      timeUp: "Time's up. Your ship commits what you picked. Waiting for the enemy…",
       /** {steps}: the how-to-play panel's names for the steps (help.steps), all but the last, joined with commas. */
       resolving: 'Resolving: {steps}…',
       over: 'Encounter over.',
@@ -411,8 +411,8 @@ export const TEXT = {
       loot: 'Take a card from its wreck, then jump.',
       watchNext: 'Next encounter in a moment.',
       /** Live PvP: your connection to the server dropped before the fight ended. For you it ends as a disengage with no toll. */
-      connectionLost: '[write: the result box title: your connection was lost]',
-      connectionLostLine: '[write: the fight ends for you as if you disengaged, with no toll and no winner; your run goes on with the hull you had]',
+      connectionLost: 'CONNECTION LOST',
+      connectionLostLine: 'You slip away at no cost, and nobody wins. Your run goes on.',
     },
 
     /** The log column. Each line is the turn, who acted, and the line (log, below). */
@@ -637,9 +637,9 @@ export const TEXT = {
     active: '[JUMP DRIVE ACTIVE]',
     /** {countdown}: the time left until you arrive, as 00:08. */
     arriving: 'ARRIVING IN {countdown}',
-    interdicted: '[write: the hologram once another player pulls your ship out of hyperspace early: the jump is interdicted, something is waiting]',
-    deck: '[write: the heading over your deck list during the jump]',
-    footer: '[write: the keys on the jump: the arrows or the pointer show a card of your deck in full]',
+    interdicted: '[DRIVE INTERRUPTED] CONTACT AHEAD',
+    deck: 'YOUR DECK',
+    footer: 'Arrows or the pointer show a card in full',
   },
 
   /** The jump's extract step: stashing a card. */
