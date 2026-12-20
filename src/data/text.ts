@@ -633,7 +633,7 @@ export const TEXT = {
     arriving: 'ARRIVING IN {countdown}',
     interdicted: '[DRIVE INTERRUPTED] CONTACT AHEAD',
     deck: 'YOUR DECK',
-    footer: 'Arrows or the pointer show a card in full',
+    footer: 'Select a card to see its details in full',
   },
 
   /** The jump's extract step: stashing a card. */
