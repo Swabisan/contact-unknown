@@ -1,5 +1,9 @@
 ---
-status: draft
+status: building
+branch: slice/31-guards
+worktree: .worktrees/31-guards
+port: 5204
+started: 2026-12-20
 ---
 # Tests catch the drift that only review catches today
 
