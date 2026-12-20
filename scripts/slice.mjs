@@ -60,7 +60,7 @@ function run(command, args, cwd) {
   return spawnSync(command, args, { cwd, stdio: 'inherit' }).status === 0;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, in local time
 
 const branchExists = (branch) => gitOk(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`]);
 
