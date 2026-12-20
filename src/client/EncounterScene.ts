@@ -658,7 +658,10 @@ export class EncounterScene extends Phaser.Scene {
 
   // ── Drawing ───────────────────────────────────────────────────────
 
-  /** Every frame: the combat effects, the ambient motion, the band labels' details, the card details and the lifting cards. */
+  /**
+   * Every frame: the combat effects, the ambient motion, the band labels' details, the card details, the lifting
+   * cards and the round timer, which commits your open prompt when the fight's own timer runs out.
+   */
   update(_time: number, delta: number) {
     const now = this.time.now;
     this.bands.update(delta, this.input.isOver && !this.inspecting ? this.input.activePointer : null);

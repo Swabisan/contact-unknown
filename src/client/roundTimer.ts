@@ -82,7 +82,7 @@ const DEPTH = 4.2;
 const GLOW_RINGS = 6;
 
 export class RoundTimer {
-  private edge: Phaser.GameObjects.Graphics | null = null; // the gutter bar and the screen's edge, made by the first frame a timer runs
+  private bar: Phaser.GameObjects.Graphics | null = null; // the gutter bar and the screen edge's glow, made by the first frame a timer runs
   private count: Phaser.GameObjects.Text | null = null; // the seconds left in the viewport's middle, made with them
   private commit: { fill: Phaser.GameObjects.Graphics; at: Rect } | null = null; // COMMIT's background, set by each render with a prompt
 
@@ -105,16 +105,16 @@ export class RoundTimer {
   /** Each frame until both ships commit: the timer for a round ending at `ends`; nothing while `ends` is null. */
   draw(ends: number | null, now: number) {
     if (ends === null) {
-      this.edge?.clear();
+      this.bar?.clear();
       this.count?.setVisible(false);
       return;
     }
     const t = roundTime(ends, now);
-    const g = (this.edge ??= this.scene.add.graphics().setDepth(DEPTH));
-    g.clear();
+    const bar = (this.bar ??= this.scene.add.graphics().setDepth(DEPTH));
+    bar.clear();
     if (this.commit) drawCommit(this.commit.fill, this.commit.at, t);
-    drawGutter(g, t);
-    drawEdge(g, t, now);
+    drawGutter(bar, t);
+    drawEdge(bar, t, now);
     this.drawCount(t);
   }
 
@@ -155,10 +155,11 @@ function drawGutter(g: Phaser.GameObjects.Graphics, { share, warn, beat }: Round
 function drawEdge(g: Phaser.GameObjects.Graphics, { warn, beat }: RoundTime, now: number) {
   const { edge, glow } = ROUND_TIMER;
   const strength = warn ? 0.25 + 0.5 * beat ** 2 : 0.05 + 0.1 * wave(now, UI_TIMING.roundPulseMs);
+  const color = tone(warn);
   const lw = glow / GLOW_RINGS;
   for (let i = 0; i < GLOW_RINGS; i++) {
     const d = i * lw + lw / 2;
-    g.lineStyle(lw, tone(warn), strength * (1 - i / GLOW_RINGS) ** 2);
+    g.lineStyle(lw, color, strength * (1 - i / GLOW_RINGS) ** 2);
     g.strokeRect(edge.x + d, edge.y + d, edge.w - 2 * d, edge.h - 2 * d);
   }
 }

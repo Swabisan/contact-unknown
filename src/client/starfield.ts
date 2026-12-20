@@ -67,7 +67,7 @@ const rollDepth = (rng: Rng, bright: boolean) => (bright ? 1 : roll(rng, STAR.de
 /** A sky whose stars follow the one recipe, with what sets it apart. In a sky that twinkles, each star starts at its own place in the twinkle. */
 export function starrySky(look: SkyLook): Sky {
   const { alpha, depthFirst, ...sky } = look;
-  const { area } = look;
+  const { area, twinkle } = sky;
   return {
     ...sky,
     star: (rng) => {
@@ -79,7 +79,7 @@ export function starrySky(look: SkyLook): Sky {
       const shine = roll(rng, bright ? alpha.bright : alpha.faint);
       const color = hex(pick(P.stars, rng));
       const depth = first ?? rollDepth(rng, bright);
-      const phase = look.twinkle ? rng() : 0;
+      const phase = twinkle ? rng() : 0;
       return { x, y, r, alpha: shine, color, depth, bright, phase };
     },
   };
