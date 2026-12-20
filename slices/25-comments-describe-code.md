@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/25-comments-describe-code
 worktree: .worktrees/25-comments-describe-code
 port: 5198
 started: 2026-12-20
+merged: 2026-12-20
 ---
 # Every comment in the code reads cleanly to a developer who has none of our context
 
