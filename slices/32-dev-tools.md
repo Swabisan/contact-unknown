@@ -11,6 +11,7 @@ status: draft
   - keys on `--screen` shots (point at or focus a card, H over the loot, jump or destroyed screens);
   - `--query` takes several values, and a screen's file name carries `?seed=`, so two seeds don't overwrite each other;
   - a dev-only `?ghost` that hands the first fight a seed build, so a fight against a ghost can be shot without editing tuning.ts.
+- **Proof of a comments-only change:** `npm run same-code -- <base>` compares the syntax trees of every changed .ts and .mjs file against a base commit, ignoring comments, and names any file whose code differs (slice 25 built this check by hand with rolldown's `parseSync`, since TypeScript 7 has no JS API).
 - **Words in the dev panel:** the tuning panel gets a tab that finds any sentence in text.ts, edits it live, and saves it back, as numbers are saved to tuning.ts (beside tuningSource.ts). Slots stay intact: a save that drops one is refused.
 
 ## Pointers
