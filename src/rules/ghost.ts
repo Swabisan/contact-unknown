@@ -1,11 +1,7 @@
 /**
- * Ghosts (SPEC, Multiplayer; slice 14): a real player's build from an earlier run, stored under the
- * player's callsign, which later runs meet as a contact flown by the AI (nextEncounter in run.ts).
- *
- * The ghost server (src/server/) stores builds and hands them out; the client fetches them ahead of
- * time. Both run every build through checkGhost, so neither trusts the other: a build must fit the
- * rules in tuning.ts, and its callsign must be one the word lists in text.ts make, so no free text
- * ever reaches a screen. No network here: the rules only check and use what they are handed.
+ * Ghosts: real players' builds from earlier runs, which later runs meet flown by the AI. The server
+ * and the client both pass every build through checkGhost, so neither trusts the other, and
+ * callsigns come only from the word lists, so no free text reaches a screen.
  */
 import { TEXT } from '../data/text';
 import { CARDS, GHOSTS, HULLS, RUN, TUNING, type CardId, type HullClassId } from '../data/tuning';
@@ -46,20 +42,15 @@ export function rollCallsign(rng: Rng, not?: string): string {
   return s;
 }
 
-/**
- * The most cards a run of `hull` that reached encounter `reached` can hold: its first deck
- * (rollBuild), a stash card, and a loot card for each kill, at most one an encounter.
- */
+/** The most cards a run that reached encounter `reached` can hold: its first deck, a stash card, one loot card an encounter. */
 function deckMax(hull: HullClassId, reached: number): number {
   const first = Math.max(TUNING.deckSize, HULLS[hull].core.length);
   return Math.min(GHOSTS.server.maxCards, first + (RUN.stash ? 1 : 0) + reached);
 }
 
 /**
- * A build from outside (a request to the server, the server's answer, its data file), checked
- * against the rules: a known hull class whose core cards are all in the deck, known cards, a deck
- * no longer than a run reaching `reached` could hold, a whole encounter number, and a callsign the
- * word lists make. Returns a copy with only those four fields, or why it was refused.
+ * Checks a build from outside against the rules: known hull class and cards, its core cards all in,
+ * a deck its run could hold, and a known callsign. Returns a copy of only those fields, or why not.
  */
 export function checkGhost(raw: unknown): { ghost: GhostBuild } | { error: GhostError } {
   if (!isRecord(raw)) return { error: 'notAnObject' };

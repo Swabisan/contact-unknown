@@ -1,8 +1,4 @@
-/**
- * Filling in the sentences of src/data/text.ts: `fill` puts values in a sentence's slots, and the
- * helpers join lists and pick "a" or "an" with the words the text file gives them. No Phaser, so
- * the rules, the screens and the tests share it.
- */
+/** Fills the slots in text.ts's sentences, joins lists and picks "a" or "an", in the text file's words. */
 import { TEXT } from '../data/text';
 import { CARDS, type CardId } from '../data/tuning';
 
@@ -13,9 +9,8 @@ type SlotName<S extends string> = S extends `s:${infer Name}` ? Name : S;
 /** The slots a sentence uses: 'Grows by {paid}.' uses paid, and '{n} shot{s:n}' uses n. */
 export type Slots<T extends string> = T extends `${string}{${infer Slot}}${infer Rest}` ? SlotName<Slot> | Slots<Rest> : never;
 /**
- * A sentence's values: one for each slot it uses, so a slot its caller leaves unfilled is a type
- * error (tests/text.test.ts runs the typecheck). Values it doesn't use may come along, so a sentence
- * can drop a slot without a change to its caller. A sentence with no slots needs none.
+ * A sentence's values: a slot left unfilled is a type error. Extra values are allowed, so a sentence
+ * can drop a slot without changing its callers.
  */
 type Values<T extends string> = [Slots<T>] extends [never] ? [values?: Record<string, SlotValue>] : [values: { [K in Slots<T>]: SlotValue } & Record<string, SlotValue>];
 

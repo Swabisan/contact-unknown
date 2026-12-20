@@ -1,7 +1,7 @@
 import type { CaptainId, CardId, HullClassId, PersonaId, RangeIndex } from '../data/tuning';
 import type { RngState } from './rng';
 
-/** The two ships. The rules never act on which one is a human; they only carry the pilot label for sensors to reveal. */
+/** The two ships. The rules never act on which one is a human; the pilot is only a label for sensors to reveal. */
 export type Side = 0 | 1;
 export const SIDES = [0, 1] as const;
 export const other = (s: Side): Side => (s === 0 ? 1 : 0);
@@ -15,35 +15,23 @@ export interface Commit {
   disengage: boolean;
 }
 
-/**
- * Who flies a ship, hidden from the enemy until their sensors identify it (SPEC: hidden pilot):
- * a person, the AI flying as one of the NPC personas in tuning.ts, or a ghost.
- */
+/** Who flies a ship, hidden until the enemy's sensors identify it: a person, an NPC persona, or a ghost. */
 export type Pilot = HumanPilot | NpcPilot | GhostPilot;
 /** A person, named by callsign once there is one to show. */
 export type HumanPilot = { kind: 'human'; callsign?: string };
 export type NpcPilot = { kind: 'npc'; persona: PersonaId };
-/**
- * A ghost (SPEC, Multiplayer): the AI flying a real player's build from an earlier run
- * (src/rules/ghost.ts) by `captain`, under the callsign the build was stored with.
- */
+/** The AI flying a real player's build from an earlier run (ghost.ts), under that player's callsign. */
 export type GhostPilot = { kind: 'ghost'; callsign: string; captain: CaptainId };
 /** A pilot as the enemy's sensors show it: a ghost shows as the player it stands for. */
 export type SeenPilot = HumanPilot | NpcPilot;
 
-/**
- * What sensors show of a pilot. A ghost shows as a human under its callsign, and its captain stays
- * hidden, so nothing on the screen tells a ghost from a person (SPEC, Multiplayer: hidden pilot).
- */
+/** What sensors show of a pilot: a ghost shows as a human under its callsign, so nothing tells it from a person. */
 export function seenPilot(p: Pilot): SeenPilot {
   if (p.kind === 'ghost') return { kind: 'human', callsign: p.callsign };
   return { ...p };
 }
 
-/**
- * Tackle holding a ship: what landed on it last resolution, in effect for the turn after. Any of
- * the three also stops the ship's own moves from dodging kinetic shots (dodgesByMove).
- */
+/** Tackle holding a ship this turn, from what landed last resolution. Any of it stops moves from dodging. */
 export interface TackleEffect {
   web: number; // its Thrust costs this much more energy
   tractor: number; // it is pulled this many range bands closer
@@ -54,15 +42,14 @@ export interface Ship {
   hullClass: HullClassId;
   hp: number;
   maxHp: number;
-  /** Hull at the start of this encounter. In a run a ship starts a fight below its max, so damage taken this fight is startHp − hp. */
+  /** Hull at the start of this encounter: a run's ships start below max, so damage taken this fight is startHp − hp. */
   startHp: number;
   energy: number;
   deck: CardId[]; // draw pile; the top is the end of the array
   hand: CardId[];
   /**
-   * Each hand card's id, in hand order: the number of cards the ship had drawn before it, so ids
-   * are unique within the encounter and a new one is a card just drawn. A screen follows a card
-   * from turn to turn by it. Cards in the deck and the discard have none.
+   * Each hand card's id, in hand order: the ship's draw count when it was drawn, so a new id is a card
+   * just drawn and a screen can follow a card from turn to turn. Deck and discard cards have none.
    */
   handIds: number[];
   /** How many cards this ship has drawn this encounter: the id of the next card it draws. */
@@ -83,7 +70,7 @@ export interface Shot {
   lands: number; // the turn it lands
 }
 
-/** What a shot did as it landed: the weapons step's verdict, which its event (shotDown, dodged or hit) reports. */
+/** What a shot did as it landed; its event (shotDown, dodged or hit) reports the same. */
 export interface Landing {
   /** What stopped it: Point Defense shot it down, or a dodge (by a card or a move); null when it hit. */
   stop: 'shotDown' | DodgeBy | null;
@@ -110,7 +97,7 @@ export interface Played {
   disengage: boolean;
 }
 
-/** Why the rules refuse a commit (validateCommit). Its words are TEXT.rejects's (src/data/text.ts). */
+/** Why the rules refuse a commit (validateCommit), worded in TEXT.rejects. */
 export type CommitError = 'notAList' | 'pickedTwice' | 'notInHand' | 'badThrust' | 'tooClose' | 'scrambledRun' | 'noHull' | 'scrambledMove' | 'energy';
 
 /** Why a ship may not disengage right now. */
@@ -148,13 +135,9 @@ export interface LogLine {
 }
 
 /**
- * Every gameplay moment, as data. The rules record one each time something happens
- * (Encounter.events); the log text is written from them (describeEvent), and screens
- * hang sound and animation on them (the driver's onEvent hook).
- *
- * `side` is the ship the event is about, as in the log: for a shot, the ship that fired.
- * Every event is public: both ships may see it. A private fact (the cards a ship draws)
- * must not go in an event unless eventsFor in view.ts filters it out.
+ * Every gameplay moment, as data: the log is written from them, and screens hang sound and animation on them.
+ * `side` is the ship the event is about; for a shot, the ship that fired. Every event is public, so a
+ * private fact (the cards a ship draws) needs eventsFor in view.ts to filter it out.
  */
 export type EventBody =
   | { type: 'turnStarted' }
@@ -201,9 +184,8 @@ export type GameEvent = EventBody & { turn: number };
 export type EventType = GameEvent['type'];
 
 /**
- * The whole state of one encounter, as plain data: JSON.stringify saves it and
- * JSON.parse brings it back (tests/state.test.ts holds that true). Keep every piece
- * of encounter state here, not in closures, class instances or module variables.
+ * The whole state of one encounter, as plain data that survives a JSON round trip (tests/state.test.ts).
+ * Keep all encounter state here, not in closures, class instances or module variables.
  */
 export interface Encounter {
   turn: number;
@@ -275,25 +257,18 @@ export interface PlayerView {
     hullClass: HullClassId | null;
     /** Their pilot once your sensors identify it, as sensors show it: a ghost shows as a human (seenPilot). */
     pilot: SeenPilot | null;
-    /**
-     * Their hull, its max and what they started the encounter with: sensor information, null below
-     * reveal level TUNING.reveal.hull, so the bar names no pilot from afar (a player arrives with their
-     * run's hull, a contact partly damaged).
-     */
+    /** Their hull, max and starting hull: null below TUNING.reveal.hull, since a hull bar would tell a player from an NPC. */
     hp: number | null;
     maxHp: number | null;
     startHp: number | null;
-    /** Hull they have lost to your hits this encounter: public, since every hit is (the 'hit' events). */
+    /** Hull they have lost to your hits this encounter: always shown, since every hit is public. */
     taken: number;
     handCount: number;
     deckList: CardId[] | null;
     hand: CardId[] | null;
     /** Their stored energy: what they can spend this turn (reveal level TUNING.reveal.energy). */
     energy: number | null;
-    /**
-     * The most damage their hand could launch this turn at the current range: needs their
-     * hand (TUNING.reveal.hand), and is capped by their energy once that shows.
-     */
+    /** The most damage their hand could launch now: needs their hand revealed, capped by their energy once shown. */
     threat: number | null;
     tackle: TackleEffect;
   };

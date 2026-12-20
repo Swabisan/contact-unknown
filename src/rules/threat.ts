@@ -3,9 +3,8 @@ import { CARDS, TUNING, type CardId, type RangeIndex } from '../data/tuning';
 import { damageAt, landsAtOnce } from './cards';
 
 /**
- * The most weapon damage these cards could fire at `range` for at most `energy`,
- * counting a Target Lock if one fits. With `atOnce`, only weapons whose shots land the
- * turn they fire at `range` count. Tries every subset, so keep `cards` to a hand.
+ * The most weapon damage these cards could fire at `range` for `energy`, Target Lock included;
+ * `atOnce` counts only shots that land the turn they fire. Tries every subset, so pass a hand.
  */
 export function maxVolley(cards: readonly CardId[], range: RangeIndex, energy: number, atOnce = false): number {
   const defs = cards.map((id) => CARDS[id]);
@@ -31,10 +30,7 @@ export function maxVolley(cards: readonly CardId[], range: RangeIndex, energy: n
   return best;
 }
 
-/**
- * The threat number: the most their revealed hand could launch at `range`, capped by their stored
- * energy once that shows too; null while their hand is hidden, since hidden cards are never assumed.
- */
+/** The threat number: the most their revealed hand could launch, capped by their energy once shown; null while hidden. */
 export function threatAt(hand: readonly CardId[] | null, range: RangeIndex, energy: number | null): number | null {
   return hand ? maxVolley(hand, range, energy ?? TUNING.energyMax) : null;
 }
