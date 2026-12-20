@@ -83,7 +83,7 @@ export function kindRows(): KindRow[] {
 /** The cards with a stat, in the game's card order. */
 const cardsWith = (has: (c: (typeof CARDS)[CardId]) => boolean) => CARD_ORDER.filter((id) => has(CARDS[id]));
 
-/** The steps a turn resolves in, in resolveTurn's order. */
+/** The steps a turn resolves in, in resolveTurn's order (tests/resolveSteps.test.ts holds them to it). */
 export const RESOLVE_STEPS = ['disengage', 'maneuvers', 'sensors', 'shields', 'weapons', 'hull'] as const;
 export type ResolveStep = (typeof RESOLVE_STEPS)[number];
 
