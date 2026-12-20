@@ -257,6 +257,12 @@ export function outcomeText(o: RunOutcome): string {
   return what + cost;
 }
 
+/** What you did with the loot, after the outcome on the jump screen: the card you took, or null if you left it. */
+export function lootText(taken: CardId | null): string {
+  const J = TEXT.jump;
+  return taken ? fill(J.lootTaken, { card: capital(aCard(taken)) }) : J.lootLeft;
+}
+
 /** An extraction, for the title: the run's length and its haul, and whether that is a new best. */
 export function extractedText(encounters: number, haul: number, newBest: boolean): string {
   return fill(TEXT.title.extracted, { encounters, haul: amount(haul), newBest: newBest ? TEXT.title.newBest : '' });

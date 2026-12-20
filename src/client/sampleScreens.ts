@@ -3,11 +3,11 @@
  * extract, destroyed, hyperspace or tutorial&step=N). Choices lead through the other samples, so the
  * loop can be clicked through. ?seed=<n> rolls other decks. The release build never loads this file.
  */
-import { CARDS, PVP, type CardId } from '../data/tuning';
+import { PVP, type CardId } from '../data/tuning';
 import { rollBuild, rollNpc } from '../rules/encounter';
 import { rollCallsign } from '../rules/ghost';
 import { mulberry32 } from '../rules/rng';
-import { lootOffer, shipChoices } from '../rules/run';
+import { haulAt, lootOffer, shipChoices, type RunOutcome } from '../rules/run';
 import type { DestroyedData } from './DestroyedScene';
 import type { EncounterData } from './EncounterScene';
 import { ghosts } from './ghosts';
@@ -15,7 +15,7 @@ import type { HyperspaceData } from './HyperspaceScene';
 import type { JumpData } from './JumpScene';
 import type { ShipData } from './ShipScene';
 import type { LootData } from './LootScene';
-import { amount, outcomeText } from './screenText';
+import { extractedText, lootText, outcomeText } from './screenText';
 import type { TitleData } from './TitleScene';
 import type { Next } from './ui';
 
@@ -27,6 +27,7 @@ export function sampleScreen(name: string): Next | null {
   const stash: CardId = 'railgun';
   const best = 1230;
   const haul = 1469;
+  const encounter = 3; // the fight the run just won: the jump goes on to the next
   const fight = (): Next => ({ key: 'encounter' });
 
   // A callsign as the title shows it when the build has a ghost server; C rolls another.
@@ -59,13 +60,16 @@ export function sampleScreen(name: string): Next | null {
     const data: DestroyedData = {
       cause: { card: 'lance', hullClass: 'corvette', pilot: enemy.pilot, mutual: false },
       streak: 3,
-      encounter: 4,
+      encounter: encounter + 1,
       haul,
       best,
       onNext: ship,
     };
     return { key: 'destroyed', data };
   };
+
+  // What the last fight did to the run, in the jump screen's own words: 3 hull lost, and a kill paid as the game pays it.
+  const fought = (kind: RunOutcome['kind']) => outcomeText({ kind, hullLost: 3, paid: kind === 'kill' ? haulAt(encounter) : 0, lost: 0 });
 
   const jump = (deck: CardId[], outcome: string, stashing = false): Next => {
     const data: JumpData = {
@@ -77,13 +81,12 @@ export function sampleScreen(name: string): Next | null {
       streak: 3,
       haul,
       best,
-      next: 4,
+      next: encounter + 1,
       deck,
       stash,
       stashOn: true,
       onFightOn: destroyed,
-      onExtract: (card) =>
-        title({ best: Math.max(best, haul), stash: card, note: `Extracted: ${amount(haul)} banked, a new best score.` }),
+      onExtract: (card) => title({ best: Math.max(best, haul), stash: card, note: extractedText(encounter, haul, haul > best) }),
     };
     return { key: 'jump', data };
   };
@@ -93,8 +96,8 @@ export function sampleScreen(name: string): Next | null {
       enemy: { hullClass: 'corvette', pilot: enemy.pilot },
       cards: lootOffer(enemy.build.cards, rng),
       deck: you.cards,
-      onPick: (card) => jump([...you.cards, card], `Enemy destroyed: +${amount(339)} haul, and the ${CARDS[card].name} joins your deck.`),
-      onPass: () => jump(you.cards, `Enemy destroyed: +${amount(339)} haul. You left its cards behind.`),
+      onPick: (card) => jump([...you.cards, card], fought('kill') + lootText(card)),
+      onPass: () => jump(you.cards, fought('kill') + lootText(null)),
     };
     return { key: 'loot', data };
   };
@@ -112,8 +115,7 @@ export function sampleScreen(name: string): Next | null {
     return { key: 'hyperspace', data };
   };
 
-  // The jump's sample outcome: the enemy disengaged and the fight cost 3 hull, in the jump screen's own words.
-  const ranOff = outcomeText({ kind: 'enemyRan', hullLost: 3, paid: 0, lost: 0 });
+  const ranOff = fought('enemyRan');
   switch (name) {
     case 'title':
       return title({ best, stash });

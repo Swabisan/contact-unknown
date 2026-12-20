@@ -14,7 +14,7 @@ import type { JumpData } from '../src/client/JumpScene';
 import type { LootData } from '../src/client/LootScene';
 import type { ShipData } from '../src/client/ShipScene';
 import type { TitleData } from '../src/client/TitleScene';
-import { amount } from '../src/client/screenText';
+import { amount, lootText, outcomeText } from '../src/client/screenText';
 import type { Next } from '../src/client/ui';
 import { applyCommits, buildList, resolveTurn, startTurn } from '../src/rules/encounter';
 import { mulberry32 } from '../src/rules/rng';
@@ -76,9 +76,12 @@ describe('between fights', () => {
     const jump = opens<JumpData>(loot.onPick(card), 'jump');
     expect(jump.deck).toEqual([...run.build.cards, card]);
     expect(jump.outcome).toContain(fill(TEXT.jump.outcomes.kill, { paid: amount(outcome.paid) }));
+    expect(jump.outcome).toBe(outcomeText(outcome) + lootText(card));
     expect(jump).toMatchObject({ hull: run.hp, maxHull: run.maxHp, streak: 1, haul: outcome.paid, best: null, next: 2, stashOn: RUN.stash });
     // Leaving the loot keeps the deck as it was.
-    expect(opens<JumpData>(loot.onPass!(), 'jump').deck).toEqual(run.build.cards);
+    const left = opens<JumpData>(loot.onPass!(), 'jump');
+    expect(left.deck).toEqual(run.build.cards);
+    expect(left.outcome).toBe(outcomeText(outcome) + lootText(null));
   });
 
   it('fighting on plays the next encounter of the same run', () => {

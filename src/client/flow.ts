@@ -3,12 +3,10 @@
  * or are destroyed. Each screen's data carries callbacks that return the next screen, written here from
  * the run, which passes between scenes as plain data. No Phaser, so tests walk it.
  */
-import { TEXT } from '../data/text';
 import { GHOSTS, PVP, RUN, type CardId, type HullClassId } from '../data/tuning';
 import { entryFor } from '../rules/pvp';
 import { banked, extract, newRun, shipChoices, takeLoot, type Banked, type Run, type RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
-import { aCard, capital, fill } from '../rules/words';
 import { firstLaunch, loadBanked, loadCallsign, loadLastClass, newCallsign, saveBanked, saveLastClass, saveTutorial } from './bankedStore';
 import type { DestroyedData } from './DestroyedScene';
 import type { EncounterData, TutorialData } from './EncounterScene';
@@ -17,7 +15,7 @@ import type { HyperspaceData } from './HyperspaceScene';
 import type { JumpData } from './JumpScene';
 import type { LootData } from './LootScene';
 import { pvp, type QueueAnswer } from './pvp';
-import { extractedText, outcomeText } from './screenText';
+import { extractedText, lootText, outcomeText } from './screenText';
 import type { ShipData } from './ShipScene';
 import type { TitleData } from './TitleScene';
 import type { Next } from './ui';
@@ -130,8 +128,8 @@ function lootScreen(run: Run, said: string, end: FightEnd): Next {
     enemy: end.enemy,
     cards: run.loot ?? [],
     deck: run.build.cards,
-    onPick: (card) => jumpScreen(takeLoot(run, card), said + fill(TEXT.jump.lootTaken, { card: capital(aCard(card)) })),
-    onPass: () => jumpScreen(takeLoot(run, null), said + TEXT.jump.lootLeft),
+    onPick: (card) => jumpScreen(takeLoot(run, card), said + lootText(card)),
+    onPass: () => jumpScreen(takeLoot(run, null), said + lootText(null)),
   };
   return { key: 'loot', data };
 }

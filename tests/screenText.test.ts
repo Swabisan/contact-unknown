@@ -21,6 +21,7 @@ import {
   extractedText,
   heldText,
   kindRows,
+  lootText,
   outcomeText,
   plateTexts,
   RESOLVE_STEPS,
@@ -224,6 +225,11 @@ describe('the run between fights', () => {
     expect(outcomeText({ kind: 'kill', hullLost: 7, paid: 1300, lost: 0 })).toBe(fill(J.outcomes.kill, { paid: '1,300' }) + fill(J.cost, { hull: 7 }));
     expect(outcomeText({ kind: 'enemyRan', hullLost: 0, paid: 0, lost: 0 })).toBe(J.outcomes.enemyRan + J.unhurt);
     expect(outcomeText({ kind: 'youRan', hullLost: 2, paid: 0, lost: 0 })).toBe(J.outcomes.youRan + fill(J.cost, { hull: 2 }));
+  });
+
+  it('says what you did with the loot', () => {
+    expect(lootText('autocannon')).toBe(fill(J.lootTaken, { card: capital(aCard('autocannon')) }));
+    expect(lootText(null)).toBe(J.lootLeft);
   });
 
   it('says what an extraction banked', () => {
