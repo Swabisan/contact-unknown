@@ -20,6 +20,8 @@ const VIEWPORT = { width: 1280, height: 720 }; // the game's size (src/client/ma
 const TURN_LIMIT_MS = 120_000; // game time to wait for the next turn before giving up
 /** Spaces the title and ship screens may take before a run starts: START, the tutorial offer's Space, LAUNCH, and spare. */
 const MENU_KEYS = 5;
+/** The ship screen's classes, picked with its number keys 1 to 5 (--ship). */
+const SHIP_CLASSES = 5;
 /** Game time to wait for a menu screen to close after a Space: one that stays (the title's offer) gets another. */
 const MENU_WAIT_MS = 2000;
 const BOOT_LIMIT_MS = 30_000; // real time for the game to boot and a scene to load its files
@@ -61,6 +63,8 @@ const USAGE = `npm run shots -- [options]
                   one character (1, q, i) or ${Object.keys(KEY_CODES).join(', ')}.
                   --keys 1,2 plays your first two cards each turn, when you can pay for them.
                   A key that toggles (I, the inspector) flips every turn.
+  --ship N        on the ship screen, pick class N (1 to 5, its number keys) before launching;
+                  without it, the run launches in the class the screen picks first
   --screen NAME   a screen between fights instead of a fight: title, first, ship, loot, jump, extract or destroyed,
                   with its sample data (?screen=NAME); one shot, screen-NAME.png. Or tutorial: the guided
                   first fight at the step --query step=N gives (from 0), once that step shows. Or hyperspace:
@@ -86,6 +90,7 @@ const OPTIONS = {
   watch: { type: 'boolean', default: false },
   screen: { type: 'string' },
   keys: { type: 'string', default: '' },
+  ship: { type: 'string' },
   query: { type: 'string', default: '' },
   settle: { type: 'string', default: String(SETTLE_MS) },
   during: { type: 'string', default: '' },
@@ -133,6 +138,9 @@ function options() {
   if (values.watch && keys.length) fail('--keys plays your side, and in --watch the AI plays it.');
   if (values.screen !== undefined && !SCREENS.includes(values.screen)) fail(`--screen wants one of ${SCREENS.join(', ')}.`);
   if (values.screen !== undefined && (values.watch || keys.length)) fail('--screen opens a screen between fights; --watch and --keys play a fight.');
+  const ship = values.ship === undefined ? undefined : whole('ship', values.ship, 1);
+  if (ship > SHIP_CLASSES) fail(`--ship wants 1 to ${SHIP_CLASSES}, the ship screen's number keys.`);
+  if (ship !== undefined && (values.watch || values.screen !== undefined)) fail('--ship picks the class a run launches in: not with --watch or --screen.');
   const during = [...new Set(list(values.during).map((ms) => whole('during', ms, 1)))].sort((a, b) => a - b);
   if (during.length && (values.watch || values.screen !== undefined)) fail('--during shoots after your commit, so it plays your side: not with --watch or --screen.');
   const seats = whole('seats', values.seats, 1);
@@ -145,6 +153,7 @@ function options() {
     watch: values.watch,
     screen: values.screen,
     keys,
+    ship,
     query: values.query,
     settle: Math.max(FRAME_MS, whole('settle', values.settle, 0)),
     during,
@@ -481,9 +490,13 @@ async function playFight(page, o) {
     if (at === 'title' || at === 'ship') {
       // The game opens on its title, which on a first launch offers the tutorial (Space again
       // goes on to the run), and START opens the ship screen, where Space launches the class
-      // picked. Answer each as a player would, once it takes keys; the next look finds the turn.
+      // picked (or --ship's). Answer each as a player would, once it takes keys; the next look finds the turn.
       if (++menuKeys > MENU_KEYS) throw new Error(`Space on the ${at} screen did not start a run`);
       await settle();
+      if (at === 'ship' && o.ship) {
+        await press([String(o.ship)]);
+        await settle();
+      }
       await press([' ']);
       await inPage(`(scene, limit) => window.__shots.until(() => !window.__game.scene.isActive(scene), limit)`, at, MENU_WAIT_MS);
       turn--;
