@@ -15,4 +15,4 @@ status: draft
 - **Words in the dev panel:** the tuning panel gets a tab that finds any sentence in text.ts, edits it live, and saves it back, as numbers are saved to tuning.ts (beside tuningSource.ts). Slots stay intact: a save that drops one is refused.
 
 ## Pointers
-- scripts/shots.mjs, src/client/sampleScreens.ts, src/dev/ (DevPanel.ts, tuningSource.ts, the save-tuning plugin in vite.config.ts).
+- scripts/shots.mjs and scripts/firefox.mjs, whose Firefox code `npm run promo` (promo/build.mjs) shares: keep the promo build working. src/client/sampleScreens.ts, src/dev/ (DevPanel.ts, tuningSource.ts, the save-tuning plugin in vite.config.ts).
