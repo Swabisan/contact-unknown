@@ -1,8 +1,6 @@
 /**
- * The text file (src/data/text.ts): every sentence's slots are well formed, and none can reach the
- * screen raw. A slot a sentence uses but its caller doesn't fill is a type error (fill's types read
- * the slots from the sentence itself), so the last test runs the typecheck over the whole project:
- * add a slot to a sentence without filling it, and `npm test` fails here, naming the caller.
+ * The text file's slots are well formed and none reaches the screen raw. An unfilled slot is a type error,
+ * so the last test runs the typecheck over the whole project.
  */
 import { describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';

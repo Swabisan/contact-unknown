@@ -1,8 +1,6 @@
 /**
- * The jump to a fight with a live server (slice 24; src/client/flow.ts): the hyperspace jump with
- * the run's entry in the queue behind it, landing by how the queue ended; and with the server down
- * at its last check, straight to the fight as today. The client is a fake: tests/pvpClient.test.ts
- * runs the real one.
+ * The jump to a fight with a live server: the hyperspace jump over the queue, landing by how the queue
+ * ended, or straight to the fight when the server was down. The client is a fake here.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PVP, type HullClassId } from '../src/data/tuning';
@@ -106,7 +104,7 @@ describe('the jump to a fight with a live server', () => {
       expect(interdicted).toBe(false); // it arrives at its ETA
       expect(data.remote).toBeUndefined();
       expect(data.run?.encounter).toBe(0);
-      if (answer.kind === 'offline') expect(data.live).toBeUndefined(); // today's fight
+      if (answer.kind === 'offline') expect(data.live).toBeUndefined(); // a plain fight
       else expect(data.live).toBe(true); // a person's time, and the round timer
     }
   });

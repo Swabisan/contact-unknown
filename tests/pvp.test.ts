@@ -1,8 +1,6 @@
 /**
- * Live PvP on the server (slice 22): the matching rule (src/server/match.ts), the check of what a
- * player brings (src/rules/pvp.ts), fights the server runs between fake clients
- * (src/server/pvpFight.ts: a whole fight, the hidden cards, the round timer, a redraw, a dropped
- * player's ship disengaging), and the lobby that ties them together (src/server/lobby.ts). No network.
+ * Live PvP on the server, with no network: the matching rule, the entry check, fights between fake clients
+ * (hidden cards, the round timer, a redraw, a dropped player), and the lobby.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { npcCaptain } from '../src/ai/captain';

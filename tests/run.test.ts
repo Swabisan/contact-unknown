@@ -1,7 +1,6 @@
 /**
- * A run (src/rules/run.ts): hull carries from fight to fight, results change the streak and
- * the haul as SPEC's Run section says, contacts escalate by tier, extracting banks the haul,
- * and the whole run is plain data that plays on the same after a JSON round trip.
+ * A run: hull carries over, results change the streak and haul, contacts escalate by tier, extracting
+ * banks the haul, and the run plays on the same after a JSON round trip.
  */
 import { describe, expect, it } from 'vitest';
 import { HULLS, RUN, TUNING, type CardId, type HullClassId, type PersonaId } from '../src/data/tuning';
@@ -110,7 +109,7 @@ describe('a run in the ship you choose', () => {
     const seen = new Set<HullClassId>();
     for (let seed = 1; seed <= 40; seed++) {
       const run = newRun(NOTHING_BANKED, seed);
-      // The random class comes first off the stream, then the deck: the run as it always was.
+      // The random class comes first off the stream, then the deck.
       const rng = mulberry32(seed);
       expect(run.build).toEqual(rollBuild(rng));
       expect(run.rng).toEqual(rng.state);

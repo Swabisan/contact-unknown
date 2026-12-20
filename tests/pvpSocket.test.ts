@@ -1,7 +1,6 @@
 /**
- * Live PvP over real WebSockets (slice 22; src/server/pvpSocket.ts): Node's own WebSocket client,
- * the one browsers share, against the ws server on a local port. Two clients join, are matched and
- * play a fight to the end; which pages may connect; a message past the limit ends the connection.
+ * Live PvP over real WebSockets on a local port: two clients matched and fighting to the end, which pages
+ * may connect, and an oversized message ending the connection.
  */
 import { createServer, type Server } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

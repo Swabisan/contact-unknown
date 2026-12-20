@@ -1,8 +1,6 @@
 /**
- * The client's side of the ghost server (slice 14; src/client/ghosts.ts): it shrugs off a server
- * that is down, slow or talking nonsense, and the flow (src/client/flow.ts) fetches builds at the
- * title and after each fight, and sends a run's build when the run ends. The game's own client is
- * swapped for one on a fake fetch, on a made-up address, so no test touches the network.
+ * The client's side of the ghost server: it shrugs off a server that is down, slow or talking nonsense,
+ * and the flow fetches and sends builds when it should. A fake fetch keeps every test off the network.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GHOSTS, type CardId } from '../src/data/tuning';

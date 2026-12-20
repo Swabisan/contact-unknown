@@ -1,7 +1,4 @@
-/**
- * Where your draft would launch its shots from (slice 16): the forecast's band and Target Lock, which
- * the hand cards, the detail panel and the projections read, held to what the rules do with the same commit.
- */
+/** The band and Target Lock your draft would launch shots with, as the forecast says, held to what the rules do. */
 import { describe, expect, it } from 'vitest';
 import { CARDS, type CardId, type RangeIndex } from '../src/data/tuning';
 import { flightOf, launchDamage } from '../src/rules/cards';

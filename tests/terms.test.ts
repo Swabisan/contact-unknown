@@ -1,8 +1,6 @@
 /**
- * The vocabulary (src/data/glossary.ts): every sentence the player reads calls each mechanic by
- * the glossary's word. It reads the text file, the card names and their filled-in text, the hull
- * classes' and personas' lines, and the how-to-play panel's words, and fails on a retired word,
- * naming the sentence, the word and the word that replaced it.
+ * Every sentence the player reads calls each mechanic by the glossary's word. A retired word fails,
+ * naming the sentence, the word and its replacement.
  */
 import { describe, expect, it } from 'vitest';
 import { GLOSSARY, KEEP, NOT_YET, type Term } from '../src/data/glossary';

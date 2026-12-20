@@ -1,7 +1,6 @@
 /**
- * The forecast (src/rules/forecast.ts): what this turn would do with your draft if the enemy holds
- * still. Every projected number on the fight screen reads it, so it is held here to resolveTurn
- * itself: by hand for each interaction, then at every prompt of AI fights, with random drafts.
+ * The forecast, held to resolveTurn itself, since every projected number on screen reads it: by hand for
+ * each interaction, then at every prompt of AI fights with random drafts.
  */
 import { describe, expect, it } from 'vitest';
 import { CARDS, TUNING, type CardId } from '../src/data/tuning';
