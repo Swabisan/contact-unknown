@@ -97,7 +97,7 @@ async function main() {
     });
     if (live) await attachLive(vite, live);
     const url = new URL(vite.resolvedUrls.local[0]);
-    for (const [k, v] of new URLSearchParams(o.query)) url.searchParams.set(k, v);
+    for (const [k, v] of o.query) url.searchParams.set(k, v);
     if (o.watch) url.searchParams.set('watch', '');
     if (o.screen) url.searchParams.set('screen', o.screen);
     console.log(`${url.href}, seed ${o.seed}${o.seats > 1 ? `, and ${o.seed + 1} in seat 2; live server at ${process.env.VITE_GHOSTS_URL}` : ''}`);
@@ -123,7 +123,7 @@ async function main() {
     const pages = contextIds.map((context, i) => {
       const at = new URL(url);
       if (i === 1) at.hostname = 'localhost';
-      return pageIn(bidi, context, o, o.seats > 1 ? `seat-${i + 1}-` : '', at);
+      return pageIn(bidi, context, o, o.seats > 1 ? `seat-${i + 1}` : '', at);
     });
     for (const page of pages) await bidi.send('browsingContext.navigate', { context: page.context, url: page.url.href, wait: 'complete' });
 
@@ -136,7 +136,7 @@ async function main() {
       const at = await page.inPage(`(limit) => window.__shots.until(${ready}, limit)`, TURN_LIMIT_MS);
       if (at === 'timeout') throw new Error(`the ${o.screen} screen did not open in ${TURN_LIMIT_MS / 1000} s of game time`);
       await page.settle();
-      await page.shoot(o.screen);
+      await page.shoot();
       return;
     }
 
@@ -147,10 +147,21 @@ async function main() {
 }
 
 /**
- * The page in one browsing context: run a function in it, press keys in it, let it settle, and
- * shoot it, its pictures' names starting with `prefix`.
+ * A picture's file name: the page it shows (the seat, watch mode, the screen, the --query parameters,
+ * the seed) and the moment in it (a turn, a time after the commit, the end), so pictures of two
+ * different pages never share a name.
  */
-function pageIn(bidi, context, o, prefix, url) {
+function pictureName(o, seat, moment) {
+  const query = [...o.query].map(([k, v]) => (v ? `${k}-${v}` : k)).join('-').replace(/[^a-z0-9]+/gi, '-');
+  const parts = [seat, o.watch && 'watch', o.screen && `screen-${o.screen}`, query, `seed-${o.seed}`, moment];
+  return `${parts.filter(Boolean).join('-')}.png`;
+}
+
+/**
+ * The page in one browsing context: run a function in it, press keys in it, let it settle, and
+ * shoot it, its pictures' names starting with `seat` in a live fight.
+ */
+function pageIn(bidi, context, o, seat, url) {
   const inPage = async (fn, ...args) => {
     const r = await bidi
       .send('script.callFunction', {
@@ -175,12 +186,11 @@ function pageIn(bidi, context, o, prefix, url) {
     await bidi.send('input.performActions', { context, actions: [{ type: 'key', id: 'keyboard', actions }] });
   };
   const settle = () => inPage(`(ms) => window.__shots.advance(ms)`, o.settle);
-  const shoot = async (name) => {
+  /** Shoot the page as it is now; `moment` names a fight's turn or end, and a screen has none. */
+  const shoot = async (moment) => {
     await inPage(`() => window.__shots.paint()`);
     const { data } = await bidi.send('browsingContext.captureScreenshot', { context, origin: 'viewport' });
-    // --query goes in a screen's name, so a step or a palette doesn't overwrite another's picture.
-    const query = o.query ? `-${o.query.replace(/[^a-z0-9]+/gi, '-')}` : '';
-    const file = join(o.out, prefix + (o.screen ? `screen-${o.screen}${query}-seed-${o.seed}.png` : `${o.watch ? 'watch-' : ''}seed-${o.seed}-${name}.png`));
+    const file = join(o.out, pictureName(o, seat, moment));
     await writeFile(file, Buffer.from(data, 'base64'));
     console.log(relative(process.cwd(), file));
   };

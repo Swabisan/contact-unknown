@@ -49,7 +49,8 @@ const USAGE = `npm run shots -- [options]
                   first fight at the step --query step=N gives (from 0), once that step shows. Or hyperspace:
                   the jump to a live fight, arriving at its ETA (--query interdict=1: torn open 4 s in);
                   --settle picks the moment
-  --query Q       more URL parameters: --query palette=greybox
+  --query Q       more URL parameters, as many as you like: --query palette=greybox --query seed=3.
+                  Every picture's name carries them: screen-ship-seed-3-seed-1.png
   --settle MS     game time from reaching a turn (and pressing --keys) to its shot (default ${SETTLE_MS})
   --during LIST   also shoot each turn in --turns this many milliseconds of game time after your commit
                   (Space), while the round resolves on screen: --during 300,1500 adds
@@ -72,7 +73,7 @@ const OPTIONS = {
   keys: { type: 'string', default: '' },
   ship: { type: 'string' },
   clean: { type: 'boolean', default: false },
-  query: { type: 'string', default: '' },
+  query: { type: 'string', multiple: true, default: [] },
   settle: { type: 'string', default: String(SETTLE_MS) },
   during: { type: 'string', default: '' },
   out: { type: 'string', default: 'shots' },
@@ -102,6 +103,9 @@ export function options() {
     return n;
   };
   const list = (text) => text.split(/[\s,]+/).filter(Boolean);
+  // Every --query as one set of URL parameters: a later value for the same name wins.
+  const query = new URLSearchParams();
+  for (const q of values.query) for (const [k, v] of new URLSearchParams(q)) query.set(k, v);
 
   const turns = new Set();
   let end = false;
@@ -136,7 +140,7 @@ export function options() {
     keys,
     ship,
     clean: values.clean,
-    query: values.query,
+    query,
     settle: Math.max(FRAME_MS, whole('settle', values.settle, 0)),
     during,
     out: resolve(root, values.out),
