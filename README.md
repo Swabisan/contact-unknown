@@ -18,7 +18,7 @@ npm run dev
 Open http://localhost:5173. New to the game? Press **T** on the title for the tutorial.
 
 - Add `?watch` to the URL to watch two AI ships fight.
-- Press `` ` `` (backtick) to open the tuning panel and change any number live.
+- Press `` ` `` (backtick) to open the dev panel: change any number or any sentence live, and save it back to its file.
 
 ## How to play
 

@@ -1,10 +1,11 @@
 /**
- * The dev panel, under `npm run dev` only (` toggles it): tabs that change the game's data live in the
- * running game and save it back to its source file. Each tab is a module of its own.
+ * The dev panel, under `npm run dev` only (` toggles it): every number in tuning.ts and every sentence
+ * in text.ts, each tab changing them live in the running game and saving them back to the file.
  */
 import type * as Phaser from 'phaser';
 import { button, h } from './dom';
 import { NUMBERS_CSS, numbersTab } from './numbersTab';
+import { WORDS_CSS, wordsTab } from './wordsTab';
 
 const OPEN_KEY = 'contact-unknown:dev-open';
 const TAB_KEY = 'contact-unknown:dev-tab';
@@ -19,7 +20,7 @@ export function mountDevPanel(boot: () => Phaser.Game) {
     game?.scene.getScenes(true)[0]?.scene.start('encounter', {});
   };
   // Each tab applies its unsaved changes as it is made, so they are in before the game starts.
-  const tabs = [numbersTab(restart)];
+  const tabs = [numbersTab(restart), wordsTab()];
   game = boot();
 
   const tabButtons = tabs.map((tab, i) => button(tab.name, () => show(i)));
@@ -41,7 +42,7 @@ export function mountDevPanel(boot: () => Phaser.Game) {
   });
 
   const tab = h('button', { id: 'dev-tab', type: 'button', title: 'Dev panel (`)' }, 'DEV');
-  const style = h('style', {}, (PANEL_CSS + NUMBERS_CSS).replaceAll('PANEL_WIDTH', `${PANEL_WIDTH}px`));
+  const style = h('style', {}, (PANEL_CSS + NUMBERS_CSS + WORDS_CSS).replaceAll('PANEL_WIDTH', `${PANEL_WIDTH}px`));
   document.head.append(style);
   document.body.append(panel, tab);
 
