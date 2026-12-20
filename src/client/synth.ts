@@ -1,12 +1,7 @@
 /**
- * One sound effect built on a Web Audio graph: a tone sliding between two pitches with noise
- * mixed in (SoundDef), and the layers a sound can add on top of it: click, body, hold, drive,
- * echo, pitch variation, damage weight and ducking, each scaled by the juice. What one unit of
- * each layer does is SYNTH in the data file.
- *
- * Plain Web Audio, no Phaser: sfx.ts plays it in the game, and the sound lab
- * (scripts/sound-lab.mjs) bundles this same file, so the lab plays what the game plays. With every
- * layer at 0 it is the tone-and-noise recipe sfx.ts has always played.
+ * One sound effect as a Web Audio graph: a tone sliding between two pitches with noise mixed in, plus
+ * layers (click, body, hold, drive, echo, weight, duck) scaled by the juice. No Phaser, so the sound lab
+ * bundles this same file and plays what the game plays.
  */
 import { SYNTH, type SoundDef } from '../data/tuning';
 

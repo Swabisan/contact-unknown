@@ -1,12 +1,6 @@
 /**
- * Choosing your ship, before a run's first fight: after the title's START RUN, and after the
- * destroyed screen. The five hull classes in a row, each with its silhouette and run hull; under
- * them the picked one's `about` line and the exact deck its run gets (shipChoices in
- * src/rules/run.ts), the stash card marked, and the details of the card pointed at or focused,
- * docked at the right (cardPanel.ts). The deck within a class is rolled, so runs still differ.
- *
- * 1–5, the arrows or a click pick a ship; down goes into its deck. Space, Enter or a second click
- * launches the run; Escape goes back to the title. The class you flew last is picked first.
+ * The ship screen, where a run starts: the hull classes in a row, and under them the picked one's
+ * exact starting deck with the details of the card pointed at or focused.
  */
 import type * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
@@ -20,7 +14,7 @@ import { hex, mix, P } from './palette';
 import { addGraphics, addRect, addText, Screen, type Next } from './ui';
 
 export interface ShipData {
-  /** One for each hull class, in HULLS order: the build its run starts with, stash card included, and its run hull. */
+  /** One per hull class: the build its run starts with, stash card included, and its run hull. */
   choices: ShipChoice[];
   /** The stash card, in every deck on offer; null if the stash is empty. */
   stash: CardId | null;

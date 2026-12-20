@@ -1,9 +1,6 @@
 /**
- * The fight's cards that live from render to render: your hand and the face-off. Your hand's
- * cards are dealt from your deck and kept by their ids, lifting while their details show and
- * rising when picked. A commit flies to the face-off; at the reveal theirs drops face-down out
- * of their ship into the row above yours and turns face-up, each card that fired showing the
- * shot it launched. Then the face-off clears.
+ * The fight's cards that live from render to render: your hand, kept by card id, and the face-off,
+ * where both commits meet at the reveal, each card that fired showing the shot it launched.
  */
 import type * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
@@ -33,9 +30,8 @@ type RevealedEvent = Extract<GameEvent, { type: 'revealed' }>;
 type Outcome = Extract<GameEvent, { type: 'launched' | 'tackled' | 'outOfRange' }>;
 
 /**
- * A card on screen that lives from render to render: in your hand (kept by its id), or in the
- * face-off. `root` is placed and flown by tweens; `body`, inside it, lifts and squashes to turn
- * over, showing `face` or `back`. A plate for a base action is one too, smaller.
+ * A card, or a base action's plate, that lives from render to render. Tweens place and fly `root`;
+ * `body`, inside it, lifts and squashes to turn over, showing `face` or `back`.
  */
 interface CardObj {
   root: Phaser.GameObjects.Container;
@@ -70,13 +66,13 @@ interface Row {
   key: string; // the commit it shows: a different one rebuilds it
   cards: RowCard[];
   plates: CardObj[];
-  /** Whose it is, up the row's left edge: position and color say it too, but not in the greybox. */
+  /** Whose it is, up the row's left edge, for palettes where color alone doesn't say. */
   label: Phaser.GameObjects.Text | null;
 }
 
 /** What your hand's cards show this render. */
 export interface HandState {
-  /** The commit you're drafting, at your prompt: your cards can be picked, and dim when you can't play them. Null otherwise. */
+  /** The commit you're drafting at your prompt, or null: cards can be picked, and dim when unplayable. */
   drafting: Draft | null;
   /** The energy your draft spends. */
   spend: number;
@@ -158,10 +154,7 @@ export class CardTable {
     for (const h of this.tagHalos) beatHalo(h, now);
   }
 
-  /**
-   * Hang a card object's details on it: its spot is where it rests plus the `rise` it may stand
-   * over that, whatever it is doing now. Returns that area.
-   */
+  /** Hangs a card's details on the area where it rests plus its `rise`, which stays put while the card moves. Returns it. */
   private attachSpot(o: CardObj, id: string, card: CardId, owner: Side, rise: number, focus: boolean): Rect {
     const area = hoverArea(o.at!, o.w, o.h, rise);
     o.spot = id;
@@ -170,11 +163,8 @@ export class CardTable {
   }
 
   /**
-   * Your hand, from the view. Each card keeps its object by its id (PlayerView.me.handIds), so a
-   * card you hold stays put: new ones fly in from your deck, turning face-up as they come, and
-   * ones gone from the hand (a Redraw's old hand) fly to your discard pile. Cards in your commit
-   * have left for the face-off (syncCommit). Each card's details hang on its object (attachSpot),
-   * and the same area takes its clicks. Returns how many cards are in the hand.
+   * Your hand, from the view. Cards are kept by id, so held ones stay put, new ones fly in from your deck
+   * and gone ones fly to your discard pile. Returns how many cards are in the hand.
    */
   syncHand(v: PlayerView, s: HandState): number {
     const me = v.me;
@@ -225,10 +215,8 @@ export class CardTable {
   }
 
   /**
-   * Your commit in the face-off: from the moment you send it (`sent`), then as the rules took it
-   * (the view's commit, through the turn's resolution). Its cards leave your hand and fly up,
-   * with a plate for each base action. If the rules' commit differs from the one sent (they
-   * rejected it), the row is rebuilt and cards no longer in it go back to your hand.
+   * Your commit in the face-off, from the moment you send it. If the rules took a different one (they
+   * refused it), the row is rebuilt and the cards not in it go back to your hand.
    */
   private syncCommit(v: PlayerView) {
     const me = v.me;
@@ -296,10 +284,7 @@ export class CardTable {
     this.showScrim(true);
   }
 
-  /**
-   * The face-off's cards show their details too, each once it is face-up. Not under the inspector,
-   * which covers them. Each render sets the spots again, and a card adds its own as it turns.
-   */
+  /** Face-off cards show their details once face-up, unless the inspector covers them. A card adds its spot as it turns. */
   private spotRow(row: Row | null, only?: RowCard) {
     const v = this.host.view();
     if (!row || !v || this.host.inspecting()) return;
@@ -309,10 +294,7 @@ export class CardTable {
     });
   }
 
-  /**
-   * Where a face-off row's plates and cards go, centered across the viewport with its top at
-   * `top`: the plates in a column, then the cards, closer together when the row would not fit.
-   */
+  /** Where a face-off row's plates and cards go, centered across the viewport, the cards closer when they'd not fit. */
   private rowSlots(cards: number, plates: number, top: number): { left: number; plates: Point[]; cards: Point[] } {
     const F = FACEOFF;
     const column = plates ? F.plateW + (cards ? F.gap : 0) : 0;
@@ -329,11 +311,8 @@ export class CardTable {
   }
 
   /**
-   * The reveal. Their commit drops face-down out of their ship into the row above yours, then
-   * turns face-up card by card. Under each card that fired, on both sides, the shot it launched
-   * (the same mark it wears in flight) or what else it did. Their weapons turn with a burst and a
-   * low thud; one whose shot lands on you this turn shakes, and its mark beats. After a hold the
-   * face-off clears: your cards to your discard pile, theirs back into their ship.
+   * The reveal: their commit drops face-down above yours and turns face-up card by card, each card
+   * showing what it did. After a hold the face-off clears.
    */
   async faceOff(events: GameEvent[], alive: () => boolean, whileUp: (turn: number, events: GameEvent[]) => Promise<void> | undefined) {
     const v = this.host.view();
@@ -414,11 +393,7 @@ export class CardTable {
     this.clearFaceOff();
   }
 
-  /**
-   * Under a card in the face-off, what it did: the shot it launched, drawn as its mark in flight
-   * (its counter's icon lit when the ship it flies at holds the counter), the Tackle that landed,
-   * or "no effect" when the band is out of its reach. It pops in after `delay`.
-   */
+  /** Pops in what a face-off card did under it, after `delay`: its shot's mark, its Tackle, or "no effect". */
   private tagUnder(o: CardObj, out: Outcome | undefined, mine: boolean, v: PlayerView, delay: number) {
     if (!out || !o.at) return;
     const tag = this.scene.add.container(0, 0);
@@ -544,10 +519,7 @@ export class CardTable {
     addText(this.scene, into, 0, 0, text, 13, color).setOrigin(0.5, 0.5);
   }
 
-  /**
-   * Turn a card over to show its face (or its back) over `ms`, after `delay`. `then` runs as the
-   * new side shows; `pop` overshoots a little as it opens, for a reveal.
-   */
+  /** Turns a card over in `ms` after `delay`; `then` runs as the new side shows, and `pop` overshoots for a reveal. */
   private flip(o: CardObj, faceUp: boolean, ms: number, delay = 0, pop = false, then?: () => void) {
     this.scene.tweens.add({
       targets: o.body,
@@ -606,10 +578,8 @@ export class CardTable {
   }
 
   /**
-   * Every frame: each card in your hand eases toward its height (cardHeight): risen when picked,
-   * lifted while its details show, its shadow showing as it stands clear. The card that lifts is
-   * the one the details are for (`spot`), so there is never a second one up; with no details
-   * showing, as at the start of a turn, it is the one under the focus ring.
+   * Every frame, eases each hand card toward its height: risen when picked, lifted while its details show.
+   * Only the card whose details show (`up`) lifts, or with none showing, the focused one.
    */
   lift(delta: number, up: string | null) {
     const t = UI_TIMING.cards;

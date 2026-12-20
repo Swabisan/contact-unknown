@@ -1,15 +1,7 @@
 /**
- * The music: two tracks, crossfaded as the screens change. The theme (src/assets/theme-music.wav,
- * one recorded 8-bar loop) plays on the title and ship screens; the battle song's ambient bridge,
- * looped, on the screens between fights (loot, jump, destroyed) and as a fight opens, which turns to
- * the battle song once the fight heats up (MUSIC.heat, EncounterScene). Each screen asks for its
- * track as it opens (Screen.music, EncounterScene). Web Audio loops a decoded buffer
- * with no gap at the seam, which an <audio loop> element does not. Volume, fades and the battle
- * music's level and loop points are MUSIC in the data file. A sound effect with `duck` dips the
- * music through `duck`, a gain of its own after the volume, so the two never fight.
- *
- * The battle music is whatever src/assets/battle-music.* holds, found by a glob rather than an
- * import, so a checkout without the file still builds and fights play the theme.
+ * The music: the theme, the battle song and its bridge, crossfaded as each screen asks for its track.
+ * Web Audio loops a decoded buffer with no gap at the seam, which an <audio loop> element can't.
+ * The battle song is found by a glob, so a checkout without it still builds and plays the theme.
  */
 import themeUrl from '../assets/theme-music.wav';
 import { MUSIC } from '../data/tuning';
@@ -35,7 +27,7 @@ export class Music {
   private ctx: AudioContext | null = null;
   /** The music's volume and mute, before the duck. */
   private master: GainNode | null = null;
-  /** The gain a sound effect dips (SoundDef's duck), 1 while nothing has; null until start. */
+  /** The gain a sound effect dips (SoundDef's duck), after the volume so the two never fight; null until start. */
   duck: GainNode | null = null;
   private muted = false;
   /** The track the screen showing asks for. */

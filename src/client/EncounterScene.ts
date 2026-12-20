@@ -1,16 +1,8 @@
 /**
- * The encounter screen: the cockpit viewport on top, your ship below, the log on the right
- * (SPEC, Screen). It draws only what the player's PlayerView contains, so the fog of war on
- * screen is the same one the rules enforce, and it animates and plays sound from the events
- * the driver hands over (GameEvent), never by comparing views.
- * Each fight is the next encounter of a run (src/rules/run.ts), handed in as the scene's data:
- * the result box says how it ended, and CONTINUE opens the screens that follow (flow.ts: loot,
- * jump or destroyed). Add ?watch to the URL to watch two AI captains play each other, one
- * encounter at a time, outside any run.
- * The scene runs the fight, takes your input and draws each render. What lives between renders
- * has its own module: the enemy ship (enemyShip.ts), the shots in flight (shotsInFlight.ts),
- * your hand and the face-off (cardTable.ts), a resolved turn played on screen (choreography.ts)
- * and the tutorial's steps (guidedFight.ts).
+ * The fight screen: the cockpit viewport on top, your ship below, the log on the right. It draws only
+ * what your PlayerView holds, and animates from the driver's events, never by comparing views.
+ * It runs the fight, takes your input and draws each render; what lives between renders has its own
+ * module (enemyShip, shotsInFlight, cardTable, choreography, guidedFight). ?watch plays AI against AI.
  */
 import * as Phaser from 'phaser';
 import { captainFor } from '../ai/captain';
@@ -97,24 +89,18 @@ import type { Action } from './tutorialGuide';
 import { addBar, addGraphics, addRect, addText, drawButton, energyPips, type ButtonState, type Next, type PipState } from './ui';
 import { wait } from './wait';
 
-/** The fight screen's words (src/data/text.ts). */
+/** The fight screen's words. */
 const F = TEXT.fight;
 
 /** Under `npm run dev`, ?live fights the run's contact as a live fight with no server: the round timer, and its commits on a person's time. */
 
-/**
- * The round timer's overlay (its edge glow, gutter bar and countdown): over the viewport, the enemy
- * ship, the shots in flight, the effects and the inspector (overlay, 4), under only the card details
- * docked in the log column (4.5).
- */
+/** The round timer's overlay sits over everything on the viewport, the inspector (4) included, and under the card details (4.5). */
 const TIMER_DEPTH = 4.2;
 const DEV_LIVE = import.meta.env.DEV && new URLSearchParams(location.search).has('live');
 
 /**
- * A card on screen whose details show while the pointer is over it or it has focus (slice 04):
- * in the panel docked in the log column, and as a projection on the viewport. `owner`: the ship
- * that holds it, null if unknown. `card` null: something drawn over the screen (the inspector,
- * the result box), hiding the cards under it.
+ * A card on screen whose details show while it is pointed at or focused. `owner` is the ship that holds
+ * it, if known; a null `card` is something drawn over the screen, hiding the cards under it.
  */
 interface Spot extends Rect {
   id: string;
@@ -124,10 +110,7 @@ interface Spot extends Rect {
   project: boolean;
 }
 
-/**
- * The guided first fight instead of a run's (flow.ts, tutorialFight.ts): where it goes when you
- * leave it (Esc) or finish it, and under `npm run dev` the step to open at (?screen=tutorial&step=N).
- */
+/** The tutorial in place of a run's fight: where Esc and finishing go, and under `npm run dev` the step to open at. */
 export interface TutorialData {
   step?: number;
   onLeave: () => Next;
@@ -135,10 +118,9 @@ export interface TutorialData {
 }
 
 /**
- * What the scene opens with: the run whose next encounter it plays (flow.ts), or the guided first fight.
- * Neither: a new run. `remote`: the run's next fight is against another player, run by the server (live PvP).
- * `live`: the queue met nobody, so the run's own contact is fought as a live fight is: it commits on a
- * person's time (thinking), and the round timer runs (PVP.turnMs), so nothing tells it from a player.
+ * The run whose next encounter to play, or the tutorial; neither starts a new run. `remote` is a fight
+ * against a player, run by the server. `live` fights the run's own contact with the round timer and a
+ * person's pace, so nothing tells it from a player.
  */
 export interface EncounterData {
   run?: Run;
@@ -166,17 +148,14 @@ export class EncounterScene extends Phaser.Scene {
   private pending: Pending | null = null;
   /** The commit you're drafting at your prompt. */
   private readonly draft = new Draft();
-  /** What this turn would do with your draft if the enemy holds still: every projected number reads it. Set by each render. */
+  /** What this turn would do with your draft if the enemy holds still; every projected number reads it. */
   private fc: Forecast | null = null;
   private inspecting = false; // the deck inspector is open
   /** What Tab, the arrows and Enter reach, and which of it has the focus. */
   private readonly focus = new FocusList();
   private spots: Spot[] = []; // the cards on screen that show their details, set by each render
   private hidden: (Rect & { level: number })[] = []; // panels behind sensor static and the reveal level that shows each, set by each render
-  /**
-   * What picks the card whose details show: the pointer (it moved last), keyboard focus (it moved
-   * last), or nothing (a commit or redraw since, until either moves again).
-   */
+  /** Whichever moved last picks the card whose details show; a commit or redraw hides them until one moves. */
   private detailMode: 'hover' | 'focus' | null = null;
   private detailKey = ''; // the spot and render the details were drawn for
   private renders = 0;
@@ -201,9 +180,9 @@ export class EncounterScene extends Phaser.Scene {
   private lost = false;
   /** The next fight is against the run's own contact after a queue that met nobody, until it starts. */
   private liveNext = false;
-  /** This fight is against the run's own contact, played as a live fight: its commits on a person's time, and the round timer. */
+  /** This fight is against the run's own contact, played as a live fight. */
   private asLive = false;
-  /** When the round timer runs out on your open prompt, in the scene's time; null with no timer running (every fight but a live one). */
+  /** When the round timer runs out on your open prompt, in scene time; null while no timer runs. */
   private roundEnds: number | null = null;
   private roundTurn = -1; // the round the timer runs for, in a fight against the run's own contact
   private timedOut = false; // the round timer ran out on your prompt this round: the status line says so
@@ -211,7 +190,7 @@ export class EncounterScene extends Phaser.Scene {
   private timerCount: Phaser.GameObjects.Text | null = null; // the seconds left in the viewport's middle, once the round is nearly up
   private timerAt: Rect | null = null; // the COMMIT button, whose background drains; set by each render
   private commitFill: Phaser.GameObjects.Graphics | null = null; // in the layer between COMMIT's box and its words; made by each render with a prompt
-  /** The guided first fight's steps, drawn over the screen, which hold every action to the one a step asks for. */
+  /** The tutorial's steps over the screen, which hold every action to the one a step asks for. */
   private guided: GuidedFight | null = null;
 
   constructor() {
@@ -269,11 +248,7 @@ export class EncounterScene extends Phaser.Scene {
 
   // ── Encounter flow ────────────────────────────────────────────────
 
-  /**
-   * The next fight: the run's next encounter, or the first of a new run when it was given none.
-   * In ?watch, two NPCs at class hull, outside any run. The guided first fight is its own scripted
-   * encounter, outside any run, with its steps over the screen.
-   */
+  /** The next fight: the run's next encounter, a new run's first, the tutorial's script, or ?watch's two NPCs. */
   private startEncounter() {
     const id = ++this.encounterId;
     this.pending = null;
@@ -315,7 +290,7 @@ export class EncounterScene extends Phaser.Scene {
       e = newEncounter([npc, them], roll);
     } else {
       if (this.run?.status !== 'jump') this.run = newRun(loadBanked(), seed);
-      // A stored player's build the client fetched ahead of time, for the run to meet or not (src/rules/run.ts).
+      // A stored player's build, fetched ahead of time, which the run may meet.
       const offer = ghosts.offer();
       const next = nextEncounter(withGhost(this.run, offer));
       if (offer && next.contact.pilot.kind === 'ghost') ghosts.met(offer);
@@ -339,10 +314,8 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * One step of the fight as the driver hands it over, or the server in a live fight: your view, and
-   * your side's events since the step before. The face-off, the animations, the sound and the music
-   * play from these, the same wherever the fight runs. `end`: the run takes the fight's end, at its
-   * last step. Settles once the step has played on screen.
+   * Plays one step of the fight, from the driver or the server alike: your view and your side's events
+   * since the last step. `end` hands the run the fight's end at the last step. Settles once played.
    */
   private async playStep(id: number, step: Step, view: PlayerView, events: GameEvent[], end: () => void): Promise<void> {
     if (id !== this.encounterId) return;
@@ -386,11 +359,8 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * A live fight (slice 24): the server runs it, and this plays the steps it sends through playStep, as a
-   * local fight's, from the side the server gave you. Each prompt is your input as ever, and its answer
-   * goes to the server; each step played says so (ready). The run takes the end from the last step
-   * (remoteEnd). A connection that drops before any step leaves today's game: the run's own contact,
-   * here and now. One that drops mid-fight ends it for you as a free disengage (lostEnd).
+   * Plays a fight the server runs, through playStep, and sends it your answers. A connection that drops
+   * before the first step falls back to the run's own contact; one that drops later ends in a free disengage.
    */
   private async playRemote(id: number, fight: RemoteFight) {
     this.live = fight;
@@ -429,10 +399,7 @@ export class EncounterScene extends Phaser.Scene {
     }
   }
 
-  /**
-   * The round timer ran out on your open prompt: your ship commits what you had drafted (the owner,
-   * 2026-12-19), as COMMIT would. Against a player the server already took the last draft it was sent.
-   */
+  /** The round timer ran out on your open prompt: commits your draft as COMMIT would. A server already holds it. */
   private timeUp() {
     const p = this.pending;
     if (!p) return;
@@ -442,12 +409,8 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * Every frame of a round with a timer, until both ships have committed: a bar across the gutter
-   * between their hand and your panel drains, and so does COMMIT's background while your prompt is
-   * open; the edge of the screen left of the log glows and dims (ROUND_TIMER). With
-   * UI_TIMING.roundWarnMs left they turn danger red, the edge beats once a second, and the seconds
-   * left count down in the viewport's middle. Against the run's own contact the scene keeps the
-   * timer itself, and once it runs out your draft is committed, as the server's would be.
+   * Draws the round timer each frame until both ships commit: COMMIT's background and the gutter bar drain,
+   * and the screen's edge glows. Near the end it turns red, beats each second and counts down.
    */
   private drawTimer(now: number) {
     const ends = this.roundEnds;
@@ -501,7 +464,7 @@ export class EncounterScene extends Phaser.Scene {
     count.setAlpha(0.8 + 0.2 * beat ** 2).setScale(1 + 0.2 * beat ** 3);
   }
 
-  /** Your connection dropped mid-fight: it ends for you as if you had disengaged, with no toll, at the hull you last saw. */
+  /** Your connection dropped mid-fight: it ends as a free disengage at the hull you last saw. */
   private connectionLost(last: PlayerView) {
     if (!this.run) return;
     const end = lostEnd(last);
@@ -551,12 +514,12 @@ export class EncounterScene extends Phaser.Scene {
     });
   }
 
-  /** In the guided first fight, whether the step showing lets this action through. The guide nudges if not. */
+  /** In the tutorial, whether the step showing lets this action through; the guide nudges if not. */
   private allowed(a: Action): boolean {
     return !this.guided || this.guided.allow(a);
   }
 
-  /** Out of the guided first fight: back to the title, or on to a run. The fight's callbacks stop here. */
+  /** Leaves the tutorial for the title or a run; the fight's callbacks stop here. */
   private leaveTutorial(next: Next) {
     this.encounterId++;
     this.pending = null;
@@ -580,19 +543,12 @@ export class EncounterScene extends Phaser.Scene {
     });
   }
 
-  /**
-   * What this turn would do with the commit you're drafting if the enemy holds still: the rules play
-   * it out (forecast), and every projected number on the screen reads the result (SPEC, Screen,
-   * Projected numbers). With no commit to draft, the turn as it stands.
-   */
+  /** What this turn would do with your draft if the enemy holds still, or the turn as it stands with no prompt open. */
   private projected(v: PlayerView): Forecast {
     return this.pending ? forecast(v, this.draft.commit()) : asItStands(v);
   }
 
-  /**
-   * A card's projection asks the same of the turn without the card and with it: yours on top of your
-   * draft, whatever it costs (or taken out, if it is in the draft), theirs played instead of nothing.
-   */
+  /** The forecast without the card and with it, for its projection: yours added to (or taken from) your draft, theirs played alone. */
   private play(spot: Spot, v: PlayerView, mine: boolean): Play {
     const draft = this.pending ? this.draft.commit() : EMPTY_COMMIT;
     const i = spot.id.startsWith('card:') ? Number(spot.id.slice('card:'.length)) : -1;
@@ -637,7 +593,7 @@ export class EncounterScene extends Phaser.Scene {
     this.render();
   }
 
-  /** In a fight against a player, the server holds your draft as it changes: it commits it if the round timer runs out first. */
+  /** Sends your draft to the server as it changes, to commit if the round timer runs out. */
   private shareDraft() {
     if (this.live && this.pending) this.live.draft(this.promptSeq, this.draft.commit());
   }
@@ -771,12 +727,7 @@ export class EncounterScene extends Phaser.Scene {
     this.render();
   }
 
-  /**
-   * An arrow: the nearest focusable wholly past the focused one's edge in that direction (dx, dy).
-   * Along the hand and the buttons this steps to the neighbor; up from your hand it reaches their
-   * hand or deck list, or the inspector; right from the buttons, the log. Nothing there: focus stays.
-   * With nothing focused, it goes to your first card.
-   */
+  /** An arrow: the nearest focusable wholly past the focused one's edge that way; with nothing focused, your first card. */
   private focusToward(dx: number, dy: number) {
     this.focus.byKey = true;
     this.detailMode = 'focus';
@@ -792,12 +743,7 @@ export class EncounterScene extends Phaser.Scene {
 
   // ── Drawing ───────────────────────────────────────────────────────
 
-  /**
-   * Every frame: the combat effects, and motion that never stops: drifting stars, the bobbing
-   * ship, the active band's pulse, crawling static, and the beat round a shot landing on you.
-   * Also the band labels' details, shown while the pointer is over them, the details of the card
-   * the pointer is over or focus is on, and your cards lifting.
-   */
+  /** Every frame: the combat effects, the ambient motion, the band labels' details, the card details and the lifting cards. */
   update(_time: number, delta: number) {
     const now = this.time.now;
     this.revealBands(delta);
@@ -902,8 +848,7 @@ export class EncounterScene extends Phaser.Scene {
       this.bandLabel(r as RangeIndex, y, on);
     });
 
-    // HUD: who it is, its hull, the threat, in the enemy's color: it is hostile from the first turn,
-    // so identifying the pilot changes only the words. Pink is for what the sensors show.
+    // HUD: who it is, its hull, the threat, in the enemy's color from the first round; pink is for what sensors show.
     const hull = e.hullClass ? HULLS[e.hullClass] : null;
     const contact = { pilot: e.pilot ? pilotTag(e.pilot) : F.unknownPilot, hull: hull ? hull.name.toUpperCase() : F.unknownHull };
     this.label(24, 16, fill(F.contact, contact), 16, them);
@@ -962,11 +907,7 @@ export class EncounterScene extends Phaser.Scene {
     else this.pips(690, 372, Array.from({ length: TUNING.energyMax }, (_, i) => (i < e.energy! ? 'full' : 'empty')), 6, them);
   }
 
-  /**
-   * The threat number, top right: '?' until their hand shows. When your draft changes it (forecast),
-   * the here-and-now's dim, an arrow, and the projected one in the one mark, a dashed box. The group
-   * keeps clear of the viewport's edge, and leaves the HUD as it was when nothing changes.
-   */
+  /** The threat number, top right: '?' until their hand shows; when your draft changes it, "now → projected" in a dashed box. */
   private threat(now: number | null, then: number | null, color: string) {
     const { x: left, y: top } = AREA.threat;
     if (now === null || then === null || then === now) {
@@ -987,10 +928,8 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * A band's label, at the right end of its grid line: the band's key cap and name, then its
-   * details: how hard each weapon kind hits there (a meter, full in its own band), whether Tackle
-   * reaches it, and the hull a disengage costs there. Every row keeps the same slots, so the
-   * meters line up. The details are a ghost until the pointer is over the label (revealBands).
+   * A band's label at the end of its grid line, with its details: each weapon kind's strength there, Tackle's
+   * reach and the disengage toll, in fixed slots so rows line up. The details stay faint until pointed at.
    */
   private bandLabel(r: RangeIndex, y: number, on: boolean) {
     const right = VIEW.x + VIEW.w - 10;
@@ -1026,10 +965,7 @@ export class EncounterScene extends Phaser.Scene {
     this.bandRows.push({ band: r, row, x: left, y: y - 40, w: VIEW.x + VIEW.w - left, h: 44 });
   }
 
-  /**
-   * Each band label's details fade in while the pointer is over the label, and back to a ghost
-   * when it leaves. Not while the inspector covers the viewport.
-   */
+  /** Fades each band label's details in while pointed at, and out after, unless the inspector covers them. */
   private revealBands(delta: number) {
     const p = this.input.activePointer;
     const step = ((1 - BAND_GHOST) * delta) / UI_TIMING.bandHoverMs;
@@ -1042,7 +978,7 @@ export class EncounterScene extends Phaser.Scene {
     }
   }
 
-  // ── Card details (slice 04) ───────────────────────────────────────
+  // ── Card details ──────────────────────────────────────────────────
 
   /** A card on screen that shows its details on hover; `focus` also lets the arrows and Tab reach it, to read. */
   private cardSpot(id: string, r: Rect, card: CardId, owner: Side | null, o: { project?: boolean; focus?: boolean } = {}) {
@@ -1083,11 +1019,7 @@ export class EncounterScene extends Phaser.Scene {
     if (key) this.projection.setAlpha(0.7 + 0.3 * wave(now, UI_TIMING.ambient.projectionMs));
   }
 
-  /**
-   * The detail panel, docked at the top of the log column over its oldest lines, or at the bottom
-   * when the card is a log name under the top; and the card's effect on the viewport, unless the
-   * inspector or the face-off covers it.
-   */
+  /** The detail panel, docked in the log column away from the card, and the card's projection on the viewport. */
   private drawDetails(spot: Spot, v: PlayerView) {
     const card = spot.card!;
     const yours = spot.owner === null ? null : spot.owner === v.side;
@@ -1255,10 +1187,7 @@ export class EncounterScene extends Phaser.Scene {
     }
   }
 
-  /**
-   * The cards a log line names: a spot over each name, with a faint underline so the eye knows it
-   * can be read. The text's own font measures where each name sits, even across a wrap.
-   */
+  /** A spot and a faint underline over each card a log line names, measured in the text's own font across wraps. */
   private logNames(t: Phaser.GameObjects.Text, named: NamedCard[], color: string, id: string) {
     if (!named.length) return;
     const lines = t.getWrappedText();
@@ -1294,10 +1223,7 @@ export class EncounterScene extends Phaser.Scene {
     });
   }
 
-  /**
-   * How the fight ended and what it did to the run. CONTINUE (Space) opens the screens that
-   * follow it: loot after a kill, the jump after a fight you survive, or destroyed.
-   */
+  /** The result box: how the fight ended and what it did to the run, with CONTINUE to the screens that follow. */
   private drawResult(v: PlayerView) {
     const r = v.result!;
     const me = v.side;

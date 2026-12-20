@@ -1,18 +1,7 @@
 /**
- * Where the game goes between scenes: title → ship → fight → loot (after a kill) → jump → fight
- * ..., until you extract (back to the title) or are destroyed (the destroyed screen, then the ship
- * screen for the next run). The ship screen's Escape goes back to the title. The title also opens
- * the guided first fight, which ends at the ship screen, or back at the title if you leave it. The
- * screens never decide it: each one's data carries callbacks that return the next screen
- * (`Next`), and those are written here, from the run (src/rules/run.ts).
- *
- * The run passes from scene to scene as plain data. The best score and stash, which outlast it,
- * are saved by bankedStore.ts when you extract, and the class you launch in when you launch it.
- * With a ghost server (ghosts.ts), the title and the end of each fight fetch stored builds for the
- * run to meet, and a run that ends sends its own. The same server runs live PvP (pvp.ts): while it
- * is up, every jump to a fight is the hyperspace jump (HyperspaceScene.ts) with the queue behind it,
- * and lands in the fight the server runs, against another player, or in the run's own contact. No
- * Phaser here, so tests walk the flow.
+ * Where the game goes between scenes: title → ship → fight → loot → jump → fight ..., until you extract
+ * or are destroyed. Each screen's data carries callbacks that return the next screen, written here from
+ * the run, which passes between scenes as plain data. No Phaser, so tests walk it.
  */
 import { TEXT } from '../data/text';
 import { GHOSTS, PVP, RUN, type CardId, type HullClassId } from '../data/tuning';
@@ -47,13 +36,7 @@ const seed = () => (Math.random() * 2 ** 32) >>> 0;
 /** A best score to show: none before the first extraction. */
 const best = (n: number) => (n > 0 ? n : null);
 
-/**
- * The jump to the run's next fight. With no live server (none in the build, or down at its last
- * check), straight to the fight. Else the hyperspace jump, while the run's entry waits in the
- * queue: a match interdicts the jump and lands in the fight the server runs; nobody met, the jump
- * arrives at its ETA (the queue's wait) in the run's own contact; and the server lost on the way,
- * at its ETA too, in the run's own contact as today.
- */
+/** The jump to the run's next fight: straight there with no live server, else the hyperspace jump over the queue. */
 function fight(run: Run): Next {
   if (!pvp.on || pvp.up === false) return { key: 'encounter', data: { run } satisfies EncounterData };
   const data: HyperspaceData = {
@@ -68,19 +51,13 @@ function fight(run: Run): Next {
   return { key: 'hyperspace', data };
 }
 
-/**
- * Where the jump lands, by how the queue ended: another player; the run's own contact fought as a live
- * fight is (the round timer, and its commits on a person's time); or, with the server lost, today's fight.
- */
+/** Where the jump lands: against another player, the run's own contact as a live fight, or with the server lost, a plain fight. */
 function landing(run: Run, answer: QueueAnswer): Next {
   const data: EncounterData = answer.kind === 'match' ? { run, remote: answer.fight } : answer.kind === 'none' ? { run, live: true } : { run };
   return { key: 'encounter', data };
 }
 
-/**
- * Ahead of the next fight: fetch stored builds for the encounter after `encounter` (no ghost comes
- * before GHOSTS.from), and see whether the live server is up.
- */
+/** Ahead of the next fight: fetches ghost builds for it and checks whether the live server is up. */
 function aheadOf(encounter: number) {
   void ghosts.prefetch(Math.max(GHOSTS.from, encounter + 1));
   pvp.check();
@@ -92,11 +69,7 @@ function sendBuild(run: Run) {
   void ghosts.upload({ callsign: loadCallsign(), hullClass: run.build.hullClass, cards: [...run.build.cards], reached: run.encounter });
 }
 
-/**
- * The title, opening the game: the saved best score and stash, your callsign if there are ghosts,
- * a new run to start, and the guided first fight. A first launch offers the tutorial before the
- * run; once you have started a run, it no longer does.
- */
+/** The title. A first launch offers the tutorial before the first run. */
 export function titleScreen(note?: string): Next {
   const saved = loadBanked();
   aheadOf(0);
@@ -115,10 +88,7 @@ export function titleScreen(note?: string): Next {
   return { key: 'title', data };
 }
 
-/**
- * The guided first fight (src/client/tutorialFight.ts): it touches no run, streak, haul or best
- * score. Leaving it goes back to the title; finishing it is saved, and goes on to the ship screen.
- */
+/** The tutorial, which touches no run. Leaving goes back to the title; finishing is saved and goes on to the ship screen. */
 export function tutorialScreen(): Next {
   saveTutorial('offered');
   const tutorial: TutorialData = {
@@ -131,10 +101,7 @@ export function tutorialScreen(): Next {
   return { key: 'encounter', data: { tutorial } satisfies EncounterData };
 }
 
-/**
- * Choosing the ship a new run starts in: each class with the deck its run gets from one seed,
- * the class you flew last picked first. Launching remembers the class and starts the run.
- */
+/** The ship screen: each class with the deck its run would get, the last one flown picked first. */
 export function shipScreen(saved: Banked): Next {
   const s = seed();
   const data: ShipData = {

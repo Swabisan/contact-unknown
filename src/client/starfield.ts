@@ -1,9 +1,4 @@
-/**
- * Stars drifting slowly across a sky, as out of the cockpit, at UI_TIMING.ambient.starDrift, over the
- * space behind them. Every screen has one behind it (ui.ts) and the fight has one in its viewport
- * (fightLayout.ts): each sky comes from its own fixed seed, so it is the same on every visit and in
- * every palette's star colors.
- */
+/** Stars drifting slowly across a sky, each sky from its own fixed seed so it is the same on every visit. */
 import * as Phaser from 'phaser';
 import { UI_TIMING } from '../data/tuning';
 import { mulberry32, type Rng } from '../rules/rng';
@@ -34,10 +29,7 @@ export interface Sky {
   star(rng: Rng): Star;
   /** The bright stars twinkle. */
   twinkle: boolean;
-  /**
-   * Where the sky has text over it, stars stay faint, so none reads as punctuation: above `top`,
-   * below `bottom`, and right of `right`, fading over `fade`. There a star dims to half and shrinks.
-   */
+  /** Where the sky has text over it, stars dim and shrink so none reads as punctuation. */
   quiet?: { top: number; bottom: number; right: number; fade: number };
 }
 

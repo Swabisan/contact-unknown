@@ -1,9 +1,4 @@
-/**
- * A resolved turn, played on the fight's screen: each event's effect (fx.ts), sound and words,
- * in order, a beat apart. Your weapons fire from below the canopy and theirs from the enemy
- * ship; each shot closes its last stretch and strikes a hull or a shield, or is shot down or
- * dodged; ships leave or blow apart. Banners and floating text say what happened.
- */
+/** A resolved turn played on the fight screen: each event's effect, sound and words, in order, a beat apart. */
 import type * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
 import { CARDS, UI_TIMING, type CardId, type SoundId, type WeaponKind } from '../data/tuning';
@@ -67,10 +62,8 @@ export class Choreography {
   }
 
   /**
-   * Play each event's effect in order, a beat apart. Effects overlap, so they make the turn no
-   * longer. `alive`: whether the fight the events belong to is still on screen; it stops early
-   * once it isn't. Afterwards, shot marks no event called for go too: new ones fly out, landed
-   * ones drop out of sight.
+   * Plays each event's effect in order, a beat apart, stopping early once `alive` says the fight has left
+   * the screen. Then shot marks no event moved catch up with the view.
    */
   async play(events: GameEvent[], view: PlayerView | null, alive: () => boolean) {
     for (const ev of events) {
@@ -178,11 +171,7 @@ export class Choreography {
     return { x, y: CANOPY.y - Math.sqrt(CANOPY.r * CANOPY.r - dx * dx) };
   }
 
-  /**
-   * Your weapon fires from below the canopy. A missile climbs away and a kinetic slug fades into
-   * the distance: they land on a later turn. An energy weapon gathers its charge, and its beam
-   * fires as its hit lands, later in this same turn.
-   */
+  /** Your weapon fires from below the canopy; an energy weapon gathers its charge and fires as its hit lands. */
   private launchOut(card: CardId) {
     const kind = CARDS[card].kind!;
     const t = tint(P.kind[kind]);
@@ -208,11 +197,7 @@ export class Choreography {
     }
   }
 
-  /**
-   * Their weapon fires from the ship: a muzzle flash, and the shot's mark flies out to the grid
-   * line it waits on, trailing smoke or a tracer line. Energy gathers its charge instead, and
-   * fires as its hit lands.
-   */
+  /** Their weapon fires and its shot's mark flies to the grid line it waits on; energy charges and fires as it lands. */
   private launchIn(card: CardId) {
     const kind = CARDS[card].kind!;
     const t = tint(P.kind[kind]);
@@ -257,10 +242,7 @@ export class Choreography {
     }
   }
 
-  /**
-   * One of their shots on its last stretch, from where its mark waited (or the ship) to `to`,
-   * calling `then` as it gets there. A missile comes in on a slight curve; kinetic slugs straight.
-   */
+  /** One of their shots on its last stretch, from where its mark waited to `to`, calling `then` on arrival. */
   private closeIn(kind: WeaponKind, card: CardId, from: Point | null, to: Point, then: () => void) {
     const start = from ?? this.ship.anchor()();
     const t = tint(P.kind[kind]);
@@ -278,10 +260,8 @@ export class Choreography {
   }
 
   /**
-   * One of your shots closing on the enemy ship, calling `then` as it gets there: a missile
-   * arcing down from high on one side, or tracers from mid-way, where they faded last turn.
-   * `short`: the share of the way it gets, for a missile their point defense stops. Returns
-   * where the first shot ends up.
+   * One of your shots closing on the enemy ship, calling `then` on arrival. `short` is how far a missile
+   * gets before Point Defense stops it. Returns where the first shot ends up.
    */
   private closeOn(kind: WeaponKind, card: CardId, to: Anchor, then: () => void, short = 1): Anchor {
     const t = tint(P.kind[kind]);

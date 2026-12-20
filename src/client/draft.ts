@@ -1,8 +1,6 @@
 /**
- * The commit you draft at your prompt, face-down until you commit it: the cards you pick from your
- * hand, Thrust, Brace and a disengage. Each change is held to the rules (validateCommit) and only
- * taken if they allow it; a refused one leaves a warning for under your hand. No Phaser, so
- * tests/draft.test.ts plays with it.
+ * The commit you draft at your prompt. Each change is checked against the rules and taken only if
+ * they allow it; a refused one leaves a warning. No Phaser, so tests can play with it.
  */
 import { TEXT } from '../data/text';
 import { validateCommit } from '../rules/encounter';
@@ -34,7 +32,7 @@ export class Draft {
     return { cards: [...this.picked], thrust: this.thrust, brace: this.brace, disengage: this.disengaging };
   }
 
-  /** Put hand card `i` in the commit, or take it back out. Picking takes a planned disengage back out of the commit. */
+  /** Puts hand card `i` in the commit or takes it out; picking drops a planned disengage. */
   toggleCard(v: PlayerView, i: number) {
     const cards = this.picked.has(i) ? [...this.picked].filter((x) => x !== i) : [...this.picked, i];
     this.tryCommit(v, { ...this.commit(), cards, disengage: false });

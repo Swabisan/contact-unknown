@@ -1,12 +1,7 @@
 /**
- * The guided first fight (SPEC, Screen, Tutorial): one scripted encounter that walks a new player
- * through the game a turn at a time. It is the same fight every time: both builds and the order
- * their decks are dealt are fixed data (TUTORIAL in tuning.ts), and the enemy plays a script
- * through an ordinary Controller, so the rules never know. Your commits are the steps': each turn's
- * prompt steps ask for the cards and the Thrust it plays, then the commit.
- *
- * The steps below are the script, in the order the fight reaches them; their sentences are
- * TEXT.tutorial.steps. No Phaser: tests/tutorial.test.ts walks the whole script with simulated input.
+ * The tutorial: one scripted encounter, the same every time, since the builds and deal order are fixed
+ * (TUTORIAL in tuning.ts) and the enemy plays a script through an ordinary Controller. No Phaser, so a
+ * test walks it whole.
  */
 import { TUTORIAL, type CardId, type TutorialPlay } from '../data/tuning';
 import type { Controller } from '../rules/driver';
@@ -25,14 +20,7 @@ const commit = { do: 'commit' } as const;
 const pick = (card: CardId) => ({ do: 'pick', card }) as const;
 const thrustIn = { do: 'thrust', dir: 1 } as const;
 
-/**
- * The script. Turn 1 at Long: your hand and energy, the bands, a card's details and projection,
- * spending all your energy, the commit and the face-off, shots in flight. Turn 2: the shots coming
- * and the cards that stop them, the deck inspector, keeping energy back. Turn 3: Point Defense
- * stops a missile, a move dodges a kinetic slug, the dashed forecast, and Web plus Railgun at
- * Medium. Turn 4: their deck list, closing in with an energy weapon, and the Railgun landing on a
- * held ship. Turn 5 at Close: the threat number, the disengage toll, the kill. Then the run.
- */
+/** The script, in the order the fight reaches it. */
 export const TUTORIAL_STEPS: readonly Step[] = [
   // Turn 1, at Long.
   { say: 'contact', turn: 1, at: 'prompt', target: 'view', go: next },
@@ -93,7 +81,7 @@ export function yourPlay(turn: number, steps: readonly Step[] = TUTORIAL_STEPS):
   };
 }
 
-/** A play as a commit from `hand`: each card at the first place in the hand not taken yet. `missing`: cards the hand doesn't hold. */
+/** A play as a commit from `hand`, each card at its first free place; `missing` lists cards the hand lacks. */
 export function toCommit(play: TutorialPlay, hand: readonly CardId[]): { commit: Commit; missing: CardId[] } {
   const taken = new Set<number>();
   const missing: CardId[] = [];
@@ -113,9 +101,8 @@ export function scriptedEnemy(plays: readonly TutorialPlay[] = TUTORIAL.enemy.pl
 }
 
 /**
- * The fight at its start: both ships at the hull TUTORIAL gives, their decks in its order. The
- * draw pile's top is its end, so the deck is laid down reversed. Nothing in the script draws from
- * the random stream: neither deck runs out, so neither is shuffled.
+ * The fight at its start, each deck laid down reversed since the draw pile's top is its end. Neither
+ * deck runs out, so nothing is shuffled and the random stream goes unused.
  */
 export function tutorialEncounter(): Encounter {
   const { you, enemy } = TUTORIAL;
@@ -142,11 +129,7 @@ export function playTurns(e: Encounter, turns: number) {
   }
 }
 
-/**
- * The fight to open at step `step` (dev only, ?screen=tutorial&step=N): the encounter after the
- * turns before that step's, played by the rules alone, and the step its turn starts at. The screen
- * plays the steps between that one and `step` by itself.
- */
+/** For the dev tools: the encounter at the start of `step`'s round, and that round's first step. */
 export function tutorialAt(step: number): { encounter: Encounter; from: number; skipTo: number } {
   const skipTo = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, Math.floor(step) || 0));
   const turn = TUTORIAL_STEPS[skipTo].turn;

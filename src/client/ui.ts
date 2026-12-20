@@ -1,13 +1,7 @@
 /**
- * The screens' kit. The screens around the fights (title, ship, loot, jump, destroyed and the
- * how-to-play overlay) extend `Screen`: a scene that draws itself from a plain data object and
- * redraws on every change, with a starfield behind it (starfield.ts) and keyboard focus that
- * reaches everything a click does (focus.ts; SPEC, Controls). Its drawing helpers (text, frames,
- * buttons, hull bars and energy pips in the palette's colors) draw into any container, so the fight
- * (EncounterScene), which keeps its cards and ships between renders and is no `Screen`, uses them too.
- *
- * A screen never decides where the run goes next: its data carries callbacks that return the
- * next screen (`Next`), and the screen only goes there.
+ * The screens' kit: `Screen`, the base of the screens around the fights, and drawing helpers any
+ * container can use, the fight's included. A screen never decides where the run goes: its data's
+ * callbacks return the next screen (`Next`).
  */
 import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
@@ -120,11 +114,7 @@ export function addBar(scene: Phaser.Scene, into: Container, x: number, y: numbe
   if (value > 0) addRect(scene, into, x, y, (Math.min(value, max) / Math.max(1, max)) * w, h, hex(color));
 }
 
-/**
- * Where `n` boxes go in `area`: in rows of at most six, each box at most `max` in size and `gap`
- * apart, centered across the area from its top. Rows fill left to right, top to bottom.
- * `bottom`: where the last row ends.
- */
+/** Where `n` boxes go in `area`: centered rows of at most six, filled left to right, top to bottom. */
 export function grid(n: number, area: { x: number; y: number; w: number; h: number }, max: { w: number; h: number }, gap: number) {
   const perRow = Math.max(1, Math.ceil(n / Math.ceil(n / 6)));
   const rows = Math.max(1, Math.ceil(n / perRow));
@@ -141,7 +131,7 @@ export function grid(n: number, area: { x: number; y: number; w: number; h: numb
 
 // ── The starfield ────────────────────────────────────────────────────
 
-/** The sky behind every screen: 220 stars over the whole screen, 7% of them large and bright, from the fight's seed. */
+/** The sky behind every screen, from the fight's seed. */
 const SCREEN_SKY: Sky = {
   area: { x: 0, y: 0, w: SCREEN.w, h: SCREEN.h },
   inset: 0,
@@ -173,10 +163,8 @@ const NAV_KEYS = [' ', 'Tab', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'Ar
 const ARROWS: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
 
 /**
- * A screen: it draws itself from `props` (the data it was opened with) and redraws everything
- * on each change. Keys and clicks both land on the same actions: Tab and the arrows move the
- * focus, Enter acts on it, M mutes, H opens the how-to-play overlay, and under `npm run dev`
- * P switches the palette. A new screen ignores input for UI_TIMING.screens.inputDelayMs.
+ * A screen that draws itself from `props` and redraws everything on each change. Keys reach everything
+ * a click does. A new screen ignores input for a moment, so a held key doesn't carry over.
  */
 export abstract class Screen<D extends object = object> extends Phaser.Scene {
   protected props!: D;
@@ -316,7 +304,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
     if (next) this.focusOn(next.id);
   }
 
-  /** An arrow: the nearest focusable wholly past the focused one's edge that way, as in the fight. The first arrow press only shows where the focus is. */
+  /** An arrow: the nearest focusable wholly past the focused one's edge that way. The first press only shows the focus. */
   private moveFocusToward(dx: number, dy: number) {
     const cur = this.focus.current;
     if (!cur) return this.moveFocus(1);
@@ -345,10 +333,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
     return addText(this, this.layer, x, y, s, size, color, wrap);
   }
 
-  /**
-   * Make a shape clickable and reachable by Tab and the arrow keys: Enter on it does `act`, and so
-   * does a click, unless `click` says otherwise.
-   */
+  /** Makes a shape clickable and reachable by keys: Enter does `act`, and so does a click unless `click` is given. */
   protected clickable(obj: Phaser.GameObjects.Rectangle, id: string, act: () => void, click: () => void = act) {
     this.focus.clickable(obj, id, act, click, () => this.ready() && !this.covered());
   }

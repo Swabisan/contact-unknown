@@ -1,11 +1,6 @@
 /**
- * The title: the game opens here (SPEC, Screen: title and queue, the queue waiting for
- * multiplayer). The name, your best score and your stash card, the how-to-play panel beside them
- * (a cheat sheet of the core principles, cheatSheet.ts), and START RUN on Space or Enter. With a
- * ghost server, your callsign too, and C rolls another (slice 14). The guided first fight on T
- * (slice 18); on a first launch START RUN offers it first, and Space again goes on to the run. The
- * CREDITS button opens the credits over it (CreditsScene). Its
- * first key or click also unlocks the audio (the kit's listeners), which starts the music.
+ * The title, where the game opens: your best score, stash and callsign, the how-to-play panel, and
+ * START RUN. Its first key or click unlocks the audio, which starts the music.
  */
 import { TEXT } from '../data/text';
 import { type CardId } from '../data/tuning';
@@ -22,7 +17,7 @@ export interface TitleData {
   stash: CardId | null;
   /** What just happened, such as an extraction, under the name. */
   note?: string;
-  /** Your callsign, and rolling another (it returns the new one); left out when the game has no ghost server. */
+  /** Your callsign and a way to roll another; left out without a ghost server. */
   callsign?: { name: string; onReroll: () => string };
   /** A first launch: START RUN offers the tutorial before the run. */
   offerTutorial: boolean;
@@ -71,9 +66,7 @@ export class TitleScene extends Screen<TitleData> {
       y = note.y + note.height;
     }
 
-    // Laid out from the bottom, since the stash card's panel is as tall as its card needs:
-    // START RUN with the tutorial beside it, the stash above them, your best score above that, and
-    // the ship in the room left.
+    // Laid out from the bottom up, since the stash card's panel is as tall as its card needs.
     const startY = 624;
     const stashH = d.stash ? cardPanelHeight(this, d.stash, LEFT.w) : 84;
     const stashY = startY - 14 - stashH;

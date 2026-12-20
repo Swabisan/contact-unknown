@@ -1,11 +1,6 @@
 /**
- * Sound effects synthesized with Web Audio, so there are no files to load yet: each one is
- * built by synth.ts from SOUNDS in the data file, a tone sliding between two pitches with
- * noise mixed in and the layers the sound adds, scaled by SYNTH.juice. Real jsfxr sounds can
- * replace these later behind the same play(id). It also starts the music (music.ts) on the
- * same audio context, each screen asking for its track (playMusic), so one unlock and one mute cover both, and a sound with `duck` dips it.
- * Every screen shares the one `sfx`, so the title's first key or click unlocks the audio the
- * fights play on.
+ * Sound effects synthesized with Web Audio from SOUNDS, and the music on the same audio context, so one
+ * unlock and one mute cover both. Every screen shares the one `sfx`.
  */
 import { SOUNDS, SYNTH, type SoundId } from '../data/tuning';
 import { Music, type Track } from './music';
@@ -36,7 +31,7 @@ export class Sfx {
     this.music.start(this.ctx, this.muted);
   }
 
-  /** The music the screen wants: the theme, the battle song's bridge or the song itself. `fadeMs`: the crossfade's, if not MUSIC's. */
+  /** Plays the screen's track, crossfading over `fadeMs` if given. */
   playMusic(track: Track, fadeMs?: number) {
     this.music.play(track, fadeMs);
   }

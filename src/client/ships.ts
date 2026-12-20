@@ -1,12 +1,6 @@
 /**
- * The enemy ship as seen head-on, drawn in code (SPEC, Screen, Art direction): shaded vector
- * art for each hull class, with panel lines, palette-tinted shading, running lights that blink
- * and engines that glow. Centered on (0, 0): at full size a ship is about 200 wide, and it still
- * has to read at Long, where it is drawn at under half that.
- *
- * The light falls from above: each plate shades from a lit top to a dark underside, in the
- * ship's color over the color of space. The engines are behind the hull, so their glow shows
- * round its edges, and through the intakes and emitters that face you.
+ * Each hull class as shaded vector art seen head-on, centered on (0, 0), about 200 wide at full size
+ * and still legible at half that. Light falls from above; the engines glow from behind the hull.
  */
 import * as Phaser from 'phaser';
 import { UI_TIMING, type HullClassId } from '../data/tuning';
@@ -304,10 +298,7 @@ export function shipSpan(hull: HullClassId | null): { rx: number; ry: number } {
   return { rx: rx + 16, ry: ry + 18 };
 }
 
-/**
- * One ship, drawn in layers so its lights can move on their own: the engine halos behind the
- * hull, the hull, its lit intakes, and the running lights and strobe on top.
- */
+/** One ship, drawn in layers so its lights can animate on their own. */
 export class ShipArt {
   /** Back to front, to add to a container. */
   readonly parts: Graphics[];

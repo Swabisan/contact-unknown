@@ -1,18 +1,7 @@
 /**
- * The client's side of live PvP (slice 24; the server is src/server/lobby.ts and pvpFight.ts). With
- * a server, each jump joins the queue with the run's entry (entryFor in src/rules/pvp.ts), and the
- * queue call settles with how the queue ended. It never rejects and never shows an error:
- *
- * - offline: no server, or none to reach: the socket failed, the server refused or was full, the
- *   connection dropped before a match, or nothing came within PVP.connectMs. Play today's game.
- * - none: queued, and nobody came within PVP.waitMs: fight the contact the run would have met anyway.
- * - match: another player is the enemy. Their fight is a RemoteFight: the server's messages in order,
- *   and the way to answer them. The fight has started; the server waits for the screen to play its
- *   first step.
- *
- * check, ahead of each jump, sees whether the server takes connections,
- * so a jump to a server that is down goes straight to the fight as today (flow.ts). No Phaser here:
- * tests run the queue against fakes and the real server.
+ * The client's side of live PvP. Each jump joins the queue, which never rejects and shows no error:
+ * it ends offline (no server to reach), none (nobody came in time) or match (a RemoteFight against
+ * another player). No Phaser, so tests run it against fakes and the real server.
  */
 import { PVP } from '../data/tuning';
 import type { CommitAnswer } from '../rules/driver';
@@ -67,11 +56,7 @@ export type FightMessage = Extract<ToClient, { t: 'step' | 'prompt' | 'timeUp' }
 
 const isFightMessage = (m: ToClient): m is FightMessage => m.t === 'step' || m.t === 'prompt' || m.t === 'timeUp';
 
-/**
- * A fight the server runs, from one side: its messages, in order, until the connection closes, and
- * the answers back. The scene plays each step and says when it has (ready), and answers each
- * prompt with a commit or a redraw (answer).
- */
+/** A fight the server runs, from one side: its messages in order until the connection closes, and the answers back. */
 export class RemoteFight {
   private readonly inbox: FightMessage[] = [];
   private waiting: ((m: FightMessage | null) => void) | null = null;
@@ -148,17 +133,11 @@ export class PvpClient {
     return this.endpoint !== null;
   }
 
-  /**
-   * Whether the server took a connection the last time the client tried, by check or by joining the
-   * queue: null before any try. A jump goes through the queue unless this is false.
-   */
+  /** Whether the server took a connection at the last try, or null before any. A jump skips the queue only when false. */
   up: boolean | null = null;
   private checking = false;
 
-  /**
-   * See whether the server takes connections, ahead of the next jump: open one, and close it as soon
-   * as it opens. Nothing waits on it, and it never throws. A check already running is left to finish.
-   */
+  /** Sees whether the server takes connections by opening one and closing it at once. Never throws; nothing waits on it. */
   check() {
     const url = this.endpoint;
     if (!url || this.checking) return;

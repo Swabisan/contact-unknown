@@ -1,13 +1,6 @@
 /**
- * The guided first fight's step, drawn over the fight screen: everything dims but the part of the
- * screen the step points at, which a frame breathes round, and the step's sentence sits beside it
- * with what goes on (a hint), or a nudge when the player tries something else. Space or a click
- * on the dim goes on from a step that asks for nothing else; a click on the dim during a step that
- * asks for an action nudges. The spot itself passes clicks through to the screen under it, whose
- * actions the guide (tutorialGuide.ts) lets through or refuses.
- *
- * The fight screen says where each part of the screen is (GuideStage) and redraws this with every
- * render, so it follows what the screen shows.
+ * A tutorial step over the fight screen: everything dims but the part the step points at, with its
+ * sentence beside it. Clicks on the lit part pass through to the screen, where the guide allows or refuses them.
  */
 import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
@@ -27,11 +20,7 @@ export interface GuideStage {
   slots: { band: string; to: string; hand: number; energy: number; max: number; toll: number; hp: number | string };
 }
 
-/**
- * The look: drawn over everything on the fight screen at `depth`; the dim at `dim`; the spot `pad`
- * wider than the part it shows; the sentence's box `w` wide, `gap` from the spot and at least
- * `margin` from the screen's edges.
- */
+/** The overlay's depth and dim; the spot's padding; the sentence box's width, gap from the spot and screen margin. */
 const LOOK = { depth: 6, dim: 0.76, pad: 6, w: 400, gap: 14, margin: 8, inner: 14 };
 
 type Container = Phaser.GameObjects.Container;
@@ -150,10 +139,7 @@ export class TutorialOverlay {
     if (!this.guide.next()) this.guide.nudge();
   }
 
-  /**
-   * Dim everything but the spots (all of it with none). The dim takes clicks; so do the spots when
-   * the step asks only to go on, so a click there goes on too rather than acting under it.
-   */
+  /** Dims everything but the spots. When the step only asks to go on, the spots take clicks too, so nothing acts under them. */
   private dim(spots: Rect[], goesOn: boolean) {
     for (const p of outside(spots, SCREEN.w, SCREEN.h)) {
       if (p.w <= 0 || p.h <= 0) continue;

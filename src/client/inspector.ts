@@ -31,11 +31,8 @@ export interface InspectorHost {
 }
 
 /**
- * The deck inspector: your whole deck, your hand, your draw pile and your discard, each
- * grouped by card, so you can count what is left to draw without seeing its order. Your deck is
- * a table of each card's damage under each band's key cap, the band you're in boxed, and when
- * it lands. A key above says what every icon stands for, so the prose they replaced can still
- * be read.
+ * Your deck as a table of damage by band, and your hand and piles grouped by card, so you can count
+ * what is left to draw without seeing its order. A key says what each icon means.
  */
 export function drawInspector(scene: Phaser.Scene, into: Container, v: PlayerView, host: InspectorHost) {
   const me = v.me;
@@ -113,9 +110,7 @@ export function drawInspector(scene: Phaser.Scene, into: Container, v: PlayerVie
   });
 }
 
-/**
- * The key to the icons, flowing in rows from (x0, top) to `right`. Returns where it ends.
- */
+/** The key to the icons, flowing in rows from (x0, top) to `right`. Returns where it ends. */
 function drawKey(scene: Phaser.Scene, into: Container, x0: number, top: number, right: number): number {
   const g = addGraphics(scene, into);
   const ink = hex(P.text);

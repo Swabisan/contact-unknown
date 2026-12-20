@@ -1,10 +1,4 @@
-/**
- * A card's details as a panel (slice 04): its name and cost, its type, its full text from
- * cardText, and in words what its icons say. A weapon shows its damage at each band, when its shot
- * lands and what stops it; any other card shows each of its effects beside the action language's
- * glyph (effectIcon), the glyph its projection wears on the viewport. Every number comes from the
- * card's stats. The encounter screen docks it in the log column; any screen can draw one.
- */
+/** A card's details as a panel: name, cost, type, full text, and in words what its icons say, all from its stats. */
 import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
 import { CARDS, type CardId, type RangeIndex } from '../data/tuning';
@@ -26,9 +20,9 @@ export interface CardPanel {
   tone: string;
   /** The band the card would fire from, boxed in a weapon's or Tackle card's band row; null boxes none. */
   range: RangeIndex | null;
-  /** Why `range` isn't the band the ships are in (Forecast.why): its box is dashed, and a row says what it rests on. */
+  /** Why `range` isn't the band the ships are in, which dashes its box and adds a row saying why. */
   why?: Why | null;
-  /** What the Target Locks in your draft add to a weapon's damage, at every band: its box is dashed, and a row says so. */
+  /** What your draft's Target Locks add to a weapon's damage, which dashes its box and adds a row saying so. */
   lock?: number;
   /** At least this tall, so panels side by side line up (cardPanelHeight measures each). */
   minH?: number;
@@ -91,7 +85,7 @@ export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Cont
 
   // Under the band row: what the boxed band and the damage rest on, while your draft changes them.
   const lock = c.type === 'weapon' ? (o.lock ?? 0) : 0;
-  const dashed = !!o.why || lock > 0; // the one mark: the number in the box isn't the here-and-now's
+  const dashed = !!o.why || lock > 0; // the number in the box isn't the here-and-now's
   const draftRows = (at: number) => {
     let h = 0;
     if (o.why && o.range !== null) {
@@ -150,11 +144,7 @@ export function cardPanelHeight(scene: Phaser.Scene, card: CardId, w: number): n
   return h;
 }
 
-/**
- * Three cells, Long to Close, each a band's key cap over a value; the band the card fires from
- * (`range`) boxed, dashed when the draft changes it. `big`: the value drawn large (a weapon's best band).
- * Returns its height.
- */
+/** A band's key cap over a value for each band, `range` boxed and `big` drawn large. Returns its height. */
 function bandRow(
   scene: Phaser.Scene,
   into: Phaser.GameObjects.Container,

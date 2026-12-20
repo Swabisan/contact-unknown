@@ -1,12 +1,7 @@
 /**
- * The shots in flight, drawn on the fight's grid as marks (marks.ts) on the line of the turn
- * they land. Theirs fall down the right half toward you, growing as they near: two turns out on
- * the Long line, one on Medium, this turn on Close. Yours climb the left half toward the enemy
- * and land from the Long line. Waiting ones step one line a turn.
- *
- * A new mark waits unseen until its launch effect sends it out (launch), and a landed one waits
- * in place for the hit, intercept or dodge that ends it (take, landOut); settle() ends the rest.
- * A shot landing on you this turn beats a ring, and its first beats each turn tick.
+ * The shots in flight as marks on the grid, each on the line of the round it lands: theirs fall down
+ * the right half toward you, yours climb the left. A new mark waits unseen for its launch effect, and
+ * a landed one waits for the event that ends it.
  */
 import type * as Phaser from 'phaser';
 import { CARDS, UI_TIMING, type CardId, type WeaponKind } from '../data/tuning';
@@ -68,10 +63,8 @@ export class ShotsInFlight {
   }
 
   /**
-   * Each mark to its place for the view's shots. `spare`: the cards in your hand not in your
-   * draft, which are spent on the shots they stop. `landings`: what your draft does to each shot
-   * landing on you this turn, if the enemy holds still (Forecast.incoming). Yours landing on them
-   * stay as they are: their draft can't be known.
+   * Moves each mark to its place. `spare` are the hand cards outside your draft, which light the shots
+   * they could stop; `landings` is what your draft does to each shot landing on you.
    */
   place(v: PlayerView, spare: CardId[], landings: (Landing | null)[]) {
     type Want = { shot: ShotView; mine: boolean; lit: boolean; landing: Landing | null; x: number; y: number; scale: number; look: string };
@@ -128,10 +121,7 @@ export class ShotsInFlight {
     }
   }
 
-  /**
-   * Send out the mark waiting for this card's launch, theirs or yours (`mine`). Returns where the
-   * mark is as it flies; null if none waits.
-   */
+  /** Sends out the mark waiting for this card's launch. Returns where it is as it flies, or null if none waits. */
   launch(card: CardId, mine = false): Anchor | null {
     const i = this.unlaunched.findIndex((m) => m.card === card && m.mine === mine);
     if (i < 0) return null;
@@ -185,19 +175,13 @@ export class ShotsInFlight {
     this.scene.tweens.add({ targets: m.obj, x: m.x, y: m.y, scale: m.scale, duration: UI_TIMING.moveMs, ease: 'Sine.easeOut' });
   }
 
-  /**
-   * A landed mark no event called for (the shot escaped by a disengage, say) goes out of sight:
-   * theirs drops past you, yours fades toward the horizon.
-   */
+  /** A landed mark no event ended, such as one escaped by a disengage, goes out of sight. */
   private drop(m: ShotMark) {
     const to = m.mine ? { y: HORIZON, scale: 0.4 * m.scale } : { y: GRID_BOTTOM + 30, scale: 1.6 * m.scale };
     this.scene.tweens.add({ targets: m.obj, ...to, alpha: 0, duration: UI_TIMING.moveMs, onComplete: () => m.obj.destroy() });
   }
 
-  /**
-   * The first beats each turn of the pulse round a shot landing on you tick (UI_TIMING.ambient
-   * landingTicks); the rest beat silently, so it warns without nagging while you think.
-   */
+  /** Only the first few beats each round tick, so the warning doesn't nag while you think. */
   private tick(now: number, turn: number) {
     const a = UI_TIMING.ambient;
     if (turn !== this.tickTurn) {

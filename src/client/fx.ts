@@ -1,12 +1,7 @@
 /**
- * Combat effects drawn in code (SPEC, Screen, Art direction: Life): missile trails, kinetic
- * tracers, energy beams, shield shimmer, hit sparks and explosions.
- *
- * Each effect is a function of its own progress, from 0 to 1, drawn every frame into two
- * Graphics that are cleared every frame: `light` (glows, beams, sparks) adds onto what is under
- * it, and `matter` (smoke, debris) covers it. Effects stay inside the viewport they are given.
- * They only draw: which effect an event plays, and where, is choreography.ts's business, and how
- * long each one runs comes from UI_TIMING.fx through it. The sizes here are pixels at full size.
+ * Combat effects: trails, tracers, beams, shields, sparks and explosions. Each is a function of its
+ * progress from 0 to 1, redrawn every frame into `light`, which adds, and `matter`, which covers.
+ * choreography.ts picks which plays and when; sizes are pixels at full size.
  */
 import * as Phaser from 'phaser';
 import { bend, lerp, rand, toward, type Point, type Rect } from './geometry';
@@ -109,10 +104,8 @@ export class Effects {
   // ── Effects ───────────────────────────────────────────────────────
 
   /**
-   * A missile from `from` to wherever `to` is, bending toward `via`: a hot head, its exhaust in
-   * its kind's color, and smoke behind. `size` is the head's radius at the start and the end, so
-   * it can shrink into the distance. `linger`: the trail stays a moment after the head arrives
-   * and fades; otherwise it ends as the head arrives, where an impact takes over.
+   * A missile from `from` to `to`, bending toward `via`. `size` is the head's radius at each end, so it can
+   * shrink into the distance; `linger` keeps the trail a moment after it arrives.
    */
   missile(from: Point, via: Point, to: Anchor, o: Tint & { smoke: number; ms: number; size: [number, number]; linger?: boolean } & When) {
     const arrive = o.linger ? 0.75 : 1;
@@ -153,10 +146,7 @@ export class Effects {
     });
   }
 
-  /**
-   * A kinetic tracer: a bright dash from `from` toward `to`, going `reach` of the way (1 arrives;
-   * less fades out on the way, a slug still in flight). Its length is a share of the distance.
-   */
+  /** A kinetic tracer from `from` toward `to`, going `reach` of the way; less than 1 fades out, a slug still in flight. */
   tracer(from: Point, to: Anchor, o: Tint & { ms: number; width: [number, number]; reach: number } & When) {
     this.add(
       o.ms,
@@ -215,10 +205,7 @@ export class Effects {
     this.add(o.ms, (p) => this.glow(at.x, at.y, o.radius * (0.55 + 0.45 * easeOut(p)), o.color, (1 - p) ** 2, o.hot), o);
   }
 
-  /**
-   * Sparks bursting from a point. `aim` and `spread` (radians) narrow them to a cone; `reach` is
-   * how far the fastest one gets, `flat` squashes them for the perspective of the grid.
-   */
+  /** Sparks from a point: `aim` and `spread` narrow them to a cone, `flat` squashes them into the grid's perspective. */
   sparks(at: Point, o: Tint & { count: number; reach: number; ms: number; aim?: number; spread?: number; flat?: number } & When) {
     const bits = Array.from({ length: o.count }, () => ({
       a: (o.aim ?? 0) + (Math.random() - 0.5) * (o.spread ?? TAU),
@@ -272,10 +259,7 @@ export class Effects {
     });
   }
 
-  /**
-   * A shield around a ship, `rx` by `ry` at full size: a glowing shell with a light sweeping
-   * round it and glints on its rim. It rises, holds while the shots land, and fades.
-   */
+  /** A shield around a ship, `rx` by `ry` at full size: it rises, holds while the shots land, and fades. */
   bubble(at: Anchor, o: Tint & { ms: number; rx: number; ry: number }) {
     const glints = Array.from({ length: 10 }, () => ({ a: rand(0, TAU), phase: rand(0, 1) }));
     this.add(o.ms, (p) => {
@@ -352,10 +336,7 @@ export class Effects {
     });
   }
 
-  /**
-   * A ship blowing apart: a flash, a shockwave racing out flat, fireballs, sparks, pieces of
-   * hull tumbling away, smoke, and a few late blasts. `hull` is the color of the pieces.
-   */
+  /** A ship blowing apart; `hull` colors the pieces. */
   explosion(at: Point, o: Tint & { fire: number; smoke: number; hull: number; ms: number; scale: number }) {
     const s = o.scale;
     const ms = o.ms;

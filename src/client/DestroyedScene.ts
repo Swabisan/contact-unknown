@@ -1,8 +1,6 @@
 /**
- * Destroyed, when your hull hits 0 (SPEC, How you lose): what destroyed you, the haul you lost,
- * how far the run got and your best score. NEXT RUN opens the ship screen, where you choose the
- * next run's ship and see the deck it brings. The pilot is named only if your sensors identified
- * it (SPEC, Multiplayer: hidden pilot).
+ * Destroyed, when your hull hits 0: what destroyed you, the haul you lost and how far the run got.
+ * The pilot is named only if your sensors identified it.
  */
 import { TEXT } from '../data/text';
 import { P } from './palette';
