@@ -151,6 +151,9 @@ export function initPalette() {
 /** '#3fd0ff' → 0x3fd0ff, for Phaser's shapes. */
 export const hex = (c: string): number => parseInt(c.slice(1, 7), 16);
 
+/** 0x3fd0ff → '#3fd0ff': a color made for Phaser's shapes, a mix say, back as a string to mix again or hand to the ship art. */
+export const css = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
+
 /** The color t of the way from a to b, for Phaser's shapes. */
 export function mix(a: string, b: string, t: number): number {
   const x = hex(a);

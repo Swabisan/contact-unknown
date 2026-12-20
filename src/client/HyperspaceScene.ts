@@ -15,7 +15,7 @@ import { easeIn, easeOut, envelope } from './fx';
 import { lerp, type Point } from './geometry';
 import { JumpClock, type JumpPart } from './hyperspace';
 import { bob, wave } from './motion';
-import { hex, mix, P } from './palette';
+import { css, hex, mix, P } from './palette';
 import { arrivingText } from './screenText';
 import { sfx } from './sfx';
 import { ShipArt } from './ships';
@@ -62,9 +62,6 @@ interface JumpStar {
   alpha: number;
   color: number;
 }
-
-/** A color as '#rrggbb', to mix again. */
-const css = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
 export class HyperspaceScene extends Screen<HyperspaceData> {
   protected readonly music = 'bridge';

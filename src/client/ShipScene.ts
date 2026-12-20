@@ -10,7 +10,7 @@ import { countCards } from '../rules/view';
 import { fill } from '../rules/words';
 import { cardGlyph, kindColor } from './cardList';
 import { drawCardPanel } from './cardPanel';
-import { hex, mix, P } from './palette';
+import { css, hex, mix, P } from './palette';
 import { addGraphics, addRect, addText, Screen, type Next } from './ui';
 
 export interface ShipData {
@@ -35,9 +35,6 @@ const PANEL = { x: 840, y: 310, w: 400 };
 const BOTTOM = 616;
 
 type Box = { x: number; y: number; w: number; h: number };
-
-/** A color as '#rrggbb', for the ship art. */
-const css = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
 export class ShipScene extends Screen<ShipData> {
   /** The index of the ship picked, among the choices. */
