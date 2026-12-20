@@ -16,6 +16,7 @@ import type { Point, Rect } from './geometry';
 import { HAND, cardHeight, handSlot, hoverArea } from './handLayout';
 import { tackleIcon } from './icons';
 import { drawCardBack, drawShotMark } from './marks';
+import { approach } from './motion';
 import { hex, P, paletteName } from './palette';
 import { plateTexts } from './screenText';
 import { sfx } from './sfx';
@@ -583,10 +584,9 @@ export class CardTable {
    */
   lift(delta: number, up: string | null) {
     const t = UI_TIMING.cards;
-    const ease = (now: number, to: number, ms: number) => (now < to ? Math.min(to, now + delta / ms) : Math.max(to, now - delta / ms));
     for (const o of this.hand.values()) {
-      o.lift = ease(o.lift, o.spot === up ? 1 : 0, t.liftMs);
-      o.raise = ease(o.raise, o.picked ? 1 : 0, t.pickMs);
+      o.lift = approach(o.lift, o.spot === up ? 1 : 0, delta / t.liftMs);
+      o.raise = approach(o.raise, o.picked ? 1 : 0, delta / t.pickMs);
       const height = cardHeight(o.raise, o.lift);
       o.body.y = -height;
       o.shadow.setAlpha(height / HAND.raise);
