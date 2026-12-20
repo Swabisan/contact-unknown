@@ -6,7 +6,6 @@
 import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
 import { UI_TIMING, type HullClassId } from '../data/tuning';
-import { pick } from '../rules/rng';
 import { fill } from '../rules/words';
 import { drawFocusRing, FocusList } from './focus';
 import { FONT } from './icons';
@@ -15,7 +14,7 @@ import { bob } from './motion';
 import type { Track } from './music';
 import { sfx } from './sfx';
 import { ShipArt } from './ships';
-import { Starfield, type Sky } from './starfield';
+import { Starfield, starrySky } from './starfield';
 
 export const SCREEN = { w: 1280, h: 720 };
 
@@ -131,28 +130,16 @@ export function grid(n: number, area: { x: number; y: number; w: number; h: numb
 
 // ── The starfield ────────────────────────────────────────────────────
 
-/** The sky behind every screen, from the fight's seed. */
-const SCREEN_SKY: Sky = {
+/** The sky behind every screen: dimmer stars than the fight's, still. */
+const SCREEN_SKY = starrySky({
   area: { x: 0, y: 0, w: SCREEN.w, h: SCREEN.h },
   inset: 0,
   depth: { space: -2, stars: -1 },
   count: 220,
-  seed: 1977,
-  star: (rng) => {
-    const bright = rng() < 0.07;
-    return {
-      x: rng() * SCREEN.w,
-      y: rng() * SCREEN.h,
-      r: bright ? 1.2 + rng() * 0.8 : 0.5 + rng() * 0.6,
-      alpha: bright ? 0.6 + rng() * 0.3 : 0.12 + rng() * 0.35,
-      color: hex(pick(P.stars, rng)),
-      depth: bright ? 1 : 0.25 + rng() * 0.45,
-      bright,
-      phase: 0,
-    };
-  },
+  alpha: { bright: { min: 0.6, spread: 0.3 }, faint: { min: 0.12, spread: 0.35 } },
   twinkle: false,
-};
+  depthFirst: false,
+});
 
 // ── The screen ───────────────────────────────────────────────────────
 

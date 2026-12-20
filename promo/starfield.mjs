@@ -1,5 +1,5 @@
-// The game's starfield as a PNG: the sky the title and the screens between fights draw (SCREEN_SKY in src/client/ui.ts),
-// seed 1977, in the Dusk palette's star colors on its space color. At 1920x1080 it is the game's own
+// The game's starfield as a PNG: the sky the title and the screens between fights draw (SCREEN_SKY in src/client/ui.ts,
+// its stars rolled by starrySky in src/client/starfield.ts), seed 1977, in the Dusk palette's star colors on its space color. At 1920x1080 it is the game's own
 // 1280x720 sky at 1.5x; at other sizes it keeps that density and star size. Stars that cross an edge
 // wrap to the other side, so the picture tiles seamlessly.
 //
@@ -7,7 +7,7 @@
 //   node promo/starfield.mjs --size 2560x1440
 //   node promo/starfield.mjs --transparent           stars only, to lay over another color
 //
-// Plain Node, no dependencies. The numbers mirror ui.ts and palette.ts; if those change, change them here.
+// Plain Node, no dependencies. The numbers mirror ui.ts, starfield.ts and palette.ts; if those change, change them here.
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { deflateSync } from 'node:zlib';
@@ -33,7 +33,7 @@ const rng = () => {
 };
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
 
-// The same draws in the same order as Starfield.repaint, so 1920x1080 is the game's sky exactly.
+// The same draws in the same order as starrySky's recipe for SCREEN_SKY, so 1920x1080 is the game's sky exactly.
 const stars = Array.from({ length: COUNT }, () => {
   const bright = rng() < 0.07;
   const x = rng() * W, y = rng() * H;

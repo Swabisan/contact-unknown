@@ -1,10 +1,8 @@
 /** Where things are on the fight screen, with no Phaser, so every module that draws the fight shares one set of places. */
 import type { WeaponKind } from '../data/tuning';
-import { pick } from '../rules/rng';
 import type { Rect } from './geometry';
 import { NEARING } from './marks';
-import { hex, P } from './palette';
-import type { Sky } from './starfield';
+import { starrySky, type Sky } from './starfield';
 
 /** The cockpit viewport, on top. */
 export const VIEW: Rect = { x: 12, y: 8, w: 936, h: 400 };
@@ -30,34 +28,17 @@ export const SHIP_AT = [
   { y: 176, scale: 0.75 },
   { y: 258, scale: 1.25 },
 ] as const;
-/**
- * The starfield behind the viewport. Each star drifts by its depth, from `farthest` to 1, the bright ones
- * nearest and twinkling; stars stay faint where the viewport has text (`quiet`).
- */
-const farthest = 0.25;
-export const FIGHT_SKY: Sky = {
+/** The starfield behind the viewport: the bright stars twinkle, and stars stay faint where the viewport has text (`quiet`). */
+export const FIGHT_SKY: Sky = starrySky({
   area: VIEW,
   inset: 3,
   depth: { space: -1, stars: -1 },
   count: 160,
-  seed: 1977,
-  star: (rng) => {
-    const bright = rng() < 0.07;
-    const depth = bright ? 1 : farthest + rng() * (0.7 - farthest);
-    return {
-      x: VIEW.x + rng() * VIEW.w,
-      y: VIEW.y + rng() * VIEW.h,
-      r: bright ? 1.2 + rng() * 0.8 : 0.5 + rng() * 0.6,
-      alpha: bright ? 0.7 + rng() * 0.3 : 0.15 + rng() * 0.45,
-      color: hex(pick(P.stars, rng)),
-      depth,
-      bright,
-      phase: rng(),
-    };
-  },
+  alpha: { bright: { min: 0.7, spread: 0.3 }, faint: { min: 0.15, spread: 0.45 } },
   twinkle: true,
+  depthFirst: true,
   quiet: { top: 58, bottom: GRID_BOTTOM, right: VIEW.x + VIEW.w - 215, fade: 30 },
-};
+});
 /** Your shield: an arc across the bottom of the canopy, centered below it. */
 export const CANOPY = { y: GRID_BOTTOM + 260, r: 330, from: Math.PI * 1.22, to: Math.PI * 1.78 };
 /** How far from the middle of the canopy's bottom edge each kind of your weapon fires from. */
