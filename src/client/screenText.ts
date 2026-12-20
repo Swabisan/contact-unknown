@@ -394,7 +394,8 @@ export function resultText(v: PlayerView, o: { run: Run | null; outcome: RunOutc
   } else if (r.how === 'hull') {
     title = r.winner === null ? R.mutual : r.winner === me ? R.killed : R.lost;
     const won = o.outcome?.paid ? fill(R.winPaid, { paid: o.outcome.paid }) : R.win;
-    lines.push(r.winner === me ? won : r.winner === null ? R.bothZero : R.destroyed);
+    if (r.winner === me) lines.push(won);
+    else if (r.winner === null) lines.push(R.bothZero); // destroyed: the title says it
   } else if (r.how === 'disengage') {
     const leaver = r.winner === me ? them : me;
     title = leaver === me ? R.youRan : R.theyRan;

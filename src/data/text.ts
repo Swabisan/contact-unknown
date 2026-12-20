@@ -32,7 +32,7 @@ export const TEXT = {
     stash: 'STASH',
     /** Over the stash card's details. */
     stashHeader: 'STARTS YOUR NEXT RUN',
-    stashEmpty: 'Empty. Extracting from a run stashes one card here, to start your next run with.',
+    stashEmpty: 'Empty. Extract from a run to stash a card here.',
     best: 'BEST SCORE',
     /** Beside the best score: before your first extraction, then after. */
     bestNone: 'Extract from a run to bank your haul as a score.',
@@ -53,7 +53,7 @@ export const TEXT = {
     /** A first launch, nothing saved yet: START RUN offers the tutorial first. */
     offer: {
       title: 'FIRST TIME?',
-      text: 'One guided fight teaches the game a round at a time. It touches no run and no score, and the title offers it any time.',
+      text: 'Learn the game in one guided fight. Play it any time from the title.',
       tutorial: 'TUTORIAL  T',
       start: 'START RUN  Space',
       footer: 'T tutorial · Space starts a run · Esc back',
@@ -178,7 +178,7 @@ export const TEXT = {
       bands: 'The range lines: Long, Medium and Close. Each weapon kind hits hardest in its own band: missiles at Long, kinetic at Medium, energy at Close.',
       hand: 'Your hand. It refills to {hand} cards every round.',
       energy: 'Your energy. You gain {energy} each round and keep up to {max}. A card costs the pips in its corner.',
-      hover: 'Every card explains itself. Point at the {card} to read it.',
+      hover: 'Point at the {card} to read it.',
       details: 'Its details: the damage it deals at each band, with yours boxed, and when its shot lands.',
       projection: 'The view shows what it would do: where the shot flies, its damage, and the rounds until it lands.',
       pick: 'Play the {card}.',
@@ -189,7 +189,7 @@ export const TEXT = {
       // Turn 2.
       incoming: 'Two of their shots land next round: a missile and a kinetic slug. Each wears the icon of what stops it, lit when you hold that card.',
       inspect: 'Open your deck to see what is left to draw.',
-      inspector: 'Your whole deck: the draw pile and the discard. Cards are grouped, so the draw order stays hidden.',
+      inspector: 'Your whole deck: the draw pile and the discard.',
       keepEnergy: 'Fire one more {card} from {band}, and keep the rest of your energy. It carries over, and next round you will need it.',
       commitAgain: 'Commit.',
       // Turn 3: both their shots land.
@@ -216,7 +216,7 @@ export const TEXT = {
       shield: 'Raise a {card} against what they fire back.',
       // After the fight.
       won: 'Enemy destroyed. Both ships fire at once, so their last shot still hit you.',
-      hull: 'Your hull. In a run it never repairs: what you lose stays lost, fight after fight.',
+      hull: 'Your hull. In a run, it never repairs.',
       loot: 'A kill lets you take a card from the wreck, and grows your haul. Between fights, fight on, or extract to bank your haul as your score and stash a card for your next run.',
       start: "That's the game. Start your first run.",
     },
@@ -335,7 +335,7 @@ export const TEXT = {
       /** The same, when your draft stops or blocks some of it: {hull} is what reaches your hull. */
       landingTake: '  {damage} damage lands, you take {hull}.',
       waste: '  {energy} energy will be wasted.',
-      disengaging: 'ROUND {turn} · DISENGAGE: you leave before anything else resolves, paying {toll} hull. Space commits; D takes it back.',
+      disengaging: 'ROUND {turn} · DISENGAGE for {toll} hull. Space commits, D takes it back.',
       waiting: 'Waiting for the enemy to commit…',
       timeUp: "Time's up. Waiting for the enemy…",
       /** {steps}: the how-to-play panel's names for the steps (help.steps), all but the last, joined with commas. */
@@ -395,24 +395,23 @@ export const TEXT = {
       win: 'You win.',
       winPaid: 'You win, and your haul grows by {paid}.',
       bothZero: 'Both hulls hit 0 in the same round.',
-      destroyed: 'You were destroyed.',
       youRan: 'YOU DISENGAGED',
       theyRan: 'ENEMY DISENGAGED',
       bothRan: 'BOTH DISENGAGED',
       /** {noHaul}: in a run, where only a kill pays. */
       theyPaid: 'They paid {toll} hull to get away. You won{noHaul}.',
       noHaul: ', but there\'s nothing left to loot',
-      youPaid: 'You got away for {toll} hull. The enemy wins.',
-      bothPaid: 'Both ships leave, and nobody wins. You paid {toll} hull.',
+      youPaid: 'You got away for {toll} hull.',
+      bothPaid: 'You paid {toll} hull to get away.',
       pilot: 'The pilot was {pilot}.',
       noPilot: 'You never identified the pilot.',
-      runOver: 'The run is over{haulLost}.',
-      haulLost: ', and its haul of {haul} is lost',
+      runOver: 'Your run is over.{haulLost}',
+      haulLost: ' You lost your haul of {haul}.',
       loot: 'Take a card from its wreck, then jump.',
       watchNext: 'Next encounter in a moment.',
       /** Live PvP: your connection to the server dropped before the fight ended. For you it ends as a disengage with no toll. */
       connectionLost: 'CONNECTION LOST',
-      connectionLostLine: 'You slip away at no cost, and nobody wins. Your run goes on.',
+      connectionLostLine: 'You dropped out of the fight at no cost.',
     },
 
     /** The log column. Each line is the turn, who acted, and the line (log, below). */
@@ -425,7 +424,7 @@ export const TEXT = {
     /** The deck inspector (I). */
     inspector: {
       title: 'DECK INSPECTOR',
-      note: 'Piles are grouped by card: the draw order stays hidden. I or Esc closes.',
+      note: 'Piles are grouped by card. I or Esc closes.',
       deck: 'YOUR DECK · {count}',
       hand: 'IN HAND · {count}',
       draw: 'DRAW PILE · {count}',
@@ -576,7 +575,7 @@ export const TEXT = {
   loot: {
     title: 'LOOT',
     /** {ship}: ship or unknownShip; {pilot}: pilot or noPilot. */
-    intro: 'From the wreck of {ship}: {pilot}. Take one card from its deck; it joins yours.',
+    intro: 'From the wreck of {ship}: {pilot}. Take one card from its deck.',
     ship: 'the {hull}',
     unknownShip: 'the unknown contact',
     pilot: 'its pilot was {pilot}',
@@ -599,7 +598,7 @@ export const TEXT = {
     ship: 'YOUR {hull}',
     hull: 'HULL',
     hullValue: '{hull} / {max}',
-    hullNote: 'Nothing repairs it: what you lose stays lost for the run.',
+    hullNote: 'No repairs until your run ends.',
     streak: 'STREAK',
     streakNote: 'Wins this run.',
     haul: 'HAUL',
@@ -610,7 +609,7 @@ export const TEXT = {
     next: 'NEXT',
     nextValue: 'ENCOUNTER {encounter}',
     /** {tiers}: the encounters where tougher enemies join (RUN.tiers), "3 and 5". */
-    nextNote: 'Kills pay more each encounter. Enemies get tougher at encounters {tiers}.',
+    nextNote: 'Bigger hauls ahead. Tougher enemies at encounters {tiers}.',
     fightOn: 'FIGHT ON  F',
     fightOnNote: 'jump to encounter {encounter}',
     extract: 'EXTRACT  X',
@@ -619,13 +618,13 @@ export const TEXT = {
     footer: 'F fight on · X extract · or arrows and Enter',
     /** What the fight you survived did to the run, under the heading, then what it cost. */
     outcomes: {
-      kill: 'Enemy destroyed: your haul grows by {paid}.',
-      enemyRan: 'The enemy disengaged: your streak grows, but only a kill pays haul.',
+      kill: 'Enemy destroyed for {paid} haul.',
+      enemyRan: 'The enemy disengaged. Your streak grows.',
       youRan: 'You disengaged.',
-      bothRan: 'Both ships disengaged, and nobody won.',
+      bothRan: 'Both ships disengaged.',
       destroyed: 'You were destroyed.',
     },
-    cost: ' The fight cost you {hull} hull.',
+    cost: ' You lost {hull} hull.',
     unhurt: ' You took no damage.',
     /** After the outcome, once you have looted. {card}: the card with "A" or "An". */
     lootTaken: ' {card} is added to your deck.',
@@ -645,8 +644,8 @@ export const TEXT = {
   /** The jump's extract step: stashing a card. */
   extract: {
     title: 'EXTRACT: STASH ONE CARD',
-    intro: 'It starts your next run in your deck.{replaces} Then your haul of {haul} is banked.',
-    replaces: ' It replaces the {card} in your stash.',
+    intro: 'Stash a card for your next run and bank your haul of {haul}.{replaces}',
+    replaces: ' You give up the {card} in your stash.',
     inStash: 'in your stash now',
     /** In the picked card's header. */
     tag: 'stash',
@@ -660,7 +659,7 @@ export const TEXT = {
     title: 'DESTROYED',
     /** {hit}: hitBy (with "A" or "An") or the ship alone, started with a capital. */
     lastHull: '{hit} took your last hull.',
-    mutual: '{hit} took your last hull as yours took its: you destroyed each other.',
+    mutual: '{hit} took your last hull as you took theirs.',
     hitBy: '{card} from {ship}',
     ship: 'the {hull}',
     unknownShip: 'an unknown contact',
