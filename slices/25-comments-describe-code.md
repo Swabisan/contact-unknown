@@ -8,6 +8,8 @@ status: draft
 ## Goal
 The repo is public. A stranger reading any file should find comments that say what the code does, and why where the code can't say it, in a line or two. The notes on how the game came to be, such as who decided, on which date, in which slice, and what the owner prefers, already live in git history, the slice files, SPEC and CLAUDE.md. They don't belong in code.
 
+The bar is elegance, not only deletion. The owner, on the artistic code movement: "even though source code is becoming more akin to machine code those concepts still hold weight." Where a comment can be one clear line instead of four, make it one. Where a well-named function says it already, let the comment go.
+
 ## Done when
 - **Every comment in src/, tests/ and scripts/ follows rule 11:**
   - No provenance: no "(the owner, 2026-12-19)", "(slice 14)", "decided 2026-12-15", "first guesses from…". About 60 such lines today: `grep -rnE -i "the owner|owner's|slice [0-9]+|2026-12-[0-9]+" src tests scripts`. In projection.ts, "the owner's color" means the card's owner, and stays.
