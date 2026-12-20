@@ -64,7 +64,7 @@ export const TUTORIAL_STEPS: readonly Step[] = [
   { say: 'stopped', turn: 3, at: 'resolved', on: dodgedByMove, target: 'view', go: next },
   { say: 'webbed', turn: 3, at: 'resolved', on: yours('tackled'), target: 'onThem', go: next },
   // Turn 4, at Medium.
-  { say: 'deckList', turn: 4, at: 'prompt', target: 'deckList', go: next },
+  { say: 'deckList', turn: 4, at: 'prompt', target: 'deckList', also: ['theirHull'], go: next },
   { say: 'closeIn', turn: 4, at: 'prompt', target: 'thrustIn', go: thrustIn },
   { say: 'lance', turn: 4, at: 'prompt', go: pick('lance') },
   { say: 'commitAgain', turn: 4, at: 'prompt', target: 'commit', go: commit },

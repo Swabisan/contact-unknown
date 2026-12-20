@@ -88,6 +88,8 @@ export const INSPECTOR = { rowH: 22, deckW: 320, glyph: 152, cells: 182, cellGap
 export const AREA = {
   /** Their deck list's frame, left in the viewport. */
   theirDeck: { x: 20, y: 62, w: 196, h: 280 },
+  /** Their hull: its label, bar and number, or the static over them until the sensors show it, top of the viewport. */
+  theirHull: { x: 556, y: 12, w: 258, h: 24 },
   /** The THREAT number, top right in the viewport, with what your draft makes of it. */
   threat: { x: 818, y: 10, w: 126, h: 32 },
   /** What Tackle holds them with, under their hull bar: two lines as it wraps. */

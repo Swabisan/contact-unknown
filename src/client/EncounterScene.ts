@@ -905,12 +905,13 @@ export class EncounterScene extends Phaser.Scene {
     const contact = { pilot: e.pilot ? pilotTag(e.pilot) : F.unknownPilot, hull: hull ? hull.name.toUpperCase() : F.unknownHull };
     this.label(24, 16, fill(F.contact, contact), 16, them);
     // Their hull is sensor information: static over the bar and its number until the sensors show it.
-    this.label(560, 18, F.hull, 13, P.dim);
+    const theirs = AREA.theirHull;
+    this.label(theirs.x + 4, theirs.y + 6, F.hull, 13, P.dim);
     if (e.hp !== null && e.maxHp !== null) {
-      this.bar(602, 18, 150, 14, e.hp, e.maxHp, them);
-      this.label(758, 17, fill(F.hp, { hp: e.hp, max: e.maxHp }), 13);
+      this.bar(theirs.x + 46, theirs.y + 6, 150, 14, e.hp, e.maxHp, them);
+      this.label(theirs.x + 202, theirs.y + 5, fill(F.hp, { hp: e.hp, max: e.maxHp }), 13);
     } else {
-      const screen = { x: 602, y: 16, w: 208, h: 18 };
+      const screen = { x: theirs.x + 46, y: theirs.y + 4, w: 208, h: 18 };
       this.sensorStatic.add(this.layer, screen, staticCaption(TUNING.reveal.hull));
       this.hidden.push({ ...screen, level: TUNING.reveal.hull });
     }

@@ -32,5 +32,32 @@ export function bounds(rs: Rect[]): Rect | null {
   return { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y };
 }
 
+/**
+ * What of a w × h area lies outside every rect of `holes`, as rows of rectangles: what a dim covers
+ * round the spots it leaves lit. One hole gives the four rects round it; none, the whole area.
+ */
+export function outside(holes: Rect[], w: number, h: number): Rect[] {
+  if (!holes.length) return [{ x: 0, y: 0, w, h }];
+  const clampY = (y: number) => Math.min(h, Math.max(0, y));
+  const ys = [...new Set([0, h, ...holes.flatMap((r) => [clampY(r.y), clampY(r.y + r.h)])])].sort((a, b) => a - b);
+  const parts: Rect[] = [];
+  for (let i = 0; i + 1 < ys.length; i++) {
+    const top = ys[i];
+    const bottom = ys[i + 1];
+    const cuts = holes
+      .filter((r) => r.y < bottom && r.y + r.h > top)
+      .map((r) => [Math.max(0, r.x), Math.min(w, r.x + r.w)] as const)
+      .sort((a, b) => a[0] - b[0]);
+    let x = 0;
+    for (const [from, to] of cuts) {
+      if (from > x) parts.push({ x, y: top, w: from - x, h: bottom - top });
+      x = Math.max(x, to);
+    }
+    if (x < w) parts.push({ x, y: top, w: w - x, h: bottom - top });
+  }
+  // Whole rows first, as the one-spot dim always drew them: where soft edges meet at a corner, the order rounds the blend.
+  return [...parts.filter((p) => p.w === w), ...parts.filter((p) => p.w !== w)];
+}
+
 /** A number picked at random from a up to b: the scatter of effects. */
 export const rand = (a: number, b: number) => a + Math.random() * (b - a);

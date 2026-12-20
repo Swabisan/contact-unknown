@@ -54,6 +54,7 @@ export type Target =
   | 'shots' // every shot in flight
   | 'incoming' // the shots in flight toward you
   | 'deckList' // their deck list
+  | 'theirHull' // their hull bar, or the static over it
   | 'theirHand'
   | 'onThem' // the Tackle on them
   | 'threat'
@@ -76,6 +77,8 @@ export interface Step {
   on?: (ev: GameEvent) => boolean;
   /** Where it points. A step that asks for a card points at the card unless it says otherwise. */
   target?: Target;
+  /** More parts it lights and frames beside `target`, for a sentence about more than one thing. */
+  also?: Target[];
   /** A card in your hand whose details stay up while the step shows, wherever the pointer is. */
   pin?: CardId;
   go: Trigger;

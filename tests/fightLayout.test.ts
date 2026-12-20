@@ -32,7 +32,7 @@ const inside = (r: Rect, box: Rect) => r.x >= box.x && r.y >= box.y && r.x + r.w
 
 describe('the areas the fight draws and the tutorial lights', () => {
   it('keeps each area in its part of the screen', () => {
-    for (const r of [AREA.theirDeck, AREA.threat, AREA.onThem, AREA.bands, AREA.inspector, theirHandArea(5)]) expect(inside(r, VIEW)).toBe(true);
+    for (const r of [AREA.theirDeck, AREA.theirHull, AREA.threat, AREA.onThem, AREA.bands, AREA.inspector, theirHandArea(5)]) expect(inside(r, VIEW)).toBe(true);
     for (const r of [AREA.yourHull, AREA.yourEnergy]) expect(inside(r, PANEL)).toBe(true);
   });
 

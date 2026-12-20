@@ -15,7 +15,7 @@ import { CARDS, UI_TIMING } from '../data/tuning';
 import { fill } from '../rules/words';
 import { wave } from './motion';
 import { hex, mix, P } from './palette';
-import type { Rect } from './geometry';
+import { outside, type Rect } from './geometry';
 import { stepCard, stepTarget, type Guide, type Target } from './tutorialGuide';
 import { addRect, addText, SCREEN } from './ui';
 
@@ -73,20 +73,17 @@ export class TutorialOverlay {
       this.scene.tweens.add({ targets: this.root, alpha: 1, duration: UI_TIMING.tutorial.fadeMs });
     }
 
-    const target = stepTarget(s);
-    const found = target === 'none' ? null : stage.area(target);
-    const spot = found && {
-      x: found.x - LOOK.pad,
-      y: found.y - LOOK.pad,
-      w: found.w + 2 * LOOK.pad,
-      h: found.h + 2 * LOOK.pad,
-    };
+    // The parts it lights: its target, then any it lights beside it. The sentence's box goes by the first.
+    const spots = [stepTarget(s), ...(s.also ?? [])]
+      .flatMap((t) => (t === 'none' ? [] : [stage.area(t)]))
+      .flatMap((r) => (r ? [{ x: r.x - LOOK.pad, y: r.y - LOOK.pad, w: r.w + 2 * LOOK.pad, h: r.h + 2 * LOOK.pad }] : []));
+    const spot = spots[0] ?? null;
     const goesOn = s.go.do === 'next' || s.go.do === 'start';
-    this.dim(spot, goesOn);
-    if (spot) {
+    this.dim(spots, goesOn);
+    if (spots.length) {
       this.frame = this.scene.add.graphics();
       this.frame.lineStyle(2, hex(P.bright));
-      this.frame.strokeRoundedRect(spot.x, spot.y, spot.w, spot.h, 6);
+      for (const r of spots) this.frame.strokeRoundedRect(r.x, r.y, r.w, r.h, 6);
       this.root.add(this.frame);
     }
 
@@ -154,26 +151,18 @@ export class TutorialOverlay {
   }
 
   /**
-   * Dim everything but `spot` (all of it with none). The dim takes clicks; so does the spot when
+   * Dim everything but the spots (all of it with none). The dim takes clicks; so do the spots when
    * the step asks only to go on, so a click there goes on too rather than acting under it.
    */
-  private dim(spot: Rect | null, goesOn: boolean) {
-    const { w: W, h: H } = SCREEN;
-    const parts: Rect[] = spot
-      ? [
-          { x: 0, y: 0, w: W, h: Math.max(0, spot.y) },
-          { x: 0, y: spot.y + spot.h, w: W, h: Math.max(0, H - spot.y - spot.h) },
-          { x: 0, y: spot.y, w: Math.max(0, spot.x), h: spot.h },
-          { x: spot.x + spot.w, y: spot.y, w: Math.max(0, W - spot.x - spot.w), h: spot.h },
-        ]
-      : [{ x: 0, y: 0, w: W, h: H }];
-    for (const p of parts) {
+  private dim(spots: Rect[], goesOn: boolean) {
+    for (const p of outside(spots, SCREEN.w, SCREEN.h)) {
       if (p.w <= 0 || p.h <= 0) continue;
       const r = addRect(this.scene, this.root, p.x, p.y, p.w, p.h, hex(P.page), undefined, 1, LOOK.dim);
       r.setInteractive();
       r.on('pointerdown', () => queueMicrotask(() => this.click()));
     }
-    if (spot && goesOn) {
+    if (!goesOn) return;
+    for (const spot of spots) {
       const r = addRect(this.scene, this.root, spot.x, spot.y, spot.w, spot.h, 0, undefined, 1, 0.001);
       r.setInteractive();
       r.on('pointerdown', () => queueMicrotask(() => this.click()));

@@ -217,6 +217,8 @@ export class GuidedFight {
         return marks(false) ?? { x: CX, y: HORIZON, w: RAIL_SPREAD - 60, h: GRID_BOTTOM - HORIZON };
       case 'deckList':
         return AREA.theirDeck;
+      case 'theirHull':
+        return AREA.theirHull;
       case 'theirHand':
         return theirHandArea(v.enemy.handCount);
       case 'onThem':
