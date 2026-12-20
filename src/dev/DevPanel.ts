@@ -35,6 +35,10 @@ export function mountDevPanel(boot: () => Phaser.Game) {
     ...tabs.map((tab) => tab.page),
   );
   show(Math.min(Number(localStorage.getItem(TAB_KEY)) || 0, tabs.length - 1));
+  // The game reads keys from the window: keys typed into the panel's boxes stop here, so typing never plays it.
+  panel.addEventListener('keydown', (ev) => {
+    if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) ev.stopPropagation();
+  });
 
   const tab = h('button', { id: 'dev-tab', type: 'button', title: 'Dev panel (`)' }, 'DEV');
   const style = h('style', {}, (PANEL_CSS + NUMBERS_CSS).replaceAll('PANEL_WIDTH', `${PANEL_WIDTH}px`));
