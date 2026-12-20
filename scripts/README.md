@@ -12,7 +12,7 @@ The project's tools. An npm script in `package.json` runs each one; none of them
 | `npm run runs` | `runs.mjs` → `runs-sim.ts` | How many encounters a run survives |
 | `npm run progression` | `progression-mc.mjs` | Monte Carlo of the redesigned run progression |
 | `npm run wiki` | `wiki.mjs` → `wiki-page.ts` | Write WIKI.md from tuning.ts |
-| `npm run shots` | `shots.mjs` | Screenshots of a seeded encounter at chosen turns |
+| `npm run shots` | `shots.mjs`, `shots-options.mjs`, `shots-in-page.mjs`, `firefox.mjs` | Screenshots of a seeded encounter at chosen turns |
 | `npm run sound-lab` | `sound-lab.mjs` → `sound-lab-game.ts`, `sound-lab.html` | Build the sound lab, a page for designing the sound effects |
 | `npm run slice:list`, `slice:start`, `slice:merge` | `slice.mjs` | The slice protocol's git steps |
 | none (a Claude Code hook) | `slice-worktrees.py` | Make and remove slice worktrees for sandboxed sessions |
@@ -27,7 +27,7 @@ A script that uses the game's code comes as a pair: a short `.mjs` runner and a 
 The rest stand alone:
 
 - `package-itch.mjs`, `slice.mjs` and `progression-mc.mjs` are plain Node. `progression-mc.mjs` uses nothing from `src/`.
-- `shots.mjs` is plain Node too. It starts Vite's dev server, which serves the game, and drives Firefox.
+- `shots.mjs` is plain Node too. It starts Vite's dev server, which serves the game, and drives Firefox. Its command line is `shots-options.mjs`, and what it runs inside the page is `shots-in-page.mjs`.
 - `sound-lab.mjs` bundles game code into a page with Vite's `build`, not `runnerImport`: the page runs in a browser, not in Node.
 - The ghost server isn't a script but a program of its own, in `src/server/`: Vite builds it into one file (`vite build --ssr`), and Node runs that ([The ghost server](#the-ghost-server)).
 - `slice-worktrees.py` and its test need only the system Python and its standard library.
@@ -214,7 +214,7 @@ The pictures go to `shots/`, which git ignores: `seed-7-turn-3.png`, `watch-seed
 - `--port N`: in a terminal, `npm run dev` may hold the checkout's port. The script then stops and says so, and `--port` gives it another.
 - `--seats 2`: a live fight (slice 24), played from both seats. The script starts a live server in its own process (src/server's lobby and pvpSocket.ts, loaded through Vite, on a port of its own; its HTTP side serves no ghosts), builds the page with that address (`VITE_GHOSTS_URL`), and opens the game in two windows: seat 1 at 127.0.0.1 with `--seed N`, seat 2 at localhost with `N+1`, so each has its own saves and callsign. Both start a run, jump through hyperspace into the queue, and meet. Each seat presses `--keys` and Space at its prompts and is shot at `--turns`, as `seat-1-seed-7-turn-3.png` and `seat-2-seed-7-turn-3.png`; with `end`, it also presses CONTINUE and shoots the screen its run goes on to (`seat-1-seed-7-after.png`: loot, the jump or destroyed), which shows the run took the fight's end. Both seats commit nothing by default, so give `--keys 1,2,3` for a fight that ends. **Its pictures can differ from run to run**: the server and the two seats meet in real time. A fight of 17 rounds takes about 2 minutes. Not with `--watch` or `--screen`.
 
-Its Firefox code is `scripts/firefox.mjs` (start a throwaway profile, send BiDi commands, close it), which `promo/build.mjs` shares. The profile turns off fingerprinting protection, which adds noise to what a page reads back from its canvas.
+Its options and their checks are `scripts/shots-options.mjs`, and what it runs inside the page (the game clock, `probe`) is `scripts/shots-in-page.mjs`. Its Firefox code is `scripts/firefox.mjs` (start a throwaway profile, send BiDi commands, close it), which `promo/build.mjs` shares. The profile turns off fingerprinting protection, which adds noise to what a page reads back from its canvas.
 
 **The same options give the same pictures** (but `--seats 2`'s). The page runs on a game clock that the script drives. A preload script seeds `Math.random` (mulberry32, as in the rules) and replaces `performance.now`, `Date.now`, `requestAnimationFrame` and the timers with that clock. The clock advances one 1/60 s frame at a time, as fast as the page can draw. It holds still while the script presses keys or takes a shot, and while the game boots or a scene loads files. No frame therefore depends on how fast the machine is. Every turn gets the same keys and the same settle, shot or not, so a turn's picture doesn't depend on which other turns are shot. Checked by hashing: the same command gives byte-identical PNGs, run after run. Another machine may draw fonts differently.
 
