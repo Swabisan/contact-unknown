@@ -351,7 +351,10 @@ export class EncounterScene extends Phaser.Scene {
     if (step === 'resolved') await this.table.faceOff(events, () => id === this.encounterId, (turn, evs) => this.guided?.at('faceOff', turn, evs));
     if (id !== this.encounterId) return;
     if (step === 'turnStart') this.table.newTurn();
-    if (step === 'committed') this.table.commitTaken();
+    if (step === 'committed') {
+      this.table.commitTaken();
+      this.roundEnds = null; // both ships have committed: the round's timer is done
+    }
     this.view = view;
     if (step === 'turnStart' && underThreat(this.view)) this.music.heatUp();
     for (const ev of events) if (ev.type === 'hit' && ev.target === me && ev.damage > ev.blocked) this.lastHit = ev.card;
@@ -439,21 +442,21 @@ export class EncounterScene extends Phaser.Scene {
   }
 
   /**
-   * Every frame of a prompt with a round timer: COMMIT's background and a bar across the gutter
-   * between their hand and your panel drain, and the edge of the screen left of the log glows and
-   * dims (ROUND_TIMER). With UI_TIMING.roundWarnMs left they turn danger red, the edge beats once
-   * a second, and the seconds left count down in the viewport's middle. In a fight against the run's
-   * own contact the scene keeps the timer itself, and once it runs out your draft is committed, as
-   * the server's would.
+   * Every frame of a round with a timer, until both ships have committed: a bar across the gutter
+   * between their hand and your panel drains, and so does COMMIT's background while your prompt is
+   * open; the edge of the screen left of the log glows and dims (ROUND_TIMER). With
+   * UI_TIMING.roundWarnMs left they turn danger red, the edge beats once a second, and the seconds
+   * left count down in the viewport's middle. Against the run's own contact the scene keeps the
+   * timer itself, and once it runs out your draft is committed, as the server's would be.
    */
   private drawTimer(now: number) {
     const ends = this.roundEnds;
-    if (!this.pending || ends === null || !this.timerAt) {
+    if (ends === null) {
       this.timerBar?.clear();
       this.timerCount?.setVisible(false);
       return;
     }
-    if (this.asLive && now >= ends) return this.timeUp();
+    if (this.asLive && this.pending && now >= ends) return this.timeUp();
     const T = ROUND_TIMER;
     const left = Math.max(0, ends - now);
     const share = Math.min(1, left / PVP.turnMs);
@@ -464,7 +467,7 @@ export class EncounterScene extends Phaser.Scene {
     bar.clear();
     // COMMIT's background, the time left lit from its left, under its words.
     const c = this.commitFill;
-    if (c) {
+    if (c && this.timerAt) {
       const { x, y, w, h } = this.timerAt;
       c.clear();
       c.fillStyle(warn ? hex(P.danger) : mix(P.button, P.you, 0.65), warn ? 0.45 + 0.25 * beat : 1);
