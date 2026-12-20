@@ -1,8 +1,6 @@
 /**
- * AI vs AI: plays many encounters with fixed seeds and counts how they end.
- * The test suite uses it as a first look at balance, and the dev panel runs it
- * against whatever values are live, so two runs with different numbers compare fairly.
- * simulateRuns strings encounters into runs (src/rules/run.ts), the AI flying your ship.
+ * AI vs AI: plays many encounters with fixed seeds and counts how they end, so runs with different
+ * numbers compare fairly. simulateRuns strings encounters into runs, the AI flying your ship.
  */
 import { PERSONAS, type CardId, type HullClassId, type PersonaId } from '../data/tuning';
 import { runEncounter } from '../rules/driver';
@@ -114,9 +112,8 @@ export interface FightOnOptions {
 }
 
 /**
- * One encounter of a run, the AI flying your ship by `pilot`'s captain: fight on, fight, apply the
- * result, and take a loot card if one is owed. `outcome` is null if the fight ran past maxTurns;
- * the run is then still in the fight.
+ * One encounter of a run, the AI flying your ship: fight, apply the result, take any loot owed.
+ * `outcome` is null if the fight ran past maxTurns, leaving the run mid-fight.
  */
 export async function fightOn(
   run: Run,
@@ -162,10 +159,7 @@ export interface RunSimOptions {
   onEncounter?: (before: Run, e: Encounter, outcome: RunOutcome) => void;
 }
 
-/**
- * Runs that never extract, through the real run loop: the AI flies your ship against each
- * contact until your hull is gone. Seeded, so the same numbers give the same runs.
- */
+/** Seeded runs that never extract: the AI flies your ship through the real run loop until its hull is gone. */
 export async function simulateRuns(options: RunSimOptions = {}): Promise<RunRecord[]> {
   const { runs = 300, maxEncounters = 100, maxTurns = 60, loot = true, onEncounter } = options;
   const personas = Object.keys(PERSONAS) as PersonaId[];

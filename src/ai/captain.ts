@@ -1,11 +1,7 @@
 /**
- * The AI controller. One AI with adjustable values; CAPTAINS in the data file sets every one of them.
- * It sees only its PlayerView, the same as a human would.
- *
- * Each turn it first asks whether to run: it does when the enemy would destroy it faster than it
- * destroys them, by more than its courage allows. Otherwise it scores every commit it can afford
- * and plays the best. The captain's numbers are what it values, in points of damage dealt, so its
- * habits (where it heads, when it shields, when it banks, when it runs) are tells a player can learn.
+ * The AI controller. It sees only its PlayerView, as a human does. Each turn it decides whether to
+ * run, else scores every commit it can afford and plays the best. Its CaptainDef numbers say what
+ * each thing is worth in damage dealt, so its habits are tells a player can learn.
  */
 import {
   CAPTAINS,
@@ -35,11 +31,7 @@ const TYPICAL_ENERGY = (TUNING.energyPerTurn + TUNING.energyMax) / 2;
 /** A ship's hull when sensors don't show its class: the classes' average. */
 const TYPICAL_HULL = sum(Object.values(HULLS).map((h) => h.hull)) / Object.keys(HULLS).length;
 
-/**
- * Their hull, as far as it can tell: what sensors show from TUNING.reveal.hull on, else a guess from
- * what they do show: their class's hull, the hull a ship starts a fight with outside a run, less what
- * its hits have taken this encounter. Never below 1: they are still flying.
- */
+/** Their hull as far as it can tell: shown, or else their class's hull less what its hits took. At least 1. */
 export function enemyHull(v: PlayerView): number {
   if (v.enemy.hp !== null) return v.enemy.hp;
   const full = v.enemy.hullClass ? HULLS[v.enemy.hullClass].hull : TYPICAL_HULL;
@@ -63,9 +55,8 @@ export function preferredRange(build: CardId[], closeBias: number): RangeIndex {
 }
 
 /**
- * A rough guess at what a deck fires in one turn when the hand is hidden: its best
- * weapons at `range` for `energy`, scaled by the share of the deck a hand holds.
- * With `atOnce`, only weapons whose shots land the turn they fire at `range`.
+ * A rough guess at what a hidden hand fires: the deck's best weapons at `range` for `energy`, scaled
+ * by the share of the deck a hand holds. `atOnce` counts only shots that land the turn they fire.
  */
 function expectedVolley(deck: readonly CardId[], range: RangeIndex, energy: number, deckSize = deck.length, atOnce = false): number {
   const guns = deck
@@ -82,7 +73,7 @@ function expectedVolley(deck: readonly CardId[], range: RangeIndex, energy: numb
   return damage * Math.min(1, TUNING.handSize / Math.max(1, deckSize));
 }
 
-/** The enemy's deck as far as its sensors show: the list, or else its hull class's core cards, standing for a full deck. */
+/** The enemy's deck as far as sensors show: the list, or else its class's core cards standing for a full deck. */
 function enemyDeck(v: PlayerView): { cards: readonly CardId[]; size: number } {
   if (v.enemy.deckList) return { cards: v.enemy.deckList, size: v.enemy.deckList.length };
   return { cards: v.enemy.hullClass ? HULLS[v.enemy.hullClass].core : [], size: TUNING.deckSize };
@@ -94,9 +85,8 @@ function damagePerTurn(deck: readonly CardId[], size = deck.length): number {
 }
 
 /**
- * The range to head for: where its hand can fire hardest now, plus planAhead times what
- * a hand from its deck fires there on average, plus closeBias per band closer. Heading
- * for the hand keeps it from holding weapons it can never fire.
+ * The range to head for: where its hand fires hardest, plus planAhead times its deck's average there,
+ * plus closeBias per band closer. Weighing the hand keeps it from holding weapons it never fires.
  */
 function targetRange(v: PlayerView, d: CaptainDef): RangeIndex {
   const share = TUNING.handSize / Math.max(1, v.me.build.length);
@@ -109,10 +99,7 @@ function targetRange(v: PlayerView, d: CaptainDef): RangeIndex {
   return best;
 }
 
-/**
- * Where it reads the enemy to be heading: where its hand can fire hardest once that shows,
- * else where its deck list (or its hull class's core cards) fires hardest.
- */
+/** Where it reads the enemy to be heading: where their hand, or else their deck, fires hardest. */
 function enemyTarget(v: PlayerView): RangeIndex {
   const deck = enemyDeck(v);
   let best = v.range;
@@ -130,10 +117,7 @@ function moveOf(p: Played): number {
   return p.thrust * TUNING.thrust.move + sum(p.cards.map((id) => CARDS[id].move ?? 0));
 }
 
-/**
- * Last turn both ships moved: they pulled against each other, or overshot together
- * (both ships' moves add up). Pushing again would repeat it.
- */
+/** Whether both ships moved last turn, pulling against each other or overshooting together. */
 function bothMoved(v: PlayerView): boolean {
   const last = v.lastReveal;
   if (!last || [...last.mine.cards, ...last.theirs.cards].some((id) => CARDS[id].anchor)) return false;
@@ -145,7 +129,7 @@ const hardest = (shots: ShotView[], n: number) => sum(shots.map((s) => s.damage)
 
 const isKinetic = (s: ShotView) => CARDS[s.card].kind === 'kinetic';
 
-/** Kinetic shots a commit of its own dodges: its cards' (Evasive Roll) and its move's, unless Tackle holds the ship (dodgesByMove). */
+/** Kinetic shots a commit of its own dodges, by Evasive Roll and by its move. */
 const dodgesOf = (v: PlayerView, defs: readonly CardDef[], thrust: number) =>
   sum(defs.map((x) => x.dodge ?? 0)) + dodgesByMove(thrust, defs, v.range, v.me.tackle);
 
@@ -155,16 +139,16 @@ function countered(v: PlayerView, defs: readonly CardDef[], thrust: number, land
   return hardest(of('missile'), sum(defs.map((x) => x.intercept ?? 0))) + hardest(of('kinetic'), dodgesOf(v, defs, thrust));
 }
 
-/** A move of its own could dodge a shot landing now: one is kinetic, and no Tackle holds it, or its hand has a Jammer to break it. */
+/** Whether a move could dodge a kinetic shot landing now: no Tackle holds it, or its hand has a Jammer. */
 function couldDodgeByMove(v: PlayerView): boolean {
   if (TUNING.moveDodge <= 0 || !v.incoming.some((s) => s.landsIn === 0 && isKinetic(s))) return false;
   return !isHeld(v.me.tackle) || v.me.hand.some((id) => CARDS[id].jam);
 }
 
-/** The most damage a move of the target's would dodge of the `shots` landing `turn` turns from now (TUNING.moveDodge). */
+/** The most damage the target's move would dodge of the `shots` landing `turn` turns from now. */
 const dodgeable = (shots: ShotView[], turn: number) => hardest(shots.filter((s) => s.landsIn === turn && isKinetic(s)), TUNING.moveDodge);
 
-/** The hardest kinetic shot the enemy could fire at `r` that lands at once (at Close): from their hand once seen, else their deck. */
+/** The hardest kinetic shot the enemy could fire at `r` that lands at once, from their hand or else their deck. */
 function kineticAtOnce(v: PlayerView, r: RangeIndex): number {
   const cards = v.enemy.hand ?? enemyDeck(v).cards;
   return Math.max(0, ...cards.map((id) => CARDS[id]).filter((c) => c.kind === 'kinetic' && landsAtOnce(c, r)).map((c) => damageAt(c, r)));
@@ -185,7 +169,7 @@ export function npcCaptain(persona: PersonaId, rng: Rng): Captain {
   return new Captain(CAPTAINS[PERSONAS[persona].captain], rng);
 }
 
-/** The AI flying a pilot that isn't a person: an NPC's persona's captain, or the captain a ghost was given. */
+/** The AI for any pilot but a person: an NPC's persona's captain, or the ghost's own. */
 export function captainFor(pilot: Pilot, rng: Rng): Captain {
   if (pilot.kind === 'npc') return npcCaptain(pilot.persona, rng);
   if (pilot.kind === 'ghost') return new Captain(CAPTAINS[pilot.captain], rng);
@@ -217,12 +201,9 @@ export class Captain implements Controller {
   }
 
   /**
-   * Run when the shots landing this turn would destroy it, past what its hand can stop, or
-   * when it has fewer than runHorizon turns of hull left and the enemy would destroy it
-   * `courage` times faster than it destroys them. Each side's damage per turn is what it has
-   * dealt so far this encounter (the hull each ship lost since it started, not since its max: in
-   * a run, ships start fights hurt), with priorTurns turns of its read of the deck. Their hull
-   * left is its guess (enemyHull) until sensors show it.
+   * Run when what lands this turn would destroy it, past what it can stop, or when it is near death
+   * and the enemy would destroy it `courage` times faster than it destroys them. Damage rates come
+   * from the hull lost since the fight started, blended with priorTurns of its read of the deck.
    */
   private shouldRun(v: PlayerView): boolean {
     if (v.disengage.blocked) return false;
@@ -243,9 +224,8 @@ export class Captain implements Controller {
   }
 
   /**
-   * Trade the hand for a new one when it can fire less than redrawBelow where the ship
-   * is or where it heads, unless it holds counters for shots landing this turn. It keeps
-   * enough energy to play something from the new hand.
+   * Redraw when the hand fires less than redrawBelow here or where it heads, unless it holds counters
+   * for shots landing now, and only with energy left to play the new hand.
    */
   private wantsRedraw(v: PlayerView, target: RangeIndex): boolean {
     const rr = v.me.redraw;
@@ -272,11 +252,9 @@ export class Captain implements Controller {
   }
 
   /**
-   * What this commit is worth to the captain, in points of damage dealt. Where the turn
-   * ends depends on the enemy's move too, so the range-dependent part is weighed over two
-   * outcomes: the enemy holds still, or (as much as it trusts its read, readMoves) it
-   * thrusts toward the range its cards favor from where this commit would leave the range,
-   * countering a move that pushes it out of that range.
+   * What this commit is worth, in damage dealt. The enemy's move changes where the turn ends, so the
+   * range-dependent part is weighed between the enemy holding still and, by readMoves, the enemy
+   * thrusting toward the range its cards favor.
    */
   private score(v: PlayerView, c: Commit, target: RangeIndex, theirTarget: RangeIndex | null): number {
     const d = this.def;
