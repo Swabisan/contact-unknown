@@ -12,6 +12,7 @@ The project's tools. An npm script in `package.json` runs each one; none of them
 | `npm run runs` | `runs.mjs` → `runs-sim.ts` | How many encounters a run survives |
 | `npm run progression` | `progression-mc.mjs` | Monte Carlo of the redesigned run progression |
 | `npm run wiki` | `wiki.mjs` → `wiki-page.ts` | Write WIKI.md from tuning.ts |
+| `npm run same-code` | `same-code.mjs` → `same-code-tree.ts` | Prove a change touched only comments |
 | `npm run shots` | `shots.mjs`, `shots-options.mjs`, `shots-in-page.mjs`, `firefox.mjs` | Screenshots of a seeded encounter at chosen turns |
 | `npm run sound-lab` | `sound-lab.mjs` → `sound-lab-game.ts`, `sound-lab.html` | Build the sound lab, a page for designing the sound effects |
 | `npm run slice:list`, `slice:start`, `slice:merge` | `slice.mjs` | The slice protocol's git steps |
@@ -147,6 +148,17 @@ A Monte Carlo of the redesigned run (SPEC, Open items: progression numbers), whi
 Writes [WIKI.md](../WIKI.md), the reference page of every ship, persona, card and weapon. `wiki-page.ts` builds it from tuning.ts and the rules code that reads it (damage at each range, card text). The captain numbers are described by their comments in tuning.ts's `CaptainDef` interface, so editing one of those comments changes the page.
 
 `tests/wiki.test.ts` imports `wiki()` and fails when WIKI.md doesn't match. After changing tuning.ts, run `npm run wiki` and commit WIKI.md with it. Don't edit WIKI.md by hand.
+
+## Same code
+
+`npm run same-code -- <base> [<head>]`
+
+Proves a change touched only comments. Each code file (.ts, .mjs, .js and their kin) that differs between the base commit and the working tree is parsed at both, by the parser Vite ships (`parseAst`), and their syntax trees are compared with every position left out. Comments aren't in the tree, and blank lines and indentation only move positions, so a file whose comments alone changed compares the same. Any other change names the file: a string, a name, a type, an operator, even a quote mark. A new or deleted file is named too, and so is one that doesn't parse. It exits 1 when it names any.
+
+- With no head, it compares the working tree, untracked files included: `npm run same-code -- HEAD` before committing, or `-- main` for a whole branch.
+- With a head, it compares two commits, so main can check a slice's branch before merging it: `npm run same-code -- main slice/25-comments-describe-code`.
+
+`same-code-tree.ts` holds the comparison (`sameCode`), which `tests/sameCode.test.ts` holds to a comment edit and to small code edits; `same-code.mjs` asks git what changed. Slice 25's seven comment commits pass it: `npm run same-code -- 9e4b24c 66219d5` reads 100 files, comments and layout only.
 
 ## The ghost server
 

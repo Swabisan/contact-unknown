@@ -62,7 +62,7 @@ Mouse, touch and keyboard all work.
 | `npm run package` | Zip the build for itch.io into `release/` |
 | `npm run wiki` | Regenerate [WIKI.md](WIKI.md) after changing tuning |
 
-There are also balance and art tools: `roster`, `runs`, `weapons`, `economy`, `shots` and `sound-lab`. [scripts/README.md](scripts/README.md) covers each one.
+There are also balance and art tools: `roster`, `runs`, `weapons`, `economy`, `shots` and `sound-lab`, and `same-code`, which proves a change touched only comments. [scripts/README.md](scripts/README.md) covers each one.
 
 ## Ghost server (optional)
 
