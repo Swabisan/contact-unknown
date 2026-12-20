@@ -1,23 +1,9 @@
 /**
- * A live PvP fight, run on the server (SPEC, Multiplayer; slice 22). It builds the encounter from
- * two players' entries (src/rules/pvp.ts: their builds, run hulls and callsigns) and runs it with
- * src/rules' own runEncounter. Each side's controller is the player's connection, behind the
- * `send` the lobby hands in and the messages it passes on (receive).
- *
- * - Each client gets only its own PlayerView and its side's events (eventsFor, through the driver's
- *   hooks): the full Encounter never leaves the server. After a kill, the winner's last step
- *   carries the enemy's deck, for the loot pick; nothing else the view hides is sent.
- * - The driver waits for both screens to play each step ('ready'), at most PVP.stepMs, as the local
- *   driver waits on the screen: then both see each step together and the round timer starts fair.
- * - A player who doesn't answer a prompt within PVP.turnMs of the round's first one commits the
- *   last draft they sent for it (the owner, 2026-12-19), or nothing if they sent none (SPEC, Turn
- *   timer). A redraw is answered with a second prompt, on the same round timer, and a fresh draft.
- * - A player whose connection drops (drop) disengages (the owner, 2026-12-19: a player's ship flown
- *   by the AI would bring a player's hull to the other's fight). Their ship commits a disengage at
- *   its first chance, the prompt open now included, and nothing while one is blocked (a Scrambler
- *   on it, or a toll that would take its last hull). The other player sees the enemy disengage, as
- *   any enemy can, and the rules play it out: the shots in flight miss, and nobody wins.
- *
+ * A live PvP fight run on the server with the rules' own runEncounter, each side's controller a
+ * player's connection. Each client gets only its own view and events.
+ * - Each step waits for both screens to play it, so the round timer starts fair.
+ * - When the round timer runs out, a player commits the last draft they sent, or nothing.
+ * - A player who drops disengages at their ship's first chance.
  * No Node here, so tests run fights between fake clients.
  */
 import { PVP } from '../data/tuning';
@@ -41,7 +27,7 @@ interface Seat {
   dropped: boolean;
   /** The next message's seq. */
   seq: number;
-  /** The open prompt, until it is answered, runs out or the player drops, and the last draft the player sent for it. */
+  /** The open prompt, until it is answered, runs out or the player drops, with the last draft sent for it. */
   prompt: { seq: number; view: PlayerView; settle: (a: CommitAnswer) => void; draft: Commit | null } | null;
   /** The step the driver waits for this screen to play. */
   step: { seq: number; done: () => void } | null;
@@ -104,7 +90,7 @@ export class PvpFight {
     if (open) open.settle(leaving(open.view));
   }
 
-  /** The prompt for side `side`: its player's answer, their last draft once the round timer runs out, or a disengage once they drop. */
+  /** Side `side`'s answer: the player's, their last draft once the timer runs out, or a disengage once they drop. */
   private commit(side: Side, view: PlayerView): Promise<CommitAnswer> {
     const seat = this.seats[side];
     if (seat.round?.turn !== view.turn) seat.round = { turn: view.turn, ends: this.now() + PVP.turnMs };

@@ -1,11 +1,6 @@
 /**
- * The hand-made builds the ghost server starts from (SPEC, Multiplayer: "Seed the ghosts with
- * hand-made builds at launch"), so the first players meet ghosts before anyone has finished a run.
- * Each is a hull class's core cards, a deck filled out by hand in its style, and the loot a run
- * reaching `reached` might have taken. Real builds push them out once GHOSTS.server.cap is full.
- *
- * A seed's callsign is two places in TEXT.callsign's word lists, not words of its own, so it is
- * always one the lists make and passes checkGhost whatever words the owner writes there.
+ * The hand-made builds the ghost server starts from, so the first players meet ghosts. A seed's
+ * callsign is two places in the word lists, not words of its own, so it passes checkGhost whatever the lists hold.
  */
 import { TEXT } from '../data/text';
 import type { CardId, HullClassId } from '../data/tuning';

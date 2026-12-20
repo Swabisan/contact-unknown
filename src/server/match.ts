@@ -1,14 +1,6 @@
 /**
- * Who meets whom (SPEC, Multiplayer, Queue; slices 22 and 24), as plain functions on plain data, so
- * tests call them with the clock they choose. The lobby (lobby.ts) keeps the queue and calls these.
- *
- * - Any two players may meet, wherever their runs are (the owner, 2026-12-19: a player late in a
- *   run brings more cards but less hull).
- * - A player joining meets the one who has waited longest.
- * - A player nobody has met within PVP.waitMs leaves the queue, to fight the contact their run
- *   would have met anyway (nextEncounter in src/rules/run.ts).
- *
- * Each join is matched as it comes, so the queue never holds two players whose waits are running.
+ * Who meets whom: any two players, wherever their runs are, the longest waiting first. A wait runs
+ * out after PVP.waitMs. Each join is matched as it comes, so the queue never holds two players who could meet.
  */
 import { PVP } from '../data/tuning';
 
@@ -31,10 +23,7 @@ export function partnerFor(queue: readonly Waiting[], w: Waiting, now: number): 
   return best;
 }
 
-/**
- * `w` joins at `now`: matched with their partner, who leaves the queue with them, or added to it.
- * The pair is in joining order: the one who waited first.
- */
+/** `w` joins at `now`: matched with their partner, in joining order, or added to the queue. */
 export function join(queue: readonly Waiting[], w: Waiting, now: number): { queue: Waiting[]; match: [Waiting, Waiting] | null } {
   const partner = partnerFor(queue, w, now);
   if (!partner) return { queue: [...queue.filter((q) => q.id !== w.id), w], match: null };

@@ -1,21 +1,8 @@
 /**
- * The ghost server's work (slice 14; SPEC, Multiplayer), as plain functions with no Node in them,
- * so tests call the handler directly; server.ts is the Node shell around it. It stores the build of
- * each run that ends and hands a few back. It is no referee: the fights run in the browser.
- *
- * Two endpoints, at /ghosts:
- * - POST: store one build (GhostBuild in src/rules/ghost.ts: callsign, hull class, cards, the
- *   encounter its run reached), as JSON. checkGhost refuses anything that doesn't fit tuning.ts
- *   or the callsign word lists, and the body may be at most GHOSTS.server.maxBody bytes.
- * - GET ?near=N: GHOSTS.server.handOut stored builds, those whose run reached nearest encounter N
- *   first, ties in random order.
- *
- * The store keeps at most GHOSTS.server.cap builds, the oldest going first, and starts from the
- * hand-made builds in seeds.ts. It keeps nothing about who sent a build: the request's address and
- * headers never reach this file, and a build keeps only its four fields.
- *
- * Browsers may call it from the itch.io embed (https://*.itch.zone), from any local port, and from
- * the origins the server is started with; a call from any other page is refused.
+ * The ghost server's work as plain functions with no Node, so tests call the handler directly.
+ * - POST /ghosts stores one build that passes checkGhost.
+ * - GET /ghosts?near=N hands out a few builds whose run reached nearest encounter N.
+ * The store is capped, the oldest going first, and keeps nothing about who sent a build.
  */
 import { GHOSTS } from '../data/tuning';
 import { asGhost, checkGhost, type GhostBuild } from '../rules/ghost';
@@ -60,9 +47,8 @@ export function originAllowed(origin: string, extra: readonly string[]): boolean
 }
 
 /**
- * The store saved in `text`, or the seed builds when there is none yet (null). Every build goes
- * through checkGhost again, so builds that tuning.ts or the word lists no longer allow are dropped.
- * Throws if the text isn't a saved store: the server won't start over a file it can't read.
+ * The store saved in `text`, or the seed builds when there is none (null). Builds the rules no longer
+ * allow are dropped. Throws on text that isn't a store, so the server won't start over a bad file.
  */
 export function loadStore(text: string | null): GhostStore {
   if (text === null) return { ghosts: seedGhosts().map(asGhost).filter((g): g is GhostBuild => g !== null) };
@@ -89,10 +75,7 @@ export function nearest(store: GhostStore, near: number, rng: Rng): GhostBuild[]
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
-/**
- * Answer one request. `store` comes back changed (a new object) only when a build was stored; the
- * caller saves it then. Error answers carry a code, not a sentence: no player reads them.
- */
+/** Answers one request. `store` comes back as a new object only when a build was stored, for the caller to save. */
 export function handle(req: GhostRequest, store: GhostStore, options: ServerOptions): { response: GhostResponse; store: GhostStore | null } {
   const allowed = req.origin !== undefined && originAllowed(req.origin, options.origins);
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin' };

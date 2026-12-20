@@ -1,8 +1,4 @@
-/**
- * The few Node APIs the server's shell uses (server.ts, and pvpSocket.ts for live PvP), typed here,
- * and the part of the `ws` package pvpSocket.ts uses: the project carries no Node types, and ws
- * ships none. Only the shell and the tests that start it import these modules.
- */
+/** Types for the few Node APIs and the part of `ws` the server's shell uses: the project carries no Node types. */
 declare module 'node:http' {
   export interface IncomingMessage {
     method?: string;
