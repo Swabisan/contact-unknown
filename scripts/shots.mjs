@@ -241,7 +241,7 @@ async function playFight(page, o) {
       }
       return;
     }
-    await press(o.keys);
+    await press([...o.keys, ...(o.keysAt.get(turn) ?? [])]);
     await settle();
     if (o.turns.includes(turn)) await shoot(`turn-${turn}`);
     if (!o.watch) await press([' ']);

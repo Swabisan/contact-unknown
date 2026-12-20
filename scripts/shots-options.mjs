@@ -41,6 +41,9 @@ const USAGE = `npm run shots -- [options]
                   one character (1, q, i) or ${Object.keys(KEY_CODES).join(', ')}.
                   --keys 1,2 plays your first two cards each turn, when you can pay for them.
                   A key that toggles (I, the inspector) flips every turn.
+  --keys-at T:LIST
+                  keys pressed at turn T alone, after --keys: --keys-at 3:1,2 plays your first two
+                  cards at turn 3 and at no other. Give it again for another turn.
   --ship N        on the ship screen, pick class N (1 to 5, its number keys) before launching;
                   without it, the run launches in the class the screen picks first
   --clean         hide the dev server's DEV tab, for pictures that go on a store page
@@ -71,6 +74,7 @@ const OPTIONS = {
   watch: { type: 'boolean', default: false },
   screen: { type: 'string' },
   keys: { type: 'string', default: '' },
+  'keys-at': { type: 'string', multiple: true, default: [] },
   ship: { type: 'string' },
   clean: { type: 'boolean', default: false },
   query: { type: 'string', multiple: true, default: [] },
@@ -114,15 +118,29 @@ export function options() {
     else turns.add(whole('turns', t, 1));
   }
   if (turns.size === 0 && !end) fail('--turns names no turn.');
-  const keys = list(values.keys).map((k) => {
-    if ([...k].length === 1) return k;
-    if (k in KEY_CODES) return KEY_CODES[k];
-    return fail(`--keys: "${k}" is not one character or a key named here.`);
-  });
-  if (keys.includes(' ')) fail('--keys: leave Space out; the script presses it after your keys to commit.');
-  if (values.watch && keys.length) fail('--keys plays your side, and in --watch the AI plays it.');
+  const keyList = (name, text) =>
+    list(text).map((k) => {
+      if ([...k].length === 1) return k;
+      if (k in KEY_CODES) return KEY_CODES[k];
+      return fail(`--${name}: "${k}" is not one character or a key named here.`);
+    });
+  const keys = keyList('keys', values.keys);
+  // The keys each --keys-at presses at its turn alone, by turn.
+  const keysAt = new Map();
+  for (const spec of values['keys-at']) {
+    const at = /^(\d+):(.+)$/s.exec(spec);
+    if (!at) fail(`--keys-at wants a turn and its keys, as 3:1,2, not "${spec}".`);
+    const turn = whole('keys-at', at[1], 1);
+    keysAt.set(turn, [...(keysAt.get(turn) ?? []), ...keyList('keys-at', at[2])]);
+  }
+  const played = [keys, ...keysAt.values()].flat();
+  if (played.includes(' ')) fail('--keys, --keys-at: leave Space out; the script presses it after your keys to commit.');
+  if (values.watch && played.length) fail('--keys and --keys-at play your side, and in --watch the AI plays it.');
+  const lastShot = Math.max(...turns);
+  const late = [...keysAt.keys()].filter((t) => !end && t > lastShot);
+  if (late.length) fail(`--keys-at ${late.join(', ')}: past the last turn shot (${lastShot}), so it would change no picture.`);
   if (values.screen !== undefined && !SCREENS.includes(values.screen)) fail(`--screen wants one of ${SCREENS.join(', ')}.`);
-  if (values.screen !== undefined && (values.watch || keys.length)) fail('--screen opens a screen between fights; --watch and --keys play a fight.');
+  if (values.screen !== undefined && (values.watch || played.length)) fail('--screen opens a screen between fights; --watch, --keys and --keys-at play a fight.');
   const ship = values.ship === undefined ? undefined : whole('ship', values.ship, 1);
   if (ship > SHIP_CLASSES) fail(`--ship wants 1 to ${SHIP_CLASSES}, the ship screen's number keys.`);
   if (ship !== undefined && (values.watch || values.screen !== undefined)) fail('--ship picks the class a run launches in: not with --watch or --screen.');
@@ -138,6 +156,7 @@ export function options() {
     watch: values.watch,
     screen: values.screen,
     keys,
+    keysAt,
     ship,
     clean: values.clean,
     query,

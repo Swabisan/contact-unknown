@@ -194,7 +194,7 @@ The server checks builds against the cards, hull classes and word lists built in
 
 ## Screenshots
 
-`npm run shots -- [--seed N] [--turns 1,3,end] [--watch] [--keys 1,2] [--ship 3] [--clean] [--screen loot] [--query palette=greybox ...] [--settle MS] [--during 300,1500] [--out DIR] [--port N] [--seats 2]`
+`npm run shots -- [--seed N] [--turns 1,3,end] [--watch] [--keys 1,2] [--keys-at 3:1,2 ...] [--ship 3] [--clean] [--screen loot] [--query palette=greybox ...] [--settle MS] [--during 300,1500] [--out DIR] [--port N] [--seats 2]`
 
 Takes PNGs of a seeded encounter at chosen turns, from main or from a slice's worktree. It starts the checkout's dev server on the checkout's port (5173 on main, 5173 + NN in slice NN's worktree) and a headless Firefox, takes the shots, and stops both. It all happens in one command, so it works in a sandboxed session, where a server the owner runs is out of reach. About 4 seconds for a few turns.
 
@@ -203,6 +203,7 @@ The pictures go to `shots/`, which git ignores: `seed-7-turn-3.png`, `watch-seed
 - `--seed N` (default 1): seeds the page's `Math.random`, so it picks the hull classes, the pilots and the encounter's own seed.
 - `--turns`: each turn is shot at its commit prompt, once the screen has settled. `end` adds the result screen. If the encounter ends before a turn you asked for, the script shoots the end instead and says so.
 - **Play mode** (the default): the game opens on its title, so the script starts a run as a player would: Space on the title (and again for the first-launch tutorial offer, since each run is a fresh browser), then Space on the ship screen to launch the class it picks. Then it plays your side. At each prompt it presses `--keys`, then Space. By default you commit nothing, so the enemy's shots land and the fight is short. `--keys 1,2` plays your first two cards each turn, when you can pay for them. A key is one character or one of Enter, Tab, Escape, Backspace, ArrowLeft, ArrowUp, ArrowRight, ArrowDown. Space is the script's. A key that toggles (I, the inspector) flips every turn.
+- `--keys-at T:LIST`: keys pressed at turn T alone, after `--keys`, as `--keys` takes them. Give it once for each turn. `--keys-at 3:1,2` plays your first two cards at turn 3 and nothing at the others, so `--turns 3` with and without it shows the same moment with and without a draft (every turn before 3 plays the same in both), and `--keys-at 2:5 --turns 3` plays the card in slot 5 a turn early to shoot what it did. A turn past the last one shot is refused, since it would change no picture. Not with `--watch` or `--screen`.
 - `--watch`: AI against AI (`?watch`), which skips the title. It takes no keys.
 - `--ship N`: on the ship screen, the script presses N (1 to 5, the screen's number keys) before Space, so the run launches in that class; without it, in the class the screen picks first. Not with `--watch` or `--screen`.
 - `--clean`: hides the dev server's DEV tab (src/dev/DevPanel.ts), for pictures that go on a store page. `npm run promo` shoots with it.
