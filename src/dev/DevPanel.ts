@@ -1,11 +1,6 @@
 /**
- * The dev tuning panel. It exists only under `npm run dev`; the release build leaves it out.
- * Press ` (backtick) to open or close it.
- *
- * It lists every number in src/data/tuning.ts and changes it in the running game,
- * runs the AI-vs-AI simulation on the live numbers next to the numbers in the file,
- * and saves the changes back into tuning.ts through the dev server (vite.config.ts).
- * Unsaved changes are kept in localStorage, so a reload does not lose them.
+ * The dev tuning panel, under `npm run dev` only (` toggles it): every number in tuning.ts, live in the
+ * running game, the AI-vs-AI sim on them, and a save back to the file. Unsaved changes survive a reload.
  */
 import type * as Phaser from 'phaser';
 import { simulate, type SimTally, type WinCount } from '../ai/sim';
@@ -175,11 +170,7 @@ export function mountDevPanel(boot: () => Phaser.Game) {
   const say = (text: string) => (status.textContent = text);
   const simOut = h('div', { class: 'sim' });
 
-  /**
-   * A fresh encounter of a new run, from whatever screen is showing: the title, a fight, or a
-   * screen between fights. It passes no run, and says so with {}: a scene started with no data
-   * keeps the data it last started with.
-   */
+  /** A fresh encounter of a new run, from any screen. It passes {}, since a scene started with no data keeps its last. */
   const restart = () => {
     game.scene.stop('help');
     game.scene.getScenes(true)[0]?.scene.start('encounter', {});

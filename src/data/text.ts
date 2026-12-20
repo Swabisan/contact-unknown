@@ -1,19 +1,10 @@
 /**
- * Every sentence the player reads, in one place (CLAUDE.md rule 2): rewrite the words here and no
- * code changes, as tuning.ts holds every number. Card, hull class, persona and range names, card
- * text, hull blurbs (`about`) and persona blurbs stay in tuning.ts, beside their numbers.
+ * Every sentence the player reads; names, card text and blurbs live in tuning.ts beside their numbers.
+ * `{name}` is a slot the code fills, and `{s:name}` adds an s unless `name` is 1. A sentence may drop
+ * a slot but not add one its caller doesn't fill: the typecheck fails.
  *
- * Slots: `{name}` is filled in by the code that shows the sentence, with a number from tuning.ts
- * or the game, or with other words from this file. `{s:name}` adds an s unless `name` is 1. A
- * sentence may drop a slot, but it can only use the slots it has now: one its caller doesn't fill
- * fails the typecheck and `npm test` (tests/text.test.ts).
- *
- * Some entries are pieces of a longer sentence. A piece's leading space or punctuation is part of
- * it: ' The fight cost you {hull} hull.' follows the sentence before it, and '' would leave it out.
- * Two spaces before a key on a button ('COMMIT  Space') set the key apart. Names the screen shows
- * in capitals (a card, a hull class, a weapon kind) are written in any case and set in capitals
- * there. Keys named in a sentence are only words: the keys themselves are bound in the code.
- * Imports nothing, so the rules (src/rules/, which the server will reuse) and the screens share it.
+ * A piece of a longer sentence keeps its leading space: ' The fight cost you {hull} hull.' Two spaces
+ * set a key apart on a button ('COMMIT  Space'). Imports nothing, so the rules and the screens share it.
  */
 export const TEXT = {
   /** Joining a list of words: "Long, Medium and Close"; "Long, Medium or Close". */
@@ -42,7 +33,7 @@ export const TEXT = {
     /** Under the name after an extraction. */
     extracted: 'Extracted after {encounters} encounter{s:encounters}: {haul} banked.{newBest}',
     newBest: ' A new best score!',
-    /** Your callsign, shown only when the game has a ghost server (slice 14). */
+    /** Your callsign, shown only when the game has a ghost server. */
     callsign: 'CALLSIGN',
     callsignNote: 'When a run ends, your ship and deck fly on under this name, and other players may meet them.',
     /** The button that rolls another callsign: about 20 characters fit it. */
@@ -61,10 +52,8 @@ export const TEXT = {
   },
 
   /**
-   * Callsigns (slice 14): the name other players meet your build under, a word from each list
-   * joined by `format`, so there is no free text and nothing to moderate. The ghost server takes
-   * only callsigns these lists make, so changing a word retires the stored builds that use it.
-   * The contact line shows a whole callsign in capitals, where about 30 characters fit.
+   * Callsigns: a word from each list joined by `format`, so there is no free text to moderate. The server
+   * takes only callsigns these lists make, so changing a word retires its stored builds. About 30 characters fit.
    */
   callsign: {
     format: '{first} {second}',
@@ -161,11 +150,9 @@ export const TEXT = {
   // ── The guided first fight (src/client/tutorialFight.ts) ─────────
   tutorial: {
     /**
-     * Each step's sentence, shown beside the part of the screen it points at, in the order the
-     * fight reaches them (TUTORIAL_STEPS). Several steps may share one. Any step's sentence may use
-     * any of these slots: {card} the card the step names; {band} the band the ships are in; {to} the
-     * band your draft takes them to if they hold still; {hand} the hand size; {energy} and {max}
-     * energy a turn and the cap; {toll} the disengage toll where the ships are; {hp} the enemy's hull.
+     * Each step's sentence, in the order the fight reaches them. Any may use these slots: {card} the card
+     * the step names; {band} the band the ships are in; {to} the band your draft takes them to; {hand} the
+     * hand size; {energy} and {max} energy a round and the cap; {toll} the disengage toll; {hp} their hull.
      */
     steps: {
       // Turn 1, at Long.
@@ -259,10 +246,7 @@ export const TEXT = {
     threatTo: '→',
     /** {seen}: the reveals up to your level, joined with commas. */
     sensors: 'Sensors {level}/{max} at {band}: {seen}.',
-    /**
-     * What sensors show of the enemy, by the name TUNING.reveal gives each one's level. A line of what
-     * a level shows joins its things with "and" (screenText.ts's revealsText): at Close, "hand, pilot and hull".
-     */
+    /** What sensors show of the enemy, keyed as in TUNING.reveal; one level's things join with "and": "deck list and hull". */
     reveals: { hullClass: 'hull class', deckList: 'deck list', hand: 'hand', pilot: 'pilot', hull: 'hull', energy: 'stored energy' },
     /** The Tackle on the enemy. */
     onThem: 'On them: {tackle}',
@@ -404,7 +388,7 @@ export const TEXT = {
       haulLost: ' You lost your haul of {haul}.',
       loot: 'Take a card from its wreck, then jump.',
       watchNext: 'Next encounter in a moment.',
-      /** Live PvP: your connection to the server dropped before the fight ended. For you it ends as a disengage with no toll. */
+      /** Your connection to the server dropped before a live fight ended: for you, a disengage with no toll. */
       connectionLost: 'CONNECTION LOST',
       connectionLostLine: 'You dropped out of the fight at no cost.',
     },
