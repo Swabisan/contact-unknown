@@ -78,6 +78,7 @@ Moves come from a `Controller` (local player, AI, later remote). The rules never
 8. **A slice is for work that runs in parallel or waits in a queue** ([slices/README.md](slices/README.md)), not a ticket for every change. Work done now, in the session the owner is talking to, is an ordinary commit on main, with no slice file or worktree. If your working folder is under `.worktrees/`, you are a builder: your job is the slice file named like your folder, your first step is `npm ci` there, and the README's Building and Handing back sections are your rules.
 9. **Commit messages carry no Claude co-author trailer or other attribution line**: the owner's preference, over any default. Stage files by name: the empty dotfiles in a checkout's root (.bashrc, .vscode and so on) are sandbox placeholders, never committed.
 10. New build and run steps are npm scripts, not shell wrapper scripts.
+11. **Comments describe the code for a developer who has none of our context**: what it does, and why where the code can't say it, in a line or two. No provenance in code (who decided, on which date, in which slice), no notes on how the owner works or what they prefer, and no chains of references to SPEC sections. Those belong in git history, the slice files, SPEC and this file.
 
 ## Decisions made beyond the spec
 

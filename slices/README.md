@@ -69,7 +69,7 @@ Rules for the builder:
 - Work only in your worktree. Never edit the main checkout or another worktree.
 - Build what your slice says. Anything else you notice goes under **For main**.
 - You may edit CLAUDE.md to keep it true for the code you change. Don't edit SPEC.md: write the change you want under **For main**, and a main session applies it. Don't write new slices either; propose them under **For main**.
-- CLAUDE.md's rules hold here too.
+- CLAUDE.md's rules hold here too. Rule 11 in particular: your notes on decisions and the owner's choices go in your slice file's Hand-back, not in code comments.
 - `npm run dev` in your worktree serves on your slice's port (in its header) with no flags, so builders and main never collide. Under the sandbox each command has its own network: a server you start is reachable only within that same command, never from the owner's browser.
 - Don't build your own screenshot or browser tooling. Tooling is main's, so no builder has to rediscover it. For screenshots, use the shared tool ([This project](#this-project)). If it doesn't do what you need, say so under **For main**, and say what the owner should look at instead.
 

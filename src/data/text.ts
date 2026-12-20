@@ -89,12 +89,7 @@ export const TEXT = {
   },
 
   // ── The how-to-play panel: a cheat sheet (on the title, and H over any screen) ───
-  /**
-   * The core principles, drawn with the fight's own icons and few words. Where the game already
-   * has words for an idea (the inspector's key, the buttons, the screens' titles, a card's name),
-   * the sheet shows those. Each entry here says how much room it has: a label wraps past that,
-   * and the rows below it move down. Entries marked [write: …] are the owner's to write.
-   */
+  /** The core principles, in the fight's own icons. Each entry notes its room; a longer label wraps. */
   help: {
     title: 'HOW TO PLAY',
     /** Top right, over a fight or a screen between fights. */
