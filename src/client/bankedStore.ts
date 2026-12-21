@@ -1,6 +1,7 @@
 /**
  * What outlasts a run, under one localStorage key: the best score and stash, your callsign, the class
- * you last flew, the tutorial's state and whether the loot screen has pointed at its cards. A run in progress isn't saved: a reload starts a new one.
+ * you last flew, the tutorial's state and whether the loot screen has pointed at its cards. A run in
+ * progress isn't saved: a reload starts a new one.
  */
 import { CARDS, HULLS, type CardId, type HullClassId } from '../data/tuning';
 import { isCallsign, rollCallsign } from '../rules/ghost';

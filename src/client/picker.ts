@@ -63,24 +63,26 @@ export abstract class PickScreen<D extends object> extends Screen<D> {
     const w = Math.min(ROW.maxW, (area.w - ROW.gap * (n - 1)) / Math.max(1, n));
     const left = area.x + (area.w - (n * w + ROW.gap * (n - 1))) / 2;
     const h = Math.max(0, ...cards.map((id) => cardPanelHeight(this, id, w)));
-    cards.forEach((id, i) => {
-      const x = left + i * (w + ROW.gap);
-      const box = this.add.container(0, 0);
-      this.layer.add(box);
-      const height = this.panel(id, i, x, area.y, w, h, tag, note(id), box);
-      const edge = addGraphics(this, box).lineStyle(1.5, hex(P.bright)).strokeRect(x, area.y, w, height);
-      this.row.push({ box, edge });
-      // The pointer area covers the panel at rest and lifted, and stays put, so a lifting panel never slides out from under the pointer.
-      const at = hoverArea({ x: x + w / 2, y: area.y + h / 2 }, w, h, HAND.lift);
-      const spot = this.rect(at.x, at.y, at.w, at.h, 0, undefined, 1, 0.001);
-      this.clickable(spot, `card:${i}`, () => this.choose(i));
-      spot.on('pointerover', () => (this.hovered = i));
-      spot.on('pointerout', () => {
-        if (this.hovered === i) this.hovered = null;
-      });
-    });
+    this.row = cards.map((id, i) => this.rowPanel(id, i, { x: left + i * (w + ROW.gap), y: area.y, w, h }, tag, note(id)));
     this.liftRow(0);
     return { x: left, y: area.y, w: n * w + ROW.gap * (n - 1), h };
+  }
+
+  /** Panel `i` of a row, in `at`, ready to lift: its own container, an edge that brightens as it lifts, and its pointer area. */
+  private rowPanel(id: CardId, i: number, at: Rect, tag: string, note: string): RowPanel {
+    const box = this.add.container(0, 0);
+    this.layer.add(box);
+    const height = this.panel(id, i, at.x, at.y, at.w, at.h, tag, note, box);
+    const edge = addGraphics(this, box).lineStyle(1.5, hex(P.bright)).strokeRect(at.x, at.y, at.w, height);
+    // The pointer area covers the panel at rest and lifted, and stays put, so a lifting panel never slides out from under the pointer.
+    const area = hoverArea({ x: at.x + at.w / 2, y: at.y + at.h / 2 }, at.w, at.h, HAND.lift);
+    const spot = this.rect(area.x, area.y, area.w, area.h, 0, undefined, 1, 0.001);
+    this.clickable(spot, `card:${i}`, () => this.choose(i));
+    spot.on('pointerover', () => (this.hovered = i));
+    spot.on('pointerout', () => {
+      if (this.hovered === i) this.hovered = null;
+    });
+    return { box, edge };
   }
 
   /** Eases each panel in the row toward its height, as a card in your hand lifts: the one pointed at, or with none, the focused one. */
