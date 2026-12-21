@@ -1,5 +1,9 @@
 ---
-status: draft
+status: building
+branch: slice/28-offline-jump
+worktree: .worktrees/28-offline-jump
+port: 5201
+started: 2026-12-21
 ---
 # Every jump to a fight plays the hyperspace jump, server or not
 
