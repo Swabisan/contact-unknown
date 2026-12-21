@@ -8,15 +8,14 @@ import * as Phaser from 'phaser';
 import { captainFor } from '../ai/captain';
 import { thinking } from '../ai/thinking';
 import { TEXT } from '../data/text';
-import { HULLS, TUNING, UI_TIMING, type CardId } from '../data/tuning';
+import { UI_TIMING, type CardId } from '../data/tuning';
 import { runEncounter, type Controller, type Step } from '../rules/driver';
-import { commitCost, newEncounter, rollNpc, type Combatant } from '../rules/encounter';
+import { newEncounter, rollNpc, type Combatant } from '../rules/encounter';
 import { asItStands, forecast, type Forecast } from '../rules/forecast';
 import { mulberry32, rngFrom } from '../rules/rng';
 import { lostEnd, remoteEnd } from '../rules/pvp';
 import { applyEnd, applyResult, newRun, nextEncounter, startLive, withGhost, type Run, type RunOutcome } from '../rules/run';
 import { other, type Encounter, type GameEvent, type PlayerView } from '../rules/types';
-import { fill } from '../rules/words';
 import { loadBanked } from './bankedStore';
 import { BandLabels } from './bandLabels';
 import { CardDetails } from './cardDetails';
@@ -26,19 +25,8 @@ import { Choreography } from './choreography';
 import { devGhost } from './devGhost';
 import { Draft } from './draft';
 import { EnemyShip } from './enemyShip';
-import { listenKeys } from './fightKeys';
-import {
-  AREA,
-  BAND_Y,
-  CX,
-  FIGHT_SKY,
-  GRID_BOTTOM,
-  HORIZON,
-  PANEL,
-  RAIL_SPREAD,
-  VIEW,
-  halfWidth,
-} from './fightLayout';
+import { listenKeys, type FightActs } from './fightKeys';
+import { BAND_Y, CX, FIGHT_SKY, GRID_BOTTOM, HORIZON, RAIL_SPREAD, VIEW, halfWidth } from './fightLayout';
 import { drawLog } from './fightLog';
 import { FightMusic, underThreat } from './fightMusic';
 import { afterFight } from './flow';
@@ -46,14 +34,13 @@ import { drawFocusRing, FocusList } from './focus';
 import type { Rect } from './geometry';
 import { ghosts } from './ghosts';
 import { GuidedFight } from './guidedFight';
-import { HAND } from './handLayout';
 import { drawInspector } from './inspector';
 import { LocalController, type Pending } from './LocalController';
 import { wave } from './motion';
 import { cyclePalette, hex, mix, P } from './palette';
 import type { RemoteFight } from './pvp';
 import { bothCommitted, newRoundClock, promptOpened, ranOut, roundIsUp, RoundTimer, serverTimer, type RoundClock } from './roundTimer';
-import { heldText, resultText, statusText } from './screenText';
+import { resultText } from './screenText';
 import { SensorStatic } from './sensorStatic';
 import { sfx } from './sfx';
 import { ShotsInFlight } from './shotsInFlight';
@@ -61,8 +48,9 @@ import { Starfield } from './starfield';
 import { drawTheirSide } from './theirSide';
 import { scriptedEnemy, tutorialAt } from './tutorialFight';
 import type { Action } from './tutorialGuide';
-import { addBar, addGraphics, addRect, addText, drawButton, energyPips, type ButtonState, type Next, type PipState } from './ui';
+import { addButton, addGraphics, addRect, addText, type Next } from './ui';
 import { wait } from './wait';
+import { drawYourPanel } from './yourPanel';
 
 /** The fight screen's words. */
 const F = TEXT.fight;
@@ -137,6 +125,19 @@ export class EncounterScene extends Phaser.Scene {
   private timer!: RoundTimer; // the round timer on screen
   /** The tutorial's steps over the screen, which hold every action to the one a step asks for. */
   private guided: GuidedFight | null = null;
+  /** What you can do in a fight, by key or by button. */
+  private readonly acts: FightActs = {
+    mute: () => this.toggleMute(),
+    palette: () => this.nextPalette(),
+    inspect: () => this.toggleInspector(),
+    help: () => this.openHelp(),
+    pick: (i) => this.toggleCard(i),
+    commit: () => this.primary(),
+    disengage: () => this.toggleDisengage(),
+    redraw: () => this.useRedraw(),
+    thrust: (dir) => this.setThrust(dir),
+    brace: () => this.toggleBrace(),
+  };
 
   constructor() {
     super('encounter');
@@ -169,7 +170,7 @@ export class EncounterScene extends Phaser.Scene {
       inspecting: () => this.inspecting,
       origin: () => this.ship.at,
       spot: (id, area, card, owner, focus) => this.details.spot(id, area, card, owner, { focus }),
-      pickArea: (i, area) => this.clickable(this.rect(area.x, area.y, area.w, area.h, 0, undefined, 1, 0), `card:${i}`, () => this.toggleCard(i)),
+      pickArea: (i, area) => this.focus.clickable(addRect(this, this.layer, area.x, area.y, area.w, area.h, 0, undefined, 1, 0), `card:${i}`, () => this.toggleCard(i)),
     });
     this.overlay = this.add.container(0, 0).setDepth(4);
     this.details = new CardDetails(this, this.focus, this.ship, this.shots, {
@@ -189,18 +190,7 @@ export class EncounterScene extends Phaser.Scene {
       unlock: () => sfx.unlock(),
       focusing: () => this.details.followFocus(),
       render: () => this.render(),
-      acts: {
-        mute: () => this.toggleMute(),
-        palette: () => this.nextPalette(),
-        inspect: () => this.toggleInspector(),
-        help: () => this.openHelp(),
-        pick: (i) => this.toggleCard(i),
-        commit: () => this.primary(),
-        disengage: () => this.toggleDisengage(),
-        redraw: () => this.useRedraw(),
-        thrust: (dir) => this.setThrust(dir),
-        brace: () => this.toggleBrace(),
-      },
+      acts: this.acts,
     });
     const unlock = () => sfx.unlock();
     window.addEventListener('pointerdown', unlock);
@@ -638,7 +628,7 @@ export class EncounterScene extends Phaser.Scene {
     this.drawViewport(v);
     this.ship.place(v);
     this.placeShots(v);
-    this.drawPlayer(v);
+    this.drawPanel(v);
     drawLog(this, this.layer, v, { spot: (id, r, card, owner, focus) => this.details.spot(id, r, card, owner, { focus }) });
     if (v.result && this.resultReady) this.drawResult(v);
     if (this.inspecting) {
@@ -654,8 +644,8 @@ export class EncounterScene extends Phaser.Scene {
 
   /** The view out of the cockpit: perspective grid, range bands and their labels, and their side. */
   private drawViewport(v: PlayerView) {
-    this.rect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, hex(P.space), hex(P.edge), 1, 0); // the frame only: the backdrop is space
-    const g = this.graphics();
+    addRect(this, this.layer, VIEW.x, VIEW.y, VIEW.w, VIEW.h, hex(P.space), hex(P.edge), 1, 0); // the frame only: the backdrop is space
+    const g = addGraphics(this, this.layer);
 
     // The grid: rails converging on the horizon, and a faint line every half band.
     g.lineStyle(1, hex(P.grid));
@@ -692,85 +682,22 @@ export class EncounterScene extends Phaser.Scene {
     this.shots.place(v, spare, (this.fc ?? asItStands(v)).incoming);
   }
 
-  private drawPlayer(v: PlayerView) {
-    const me = v.me;
+  /** Your panel, with your hand the card table draws and COMMIT the round timer drains. */
+  private drawPanel(v: PlayerView) {
     const p = this.pending;
-    const hull = HULLS[me.hullClass];
-    const top = PANEL.y;
-    this.rect(PANEL.x, PANEL.y, PANEL.w, PANEL.h, hex(P.panel), hex(P.edge));
-    const yours = AREA.yourHull;
-    this.label(yours.x + 4, yours.y + 4, fill(F.you, { hull: hull.name.toUpperCase() }), 17, P.you);
-    // Room after the name for the longest hull class name (INTERDICTOR).
-    this.label(yours.x + 212, yours.y + 7, F.hull, 13, P.dim);
-    this.bar(yours.x + 254, yours.y + 7, 160, 14, me.hp, me.maxHp, P.you);
-    this.label(yours.x + 422, yours.y + 6, fill(F.hp, { hp: me.hp, max: me.maxHp }), 13);
-
-    const spend = p ? commitCost(me.hand, this.draft.commit(), me.tackle) : 0;
-    const energy = AREA.yourEnergy;
-    this.label(energy.x + 4, energy.y + 6, F.energy, 13, P.dim);
-    const states = Array.from({ length: TUNING.energyMax }, (_, i) =>
-      i < me.energy - spend ? 'full' : i < me.energy ? 'spend' : 'empty',
-    ) as PipState[];
-    this.pips(energy.x + 68, energy.y + 6, states, 7, P.you);
-    this.button('btn:deck', 744, top + 5, 192, fill(F.deck, { deck: me.deckCount, discard: me.discardCount }), this.inspecting ? 'on' : 'idle', () =>
-      this.toggleInspector(), 26, 12);
-
-    const status = statusText(v, { watch: this.watch, inRun: !!this.run, draft: p ? this.draft.commit() : null, forecast: this.fc, timedOut: this.clock.timedOut });
-    this.label(24, top + 34, status, 13, P.bright, 910);
-
-    const inHand = this.table.syncHand(v, {
-      drafting: p ? this.draft : null,
-      spend,
-      focusedId: this.focus.byKey && !this.watch ? this.focus.id : null,
-      forecast: this.fc ?? asItStands(v),
+    const state = { prompt: !!p, draft: this.draft, forecast: this.fc, run: this.run, watch: this.watch, inspecting: this.inspecting, timedOut: this.clock.timedOut };
+    drawYourPanel(this, this.layer, v, state, {
+      focus: this.focus,
+      acts: this.acts,
+      hand: (spend) =>
+        this.table.syncHand(v, {
+          drafting: p ? this.draft : null,
+          spend,
+          focusedId: this.focus.byKey && !this.watch ? this.focus.id : null,
+          forecast: this.fc ?? asItStands(v),
+        }),
+      drain: (commit) => this.timer.drain(this.layer, commit),
     });
-    if (p && inHand === 0) this.label(HAND.x, top + HAND.top + 60, F.noCards, 15, P.dim);
-
-    // The run, right: encounter, streak, haul and best score. A warning, left, wraps short of it.
-    let room = PANEL.w - 24;
-    if (this.run && !this.watch) {
-      const r = this.run;
-      const t = this.label(0, top + 214, fill(F.run, { encounter: r.encounter, streak: r.streak, haul: r.haul, best: r.best }), 13, P.text);
-      t.setX(PANEL.x + PANEL.w - 12 - t.width);
-      room = t.x - 24 - 16;
-    }
-    const held = heldText(me.tackle, TEXT.tackle.your);
-    const when = v.phase === 'commit' ? F.thisTurn : F.nextTurn;
-    let warning: Phaser.GameObjects.Text | null = null;
-    if (this.draft.warning) warning = this.label(24, top + 214, this.draft.warning, 13, P.bright, room);
-    else if (held) {
-      // Two lines of 12 fit between the cards and the buttons: when several Tackles need a third, the shorter line.
-      warning = this.label(24, top + 214, fill(F.tackleOnYou, { when, tackle: held }), 12, P.enemy, room);
-      if (warning.height > 32) warning.setText(fill(F.tackleOnYouShort, { when, tackle: held }));
-    }
-    if (warning && warning.height > 20) warning.setY(top + 238 - warning.height); // two lines: clear of the cards, above the buttons
-
-    const by = top + 240;
-    if (p && !v.result) {
-      const web = me.tackle.web ? fill(F.webCost, { web: me.tackle.web }) : '';
-      this.button('btn:out', 24, by, 118, fill(F.out, { web }), this.draft.thrust === -1 ? 'on' : 'idle', () => this.setThrust(-1));
-      this.button('btn:in', 148, by, 118, fill(F.in, { web }), this.draft.thrust === 1 ? 'on' : 'idle', () => this.setThrust(1));
-      this.button('btn:brace', 272, by, 118, fill(F.brace, { shield: TUNING.brace.shield }), this.draft.brace ? 'on' : 'idle', () =>
-        this.toggleBrace(),
-      );
-      const rr = me.redraw;
-      const redrawOpen = !rr.used && me.energy >= rr.cost && !this.draft.disengaging;
-      this.button('btn:redraw', 396, by, 162, rr.used ? F.redrawSpent : fill(F.redraw, { pips: F.pip.repeat(rr.cost) }), redrawOpen ? 'idle' : 'off', () =>
-        this.useRedraw(),
-      );
-      const runLabel = {
-        range: F.noDisengage,
-        scrambled: F.scrambled,
-        hull: fill(F.cantPay, { toll: v.disengage.toll }),
-        none: fill(F.disengage, { toll: v.disengage.toll }),
-      }[v.disengage.blocked ?? 'none'];
-      const runState = this.draft.disengaging ? 'on' : v.disengage.blocked ? 'off' : 'idle';
-      this.button('btn:disengage', 564, by, 168, runLabel, runState, () => this.toggleDisengage());
-      // Commit, with the energy the drafted commit leaves you: what you could still spend.
-      const left = this.draft.disengaging ? undefined : fill(F.energyLeft, { energy: me.energy - spend });
-      const commit = this.button('btn:primary', 738, by, 198, this.draft.disengaging ? F.commitDisengage : F.commit, 'main', () => this.primary(), 44, 15, left);
-      this.timer.drain(this.layer, commit);
-    }
   }
 
   /** The result box: how the fight ended and what it did to the run, with CONTINUE to the screens that follow. */
@@ -787,18 +714,18 @@ export class EncounterScene extends Phaser.Scene {
     const tone = this.lost || r.winner === null ? P.bright : r.winner === me ? P.you : lost ? P.danger : P.enemy;
     const o2 = this.overlay;
     const top = 104;
-    this.label(194, top + 20, title, 26, tone, undefined, undefined, o2);
+    addText(this, o2, 194, top + 20, title, 26, tone);
     let y = top + 68;
     for (const [i, s] of lines.entries()) {
-      const t = this.label(194, y, s, 15, this.watch && i === lines.length - 1 ? P.dim : P.text, 572, undefined, o2);
+      const t = addText(this, o2, 194, y, s, 15, this.watch && i === lines.length - 1 ? P.dim : P.text, 572);
       y += t.height + 8;
     }
     if (run) {
       y += 6;
-      this.button('btn:primary', 194, y, 220, F.continue, 'main', () => this.primary(), 44, 15, undefined, o2);
+      addButton(this, o2, this.focus, 'btn:primary', 194, y, 220, 44, F.continue, 'main', () => this.primary(), 15);
       y += 44 + 8;
     }
-    const box = this.rect(170, top, 620, y + 12 - top, hex(P.overlay), hex(tone), 2, 0.96, o2);
+    const box = addRect(this, o2, 170, top, 620, y + 12 - top, hex(P.overlay), hex(tone), 2, 0.96);
     o2.sendToBack(box);
     this.resultBox = { x: 170, y: top, w: 620, h: y + 12 - top };
     this.details.cover(this.resultBox);
@@ -814,71 +741,4 @@ export class EncounterScene extends Phaser.Scene {
     // Round a line of text (a log name, a deck list line) it stays tight, clear of its neighbors.
     drawFocusRing(g, f, f.h < 30);
   }
-
-  // ── Shape helpers ─────────────────────────────────────────────────
-
-  private graphics() {
-    return addGraphics(this, this.layer);
-  }
-
-  private rect(
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    fill: number,
-    edge?: number,
-    lineWidth = 1,
-    alpha = 1,
-    into: Phaser.GameObjects.Container = this.layer,
-  ) {
-    return addRect(this, into, x, y, w, h, fill, edge, lineWidth, alpha);
-  }
-
-  private label(
-    x: number,
-    y: number,
-    s: string,
-    size = 15,
-    color = P.text,
-    wrap?: number,
-    bg?: string,
-    into: Phaser.GameObjects.Container = this.layer,
-  ) {
-    return addText(this, into, x, y, s, size, color, wrap, bg);
-  }
-
-  /** Make a shape clickable and reachable by Tab and arrow keys. */
-  private clickable(obj: Phaser.GameObjects.Rectangle, id: string, act: () => void) {
-    this.focus.clickable(obj, id, act);
-  }
-
-  /** A button. `sub`: a second, smaller line under its label. `into`: the layer it is drawn in. */
-  private button(
-    id: string,
-    x: number,
-    y: number,
-    w: number,
-    text: string,
-    state: ButtonState,
-    act: () => void,
-    h = 44,
-    size = 15,
-    sub?: string,
-    into: Phaser.GameObjects.Container = this.layer,
-  ) {
-    const r = drawButton(this, into, x, y, w, h, text, state, size, sub);
-    if (state !== 'off') this.clickable(r, id, act);
-    return r;
-  }
-
-  private bar(x: number, y: number, w: number, h: number, value: number, max: number, color: string) {
-    addBar(this, this.layer, x, y, w, h, value, max, color);
-  }
-
-  /** Energy pips in a side's color: 'spend' is energy the commit being drafted will use. */
-  private pips(x: number, y: number, states: PipState[], r: number, color: string) {
-    energyPips(this.graphics(), x, y, states, r, color);
-  }
-
 }

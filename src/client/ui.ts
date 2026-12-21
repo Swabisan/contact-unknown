@@ -107,6 +107,16 @@ export function drawButton(scene: Phaser.Scene, into: Container, x: number, y: n
   return r;
 }
 
+/**
+ * A button in `into` that a click, Tab, the arrows and Enter reach through `focus`, unless it is off.
+ * `sub`: a second, smaller line under its label.
+ */
+export function addButton(scene: Phaser.Scene, into: Container, focus: FocusList, id: string, x: number, y: number, w: number, h: number, text: string, state: ButtonState, act: () => void, size: number, sub?: string) {
+  const r = drawButton(scene, into, x, y, w, h, text, state, size, sub);
+  if (state !== 'off') focus.clickable(r, id, act);
+  return r;
+}
+
 /** A hull bar: `value` of `max` in `color`. */
 export function addBar(scene: Phaser.Scene, into: Container, x: number, y: number, w: number, h: number, value: number, max: number, color: string) {
   addRect(scene, into, x, y, w, h, hex(P.barBack), hex(P.edge));

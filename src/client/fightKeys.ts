@@ -70,8 +70,8 @@ export function arrowTarget(focus: FocusList, dx: number, dy: number): Focusable
   return focus.nearest(dx, dy);
 }
 
-/** The fight's actions a key asks for, but the focus moves this module makes itself. */
-export interface KeyActs {
+/** What you can do in a fight, by key or by your panel's buttons; the keys make the focus moves themselves. */
+export interface FightActs {
   mute(): void;
   palette(): void;
   inspect(): void;
@@ -98,7 +98,7 @@ export interface KeyHost {
   /** The focus moves by key: the card details follow it. */
   focusing(): void;
   render(): void;
-  acts: KeyActs;
+  acts: FightActs;
 }
 
 /** Listens to the page's keys for the fight until `scene` shuts down. */
