@@ -29,6 +29,10 @@ export interface Forecast {
   threat: number | null;
   /** Why the rules would refuse your commit (validateCommit), or null. A refused commit plays as nothing. */
   refused: CommitError | null;
+  /** Why they would refuse theirs: the cards a projection has them play (WhatIf.theirs). */
+  theirsRefused: CommitError | null;
+  /** A Station Keep held the range where it was, stopping a move. */
+  held: boolean;
 }
 
 /** Cards added to the forecast's commits, whatever they cost, for a card's projection. */
@@ -88,13 +92,15 @@ export function forecast(v: PlayerView, draft: Commit, what: WhatIf = {}): Forec
     outgoing: outgoing.map(verdict),
     threat: threatAt(v.enemy.hand, e.range, v.enemy.energy),
     refused: event(e, 'commitRejected', me)?.reason ?? null,
+    theirsRefused: event(e, 'commitRejected', foe)?.reason ?? null,
+    held: e.events.some((ev) => ev.type === 'rangeHeld'),
   };
 }
 
 /** The turn as it stands, nothing projected: what the screen shows while no commit is being drafted. */
 export function asItStands(v: PlayerView): Forecast {
   const none = (shots: ShotView[]) => shots.map(() => null);
-  return { range: v.range, why: null, lock: 0, shield: 0, incoming: none(v.incoming), outgoing: none(v.outgoing), threat: v.enemy.threat, refused: null };
+  return { range: v.range, why: null, lock: 0, shield: 0, incoming: none(v.incoming), outgoing: none(v.outgoing), threat: v.enemy.threat, refused: null, theirsRefused: null, held: false };
 }
 
 /** The enemy's hull in the forecast: more than any turn deals, so the true one, perhaps hidden, never enters it. */

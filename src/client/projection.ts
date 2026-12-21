@@ -1,8 +1,8 @@
 /**
  * A hovered or focused card's effect, drawn on the viewport as its owner would play it now: one picture
- * per verb of cardEffects, from the band your draft would leave. Which shots it stops comes from the
- * forecast with the card against the one without it. Their shots are drawn in danger red. An ability's
- * the same way, from the forecast with and without it.
+ * per verb of cardEffects, from the band your draft would leave. Which shots it stops, and where a move
+ * this round takes the range, come from the forecast with the card against the one without it. Their
+ * shots are drawn in danger red. An ability's the same way, from the forecast with and without it.
  */
 import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
@@ -119,8 +119,9 @@ export function drawProjection(scene: Phaser.Scene, into: Container, card: CardI
   const x = context(scene, into, card, mine, st, play, band);
   const effects = cardEffects(c);
   // A card the rules would refuse with the rest of the commit does nothing: say why, at its owner.
-  if (play.with.refused && !play.base.refused) {
-    x.tags.add(ownerTag(x), effects[0] ?? null, TEXT.rejects[play.with.refused], P.off);
+  const refused = mine ? (play.base.refused ? null : play.with.refused) : play.with.theirsRefused;
+  if (refused) {
+    x.tags.add(ownerTag(x), effects[0] ?? null, TEXT.rejects[refused], P.off);
     return;
   }
   if (band !== now) {
@@ -145,11 +146,7 @@ export function drawAbilityProjection(scene: Phaser.Scene, into: Container, a: A
     x.tags.add(x.youTag, effects[0], refused, P.off);
     return;
   }
-  // Thrust's move reads the forecast, where the rest of your draft leaves the range; a card's, its own stats.
-  for (const e of effects) {
-    if (e.verb === 'move') thrust(x, e);
-    else VERBS[e.verb](x, e as never);
-  }
+  for (const e of effects) VERBS[e.verb](x, e as never);
 }
 
 /** The ship a card acts on, and the ship that plays it; and where words about each go. */
@@ -195,7 +192,9 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
   },
 
   move(x, e) {
-    const to = Math.max(0, Math.min(2, x.band + e.bands)) as RangeIndex;
+    if (!e.next) return moveNow(x, e);
+    // A Tractor's pull, which lands next round: from the band it fires at, by its own stats.
+    const to = clampRange(x.band + e.bands);
     if (to === x.band) {
       x.tags.add(x.themTag, e, fill(TEXT.projection.already, { band: RANGE_NAMES[to] }), P.dim);
       return;
@@ -320,10 +319,11 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
 };
 
 /**
- * Thrust: the range moving from where the rest of your draft leaves it (a ghost there and an arrow), and
- * the kinetic shots the move would dodge, or that Tackle keeps it from dodging, both from the forecast.
+ * A move this round, Thrust's or a card's: the range moving from where the rest of the commit leaves it
+ * (a ghost there and an arrow), and the kinetic shots landing on the mover that the move would dodge, or
+ * that Tackle keeps it from dodging, all from the forecast.
  */
-function thrust(x: Ctx, e: Extract<CardEffect, { verb: 'move' }>) {
+function moveNow(x: Ctx, e: Extract<CardEffect, { verb: 'move' }>) {
   const { st, play } = x;
   const now = st.view.range;
   const from = play.base.range;
@@ -331,21 +331,22 @@ function thrust(x: Ctx, e: Extract<CardEffect, { verb: 'move' }>) {
   if (from !== now) shift(x, st.shipAt(now), from, P.range, false, { verb: 'move', bands: from - now, next: false }, stillText(from, play.base.why ?? 'move'));
   if (to !== from) {
     shift(x, st.shipAt(from), to, x.side, false, e, fill(TEXT.projection.moveTo, { effect: effectLabel(e), band: RANGE_NAMES[to] }));
-  } else if (clampRange(from + e.bands) === from) {
-    x.tags.add(x.themTag, e, fill(TEXT.projection.already, { band: RANGE_NAMES[to] }), P.dim);
-  } else {
-    // Room to move, yet the range stays: a Station Keep in your draft holds it.
+  } else if (play.with.held) {
     const hold: CardEffect = { verb: 'hold', on: 'both', next: false };
     x.tags.add(x.themTag, hold, effectLabel(hold), P.dim);
+  } else {
+    x.tags.add(x.themTag, e, fill(TEXT.projection.already, { band: RANGE_NAMES[to] }), P.dim);
   }
-  const by = (f: Forecast, i: number) => f.incoming[i]?.stop === 'move';
-  const dodged = marksAt(x, (i) => by(play.with, i) && !by(play.base, i));
+  const dodges = (f: Forecast, i: number) => landings(x, f)[i]?.stop === 'move';
+  const dodged = marksAt(x, (i) => dodges(play.with, i) && !dodges(play.base, i));
   for (const m of dodged) ring(x, m, e, x.side);
-  if (dodged.length) x.tags.add(x.youTag, e, effectLabel({ verb: 'stop', kind: 'kinetic', count: dodged.length }), x.side);
-  const pinned = marksAt(x, (i) => !!play.with.incoming[i]?.pinned && !play.base.incoming[i]?.pinned);
+  if (dodged.length) x.tags.add(ownerTag(x), e, effectLabel({ verb: 'stop', kind: 'kinetic', count: dodged.length }), x.side);
+  // The Tackle holding the mover is the other ship's, in its color.
+  const pinned = marksAt(x, (i) => !!landings(x, play.with)[i]?.pinned && !landings(x, play.base)[i]?.pinned);
   const held: CardEffect = { verb: 'hold', on: 'enemy', next: false };
-  for (const m of pinned) ring(x, m, held, P.enemy);
-  if (pinned.length) x.tags.add(x.youTag, held, fill(TEXT.tackle.pin, { whose: TEXT.tackle.your }), P.enemy);
+  const holder = x.mine ? P.enemy : P.you;
+  for (const m of pinned) ring(x, m, held, holder);
+  if (pinned.length) x.tags.add(ownerTag(x), held, fill(TEXT.tackle.pin, { whose: x.mine ? TEXT.tackle.your : TEXT.tackle.their }), holder);
 }
 
 /** What the forecast `f` says of each shot flying at the projection's owner as it lands. */
