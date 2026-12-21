@@ -38,6 +38,21 @@ export const TEXT = {
     callsignNote: 'When a run ends, your ship and deck fly on under this name, and other players may meet them.',
     /** The button that rolls another callsign: about 20 characters fit it. */
     reroll: 'NEW CALLSIGN  C',
+    /** On CALLSIGN's line, at its right end: E, or a click on the field, lets you type your own. About 45 characters. */
+    callsignEdit: '[write: E or a click types your own]',
+    /** Under your callsign while you type it, in place of callsignNote: one line, about 60 characters. */
+    callsignTyping: '[write: Enter keeps what you typed, Esc puts the old callsign back]',
+    /** Under your callsign while you type it, when what you typed can't be kept: one line each, about 60 characters. */
+    callsignRefused: {
+      /** Enter with nothing typed. */
+      empty: '[write: refused: nothing typed]',
+      /** A key past the length cap. {max}: the most characters a callsign holds. */
+      long: '[write: refused: a callsign holds at most {max} characters]',
+      /** A key that is no letter, digit or space. */
+      chars: '[write: refused: only letters, digits and spaces]',
+      /** What you typed holds a blocked word (src/data/blockedWords.ts). */
+      word: '[write: refused: it holds a word other players must not see]',
+    },
     /** The button that opens the guided first fight, and its key in the footer, after `footer`. */
     tutorial: 'TUTORIAL  T',
     footerTutorial: 'T plays the tutorial',
@@ -52,8 +67,9 @@ export const TEXT = {
   },
 
   /**
-   * Callsigns: a word from each list joined by `format`, so there is no free text to moderate. The server
-   * takes only callsigns these lists make, so changing a word retires its stored builds. About 30 characters fit.
+   * Rolled callsigns: a word from each list joined by `format`, your callsign until you type your own,
+   * and C rolls another. Each must pass checkCallsign (src/rules/callsign.ts): GHOSTS.callsignMax
+   * characters at most, letters, digits and spaces, no blocked word.
    */
   callsign: {
     format: '{first} {second}',

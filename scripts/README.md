@@ -173,12 +173,12 @@ To play against it, run `npm run server` in one terminal and `npm run dev` in an
 
 **Endpoints**, both at `/ghosts` (`src/server/ghostServer.ts`):
 
-- `POST /ghosts` with a JSON body `{ "callsign", "hullClass", "cards", "reached" }` stores a build: `201 {"stored":true}`. It refuses anything that doesn't fit the game: a callsign the word lists in text.ts don't make, an unknown hull class or card, a deck missing its hull class's core cards or longer than a run reaching `reached` could hold, a body over `GHOSTS.server.maxBody` bytes. A refusal is `400` or `413` with a code, such as `{"error":"callsign"}`.
+- `POST /ghosts` with a JSON body `{ "callsign", "hullClass", "cards", "reached" }` stores a build: `201 {"stored":true}`. It refuses anything that doesn't fit the game: a callsign `checkCallsign` refuses (src/rules/callsign.ts: more than `GHOSTS.callsignMax` characters, any but letters, digits and spaces, or a word in src/data/blockedWords.ts), an unknown hull class or card, a deck missing its hull class's core cards or longer than a run reaching `reached` could hold, a run that didn't reach `GHOSTS.uploadFrom` (`tooSoon`), a body over `GHOSTS.server.maxBody` bytes. A refusal is `400` or `413` with a code, such as `{"error":"callsign"}`. Past `GHOSTS.server.uploads.max` posts from one address in `windowMs`, refused ones included, it answers `429 {"error":"tooMany"}` without reading the body.
 - `GET /ghosts?near=N` hands out `GHOSTS.server.handOut` builds, those whose run reached nearest encounter N first.
 
 - `/pvp` takes a WebSocket (`src/server/pvpSocket.ts`): JSON messages each way, `ToServer` and `ToClient` in `src/rules/pvp.ts`. A player joins with their run's entry, which `checkEntry` holds to the rules, and is told how the queue ended and then each step of the fight.
 
-It keeps the newest `GHOSTS.server.cap` builds in one JSON file, the oldest going first, and starts from the hand-made builds in `src/server/seeds.ts`. A build keeps only those four fields: the server never sees the caller's address, stores no personal data, and logs one line when it starts and nothing per request. Browsers may call it, and connect to `/pvp`, from the itch.io embed (`https://*.itch.zone`) and any local port; any other page gets `403`.
+It keeps the newest `GHOSTS.server.cap` builds in one JSON file, the oldest going first, and starts from the hand-made builds in `src/server/seeds.ts`; loading the file drops builds the rules no longer allow, and those from runs shorter than `GHOSTS.uploadFrom`. A build keeps only those four fields: the server stores no personal data, and logs one line when it starts and nothing per request. It reads the caller's address only to count its uploads (an IPv4 address as itself, an IPv6 one by its first 64 bits, the block one home is given), holds it in memory while it counts, and forgets it once its last upload is `windowMs` old. Browsers may call it, and connect to `/pvp`, from the itch.io embed (`https://*.itch.zone`) and any local port; any other page gets `403`.
 
 **Settings**, by environment variable:
 
@@ -187,6 +187,7 @@ It keeps the newest `GHOSTS.server.cap` builds in one JSON file, the oldest goin
 | `PORT` | `8787` | The port it listens on. |
 | `GHOSTS_FILE` | `ghosts.json` (in the folder it runs from) | The file it keeps the builds in. It writes the file whole and moves it into place, so a crash never leaves half a file. Until the first build is stored it serves the seeds and writes nothing. It won't start over a file it can't read. |
 | `GHOSTS_ORIGINS` | none | More pages that may call it, as comma-separated origins: `https://example.com,https://www.example.com`. |
+| `GHOSTS_ADDRESS_HEADER` | none: the connection's own address | Behind a proxy, the header it writes the caller's address in, which the upload limit counts by, such as `x-forwarded-for`. It reads the header's last entry, the one the nearest proxy wrote. Which header a host writes is in its own docs (untested here: Caddy and most hosts are said to write X-Forwarded-For, Fly.io Fly-Client-IP, Cloudflare CF-Connecting-IP); check one request on the host before relying on it. Without it, behind a proxy every upload comes from the proxy's address and all players share one limit. Set it only behind a proxy that writes the header: otherwise a caller could write it themselves. |
 
 ### Deploying it
 
@@ -201,7 +202,7 @@ It keeps the newest `GHOSTS.server.cap` builds in one JSON file, the oldest goin
 
 - **A VPS, or Railway**: stays up, and keeps the queue and the fights under way. The choice for a game people play live.
 - **Render's free tier** sleeps after a while with no requests, and takes up to a minute to wake. The game gives up on a server that hasn't answered in `PVP.connectMs` and plays as if it had none until it answers again (it asks at the title and after each fight), so the first players after a quiet spell meet only NPCs. Fine for ghosts, poor for live PvP.
-- **A Cloudflare Quick Tunnel**, to play from the owner's machine for an evening: `npm run server` in one terminal, `cloudflared tunnel --url http://localhost:8787` in another. It gives an HTTPS address under `trycloudflare.com` that carries WebSockets, and a new address each time it starts, so build the game with that address (`VITE_GHOSTS_URL=https://….trycloudflare.com npm run package`) for each session. The ghosts file stays on the machine.
+- **A Cloudflare Quick Tunnel**, to play from the owner's machine for an evening: `npm run server` in one terminal, `cloudflared tunnel --url http://localhost:8787` in another. It gives an HTTPS address under `trycloudflare.com` that carries WebSockets, and a new address each time it starts, so build the game with that address (`VITE_GHOSTS_URL=https://….trycloudflare.com npm run package`) for each session. The ghosts file stays on the machine. Every caller reaches the server through the tunnel, from the machine itself, so without `GHOSTS_ADDRESS_HEADER` (Settings, above) all players share one upload limit.
 
 The server checks builds against the cards, hull classes and word lists built into it. After changing any of those, rebuild and redeploy it along with the game: a build the game sends under new words would be refused by an old server, and a new server drops the stored builds the new rules refuse when it starts.
 

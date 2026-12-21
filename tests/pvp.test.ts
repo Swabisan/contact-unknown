@@ -64,7 +64,8 @@ describe('what a player brings', () => {
     const e = entry(5, 2);
     const max = runHull(e.hullClass);
     const cases: [object, string][] = [
-      [{ ...e, callsign: 'Free Text' }, 'callsign'],
+      [{ ...e, callsign: 'Iron <Moth>' }, 'callsign'],
+      [{ ...e, callsign: 'Shit Hawk' }, 'callsign'],
       [{ ...e, cards: e.cards.filter((c) => c !== HULLS[e.hullClass].core[0]) }, 'core'],
       [{ ...e, encounter: 0 }, 'reached'],
       [{ ...e, hp: max + 1 }, 'hull'],
@@ -417,7 +418,7 @@ describe('the lobby', () => {
   it('refuses a bad entry, a connection that never joins, and one past the limit', async () => {
     const lobby = lobbyOf();
     const bad = connect(lobby);
-    bad.say({ t: 'join', entry: { ...entry(1), callsign: 'Free Text' } });
+    bad.say({ t: 'join', entry: { ...entry(1), callsign: 'Big Shit' } });
     expect(bad.got).toEqual([{ t: 'refused', error: 'callsign' }]);
     expect(bad.closed).toBe(true);
     const silent = connect(lobby);

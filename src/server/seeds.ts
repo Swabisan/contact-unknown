@@ -1,6 +1,6 @@
 /**
  * The hand-made builds the ghost server starts from, so the first players meet ghosts. A seed's
- * callsign is two places in the word lists, not words of its own, so it passes checkGhost whatever the lists hold.
+ * callsign is two places in the word lists, not words of its own, so it is always one the game could roll.
  */
 import { TEXT } from '../data/text';
 import type { CardId, HullClassId } from '../data/tuning';

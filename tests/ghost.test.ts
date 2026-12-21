@@ -40,7 +40,9 @@ describe('callsigns', () => {
       expect(isCallsign(s)).toBe(true);
       expect(rollCallsign(rng, s)).not.toBe(s);
     }
-    expect(isCallsign('Free Text')).toBe(false);
+    expect(isCallsign('Free Text')).toBe(true);
+    expect(isCallsign(' Free  Text')).toBe(false); // passes checkCallsign, but not as it stands
+    expect(isCallsign('Free-Text')).toBe(false);
     expect(isCallsign(7)).toBe(false);
   });
 });
@@ -63,7 +65,10 @@ describe('checkGhost', () => {
     const cases: [unknown, string][] = [
       [null, 'notAnObject'],
       [[g], 'notAnObject'],
-      [{ ...g, callsign: 'Kestrel One' }, 'callsign'],
+      [{ ...g, callsign: 'Kestrel-One' }, 'callsign'],
+      [{ ...g, callsign: 'W'.repeat(GHOSTS.callsignMax + 1) }, 'callsign'],
+      [{ ...g, callsign: 'Shit Hawk' }, 'callsign'],
+      [{ ...g, callsign: '   ' }, 'callsign'],
       [{ ...g, callsign: undefined }, 'callsign'],
       [{ ...g, hullClass: 'battleship' }, 'hullClass'],
       [{ ...g, hullClass: 'toString' }, 'hullClass'],
@@ -80,6 +85,11 @@ describe('checkGhost', () => {
     for (const [raw, error] of cases) expect(checkGhost(raw), JSON.stringify(raw)).toEqual({ error });
     // As many cards as a run reaching that far can hold is fine.
     expect(checkGhost({ ...g, cards: [...core, ...Array(most - core.length).fill('laser')] })).toHaveProperty('ghost');
+  });
+
+  it('passes a callsign a player typed, its spaces tidied', () => {
+    const g = ghostOf(5);
+    expect(checkGhost({ ...g, callsign: ' Kestrel   One 7 ' })).toEqual({ ghost: { ...g, callsign: 'Kestrel One 7' } });
   });
 });
 

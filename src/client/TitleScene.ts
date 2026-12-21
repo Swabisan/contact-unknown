@@ -1,9 +1,13 @@
 /**
  * The title, where the game opens: your best score, stash and callsign, the how-to-play panel, and
- * START RUN. Its first key or click unlocks the audio, which starts the music.
+ * START RUN. Its first key or click unlocks the audio, which starts the music. Your callsign is a
+ * field: E or a click on it, and the keys type into it until Enter keeps it or Esc puts the old one back.
  */
 import { TEXT } from '../data/text';
-import { type CardId } from '../data/tuning';
+import { GHOSTS, UI_TIMING, type CardId } from '../data/tuning';
+import type { CallsignError } from '../rules/callsign';
+import { fill } from '../rules/words';
+import { finishTyping, startTyping, typeKey, type Typing } from './callsignField';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
 import { CHEAT_SHEET, drawCheatSheet } from './cheatSheet';
 import { hex, P } from './palette';
@@ -17,8 +21,8 @@ export interface TitleData {
   stash: CardId | null;
   /** What just happened, such as an extraction, under the name. */
   note?: string;
-  /** Your callsign and a way to roll another; left out without a ghost server. */
-  callsign?: { name: string; onReroll: () => string };
+  /** Your callsign, a way to roll another and to keep one you typed (returning it as saved); left out without a ghost server. */
+  callsign?: { name: string; onReroll: () => string; onRename: (typed: string) => string };
   /** A first launch: START RUN offers the tutorial before the run. */
   offerTutorial: boolean;
   /** START RUN. */
@@ -31,6 +35,8 @@ export interface TitleData {
 const OFFER = { w: 560, buttonW: 250, buttonH: 50, pad: 28 };
 
 const LEFT = { x: 40, w: 420 };
+/** Your callsign's field: `h` high with `pad` inside, its words at `size` (smaller, down to `minSize`, if they don't fit), and NEW CALLSIGN `buttonW` wide to its right. */
+const FIELD = { h: 40, pad: 10, size: 22, minSize: 14, buttonW: 170, buttonH: 34, gap: 16 };
 /** The TUTORIAL and CREDITS buttons' widths, beside START RUN. */
 const TUTORIAL_W = 120;
 const CREDITS_W = 86;
@@ -48,14 +54,27 @@ export class TitleScene extends Screen<TitleData> {
   private callsign: string | null = null;
   /** START RUN on a first launch has asked: the tutorial first, or the run? */
   private offering = false;
+  /** Your callsign as you type it, or null when you aren't. */
+  private typing: Typing | null = null;
+  /** When the last key was typed: the caret shows from then, and blinks. */
+  private typedAt = 0;
+  /** The caret in your callsign's field while you type, which update() blinks. */
+  private caret: Phaser.GameObjects.Rectangle | null = null;
 
   protected reset() {
     this.focus.id = 'btn:start';
     this.callsign = this.props.callsign?.name ?? null;
     this.offering = false;
+    this.typing = null;
+  }
+
+  update() {
+    super.update();
+    this.caret?.setVisible(Math.floor((this.time.now - this.typedAt) / UI_TIMING.screens.caretBlinkMs) % 2 === 0);
   }
 
   protected draw() {
+    this.caret = null;
     const d = this.props;
     const x = LEFT.x;
     this.label(x, 34, T.name, 38, P.bright);
@@ -85,19 +104,7 @@ export class TitleScene extends Screen<TitleData> {
     this.label(x + 190, bestY + 26, caption, 12, P.dim, LEFT.w - 190);
 
     // Your callsign above your best score, when there are ghosts: the name others meet your build under.
-    let shipBottom = bestY;
-    if (this.callsign !== null) {
-      const btn = { w: 170, h: 34 };
-      const name = this.label(x, 0, this.callsign, 22, P.you, LEFT.w - btn.w - 16);
-      const note = this.label(x, 0, T.callsignNote, 12, P.dim, LEFT.w);
-      const nameH = Math.max(name.height, btn.h);
-      const callY = bestY - 20 - (18 + nameH + 6 + note.height);
-      this.label(x, callY, T.callsign, 13, P.dim);
-      name.setY(callY + 18 + (nameH - name.height) / 2);
-      note.setY(callY + 18 + nameH + 6);
-      this.button('btn:callsign', x + LEFT.w - btn.w, callY + 18 + (nameH - btn.h) / 2, btn.w, btn.h, T.reroll, 'idle', () => this.reroll(), 13);
-      shipBottom = callY;
-    }
+    const shipBottom = this.callsign !== null ? this.drawCallsign(this.callsign, x, bestY - 20) : bestY;
 
     // A contact, unidentified, in the enemy's color, as large as the room between allows.
     const room = shipBottom - 16 - y;
@@ -113,6 +120,39 @@ export class TitleScene extends Screen<TitleData> {
 
     drawCheatSheet(this, this.layer, SCREEN.w - 20 - CHEAT_SHEET.w, (SCREEN.h - CHEAT_SHEET.h) / 2);
     if (this.offering) this.drawOffer();
+  }
+
+  /**
+   * Your callsign in its field, its label above and a note below, laid out up from `bottom`; returns
+   * its top. While you type, the field is lit, with a caret, and the note says how to keep it or why it can't be kept.
+   */
+  private drawCallsign(callsign: string, x: number, bottom: number): number {
+    const t = this.typing;
+    // The note's room is as tall as the usual note, so the title holds still while you type.
+    const usual = this.label(x, 0, T.callsignNote, 12, P.dim, LEFT.w);
+    const note = t ? this.label(x, 0, t.refused ? refusal(t.refused) : T.callsignTyping, 12, t.refused ? P.danger : P.dim, LEFT.w) : usual;
+    if (t) usual.setVisible(false);
+    const top = bottom - (18 + FIELD.h + 6 + Math.max(usual.height, note.height));
+    const fieldY = top + 18;
+    const fieldW = LEFT.w - FIELD.buttonW - FIELD.gap;
+    this.label(x, top, T.callsign, 13, P.dim);
+    const hint = this.label(0, top + 1, T.callsignEdit, 12, P.dim);
+    hint.setX(x + LEFT.w - hint.width);
+    const box = this.rect(x, fieldY, fieldW, FIELD.h, hex(P.space), hex(t ? P.you : P.edge), t ? 2 : 1);
+    this.clickable(box, 'field:callsign', () => this.edit());
+
+    const name = this.label(x + FIELD.pad, 0, t ? t.text : callsign, FIELD.size, P.you);
+    const room = fieldW - 2 * FIELD.pad - 4;
+    for (let size = FIELD.size; name.width > room && size > FIELD.minSize; ) name.setFontSize(--size);
+    name.setY(fieldY + (FIELD.h - name.height) / 2);
+    if (t?.fresh) {
+      this.rect(name.x - 2, name.y, name.width + 4, name.height, hex(P.you), undefined, 1, 0.3);
+      this.layer.bringToTop(name);
+    }
+    if (t) this.caret = this.rect(name.x + (t.fresh ? 0 : name.width) + 1, fieldY + 8, 2, FIELD.h - 16, hex(P.you));
+    note.setY(fieldY + FIELD.h + 6);
+    this.button('btn:callsign', x + LEFT.w - FIELD.buttonW, fieldY + (FIELD.h - FIELD.buttonH) / 2, FIELD.buttonW, FIELD.buttonH, T.reroll, 'idle', () => this.reroll(), 13);
+    return top;
   }
 
   /** The offer, over the dimmed title: the tutorial first (T), or the run (Space). */
@@ -136,10 +176,28 @@ export class TitleScene extends Screen<TitleData> {
     this.button('btn:offerStart', x + O.w - O.pad - O.buttonW, by, O.buttonW, O.buttonH, T.offer.start, 'idle', () => this.start(), 15);
   }
 
+  /** While you type your callsign, every key is for the field: Enter keeps it, Esc puts the old one back. */
+  protected takeKey(ev: KeyboardEvent): boolean {
+    if (!this.typing) return false;
+    // The browser's own shortcuts still work, and none of the game's.
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return true;
+    if ([...ev.key].length === 1 || ev.key === 'Backspace' || ev.key === 'Tab' || ev.key === 'Enter') ev.preventDefault();
+    if (ev.key === 'Enter') {
+      this.keepTyped();
+      return true;
+    }
+    if (ev.key === 'Escape') this.typing = null;
+    else this.typing = typeKey(this.typing, ev.key);
+    this.typedAt = this.time.now;
+    this.render();
+    return true;
+  }
+
   protected onKey(key: string) {
     if (key === ' ') this.start();
     if (key === 't') this.tutorial();
     if (key === 'c' && !this.offering) this.reroll();
+    if (key === 'e' && !this.offering) this.edit();
     if (key === 'escape' && this.offering) {
       this.offering = false;
       this.focus.id = 'btn:start';
@@ -149,12 +207,36 @@ export class TitleScene extends Screen<TitleData> {
 
   private reroll() {
     if (!this.props.callsign) return;
+    this.typing = null;
     this.callsign = this.props.callsign.onReroll();
     this.render();
   }
 
-  /** START RUN: on a first launch, the offer first; from the offer, the run. */
+  /** Start typing your callsign. */
+  private edit() {
+    if (!this.props.callsign || this.typing || this.offering) return;
+    this.typing = startTyping(this.callsign ?? '');
+    this.typedAt = this.time.now;
+    this.focus.id = 'field:callsign';
+    this.render();
+  }
+
+  /** Keep the callsign you typed, if it can be kept. False, with why shown, if it can't; true when you weren't typing. */
+  private keepTyped(): boolean {
+    if (!this.typing || !this.props.callsign) return true;
+    const out = finishTyping(this.typing);
+    if ('typing' in out) this.typing = out.typing;
+    else {
+      this.callsign = this.props.callsign.onRename(out.callsign);
+      this.typing = null;
+    }
+    this.render();
+    return this.typing === null;
+  }
+
+  /** START RUN: on a first launch, the offer first; from the offer, the run. A callsign being typed is kept first, or the run waits. */
   private start() {
+    if (!this.keepTyped()) return;
     if (this.props.offerTutorial && !this.offering) {
       this.offering = true;
       this.focus.id = 'btn:offerTutorial';
@@ -164,6 +246,13 @@ export class TitleScene extends Screen<TitleData> {
   }
 
   private tutorial() {
+    if (!this.keepTyped()) return;
     this.go(this.props.onTutorial());
   }
+}
+
+/** Why the callsign you typed can't be kept, in words. */
+function refusal(error: CallsignError): string {
+  const R = T.callsignRefused;
+  return error === 'long' ? fill(R.long, { max: GHOSTS.callsignMax }) : R[error];
 }

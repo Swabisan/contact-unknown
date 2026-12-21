@@ -3,6 +3,7 @@
  * you last flew and the tutorial's state. A run in progress isn't saved: a reload starts a new one.
  */
 import { CARDS, HULLS, type CardId, type HullClassId } from '../data/tuning';
+import { checkCallsign } from '../rules/callsign';
 import { isCallsign, rollCallsign } from '../rules/ghost';
 import { mulberry32 } from '../rules/rng';
 import type { Banked } from '../rules/run';
@@ -52,7 +53,7 @@ export function saveLastClass(hullClass: HullClassId) {
 
 const roll = (not?: string) => rollCallsign(mulberry32((Math.random() * 2 ** 32) >>> 0), not);
 
-/** Your callsign: the saved one, or a new one, saved, when there is none or the word lists no longer make it. */
+/** Your callsign: the saved one, or a new one, saved, when there is none or checkCallsign no longer passes it. */
 export function loadCallsign(): string {
   const saved = stored().callsign;
   if (isCallsign(saved)) return saved;
@@ -66,6 +67,14 @@ export function newCallsign(): string {
   const fresh = roll(loadCallsign());
   store({ callsign: fresh });
   return fresh;
+}
+
+/** Save a callsign you typed, its spaces tidied, and return it; one checkCallsign refuses leaves the saved one as it was. */
+export function saveCallsign(typed: string): string {
+  const out = checkCallsign(typed);
+  if ('error' in out) return loadCallsign();
+  store({ callsign: out.callsign });
+  return out.callsign;
 }
 
 /** Where you stand on the guided first fight: offered (a run or the tutorial started), done, or neither yet. */

@@ -195,6 +195,11 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
   /** A key the kit leaves to the screen, lowercased. */
   protected onKey(_key: string, _ev: KeyboardEvent) {}
 
+  /** Every key, before the kit's own (M, H, Tab, Enter): a screen with a text field open takes them all. True: the key was taken. */
+  protected takeKey(_ev: KeyboardEvent): boolean {
+    return false;
+  }
+
   create() {
     // The game loop's clock: a scene's own clock still holds the time it last ran until its first update.
     this.openedAt = this.game.loop.time;
@@ -262,6 +267,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
     if (ev.target instanceof HTMLElement && ev.target.closest('input, textarea, select, button')) return;
     if (this.covered()) return;
     sfx.unlock();
+    if (this.takeKey(ev)) return;
     if (NAV_KEYS.includes(ev.key)) ev.preventDefault();
     if (ev.repeat) return;
     const key = ev.key.toLowerCase();

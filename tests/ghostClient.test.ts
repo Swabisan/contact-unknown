@@ -147,12 +147,36 @@ describe('the flow, with a ghost server', () => {
   });
 
   it('being destroyed sends the run’s build too', () => {
-    const { run, encounter: e } = nextEncounter(newRun(NOTHING_BANKED, 5));
+    const { run, encounter: e } = nextEncounter({ ...newRun(NOTHING_BANKED, 5), encounter: GHOSTS.uploadFrom - 1 });
     e.ships[0].hp = 0;
     e.result = { winner: 1, how: 'hull', destroyed: [true, false], toll: [0, 0] };
     const after = applyResult(run, e);
     expect(afterFight(after.run, after.outcome, end()).key).toBe('destroyed');
-    expect(posts()).toMatchObject([{ hullClass: run.build.hullClass, cards: run.build.cards, reached: 1 }]);
+    expect(posts()).toMatchObject([{ hullClass: run.build.hullClass, cards: run.build.cards, reached: GHOSTS.uploadFrom }]);
     expect(gets()).toEqual([`http://ghosts.test/ghosts?near=${GHOSTS.from}`]);
+  });
+
+  it(`a run that ends before encounter ${GHOSTS.uploadFrom} sends nothing: its deck is the one it started with, near enough`, () => {
+    const { run, encounter: e } = nextEncounter({ ...newRun(NOTHING_BANKED, 6), encounter: GHOSTS.uploadFrom - 2 });
+    e.ships[0].hp = 0;
+    e.result = { winner: 1, how: 'hull', destroyed: [true, false], toll: [0, 0] };
+    const after = applyResult(run, e);
+    expect(after.run.encounter).toBe(GHOSTS.uploadFrom - 1);
+    expect(afterFight(after.run, after.outcome, end()).key).toBe('destroyed');
+    expect(posts()).toEqual([]);
+  });
+
+  it('a callsign you type is kept, its spaces tidied, and sent with your build; one checkCallsign refuses leaves yours as it was', () => {
+    const title = titleScreen().data as TitleData;
+    expect(title.callsign!.onRename('  Iron   Duck 9 ')).toBe('Iron Duck 9');
+    expect((titleScreen().data as TitleData).callsign!.name).toBe('Iron Duck 9');
+    expect(title.callsign!.onRename('Iron-Duck')).toBe('Iron Duck 9');
+    expect((titleScreen().data as TitleData).callsign!.name).toBe('Iron Duck 9');
+    const { run, encounter: e } = nextEncounter({ ...newRun(NOTHING_BANKED, 7), encounter: GHOSTS.uploadFrom });
+    e.ships[0].hp = 0;
+    e.result = { winner: 1, how: 'hull', destroyed: [true, false], toll: [0, 0] };
+    const after = applyResult(run, e);
+    afterFight(after.run, after.outcome, end());
+    expect(posts()).toMatchObject([{ callsign: 'Iron Duck 9' }]);
   });
 });

@@ -30,9 +30,9 @@ export function sampleScreen(name: string): Next | null {
   const encounter = 3; // the fight the run just won: the jump goes on to the next
   const fight = (): Next => ({ key: 'encounter' });
 
-  // A callsign as the title shows it when the build has a ghost server; C rolls another.
+  // A callsign as the title shows it when the build has a ghost server; C rolls another, E types one, kept until the page closes.
   let sign = rollCallsign(mulberry32(seed)); // its own stream, so it leaves the decks' rolls alone
-  const callsign = ghosts.on ? { name: sign, onReroll: () => (sign = rollCallsign(Math.random, sign)) } : undefined;
+  const callsign = ghosts.on ? { name: sign, onReroll: () => (sign = rollCallsign(Math.random, sign)), onRename: (typed: string) => (sign = typed) } : undefined;
   const title = (data: Omit<TitleData, 'onStart' | 'onTutorial' | 'offerTutorial'>, offerTutorial = false): Next => ({
     key: 'title',
     data: { ...data, callsign, offerTutorial, onStart: ship, onTutorial: () => tutorial(0) } satisfies TitleData,

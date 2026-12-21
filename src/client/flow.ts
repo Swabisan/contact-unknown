@@ -7,7 +7,7 @@ import { GHOSTS, PVP, RUN, type CardId, type HullClassId } from '../data/tuning'
 import { entryFor } from '../rules/pvp';
 import { banked, extract, newRun, shipChoices, takeLoot, type Banked, type Run, type RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
-import { firstLaunch, loadBanked, loadCallsign, loadLastClass, newCallsign, saveBanked, saveLastClass, saveTutorial } from './bankedStore';
+import { firstLaunch, loadBanked, loadCallsign, loadLastClass, newCallsign, saveBanked, saveCallsign, saveLastClass, saveTutorial } from './bankedStore';
 import type { DestroyedData } from './DestroyedScene';
 import type { EncounterData, TutorialData } from './EncounterScene';
 import { ghosts } from './ghosts';
@@ -61,9 +61,9 @@ function aheadOf(encounter: number) {
   pvp.check();
 }
 
-/** A run is over: send its build, the deck with its loot, under your callsign. Nothing waits on it. */
+/** A run is over: send its build, the deck with its loot, under your callsign, if it reached GHOSTS.uploadFrom. Nothing waits on it. */
 function sendBuild(run: Run) {
-  if (!ghosts.on) return;
+  if (!ghosts.on || run.encounter < GHOSTS.uploadFrom) return;
   void ghosts.upload({ callsign: loadCallsign(), hullClass: run.build.hullClass, cards: [...run.build.cards], reached: run.encounter });
 }
 
@@ -75,7 +75,7 @@ export function titleScreen(note?: string): Next {
     best: best(saved.best),
     stash: RUN.stash ? saved.stash : null,
     note,
-    callsign: ghosts.on ? { name: loadCallsign(), onReroll: newCallsign } : undefined,
+    callsign: ghosts.on ? { name: loadCallsign(), onReroll: newCallsign, onRename: saveCallsign } : undefined,
     offerTutorial: firstLaunch(),
     onStart: () => {
       saveTutorial('offered');
