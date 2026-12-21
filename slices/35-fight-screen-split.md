@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/35-fight-screen-split
 worktree: .worktrees/35-fight-screen-split
 port: 5208
 started: 2026-12-20
+merged: 2026-12-21
 ---
 # The fight screen comes down toward the 300-line ceiling, and refactors prove themselves with one command
 
