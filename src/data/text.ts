@@ -130,7 +130,7 @@ export const TEXT = {
     /** Beside a solid box and a dashed one: about 32 characters a line, two lines. */
     dashed: 'Dashed: what your actions change, if they hold still.',
     /** Beside a red line: about 32 characters a line, two lines. */
-    danger: 'Hover over cards to see effects.',
+    danger: 'Hover over actions to see effects.',
     /** Beside THREAT: about 32 characters a line, two lines. */
     threat: 'Max potential damage this round.',
 
