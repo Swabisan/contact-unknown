@@ -472,8 +472,9 @@ export const UI_TIMING = {
     explodeMs: 1600, // a ship blowing apart, from the flash to the last smoke
     explodeHoldMs: 700, // how long the result waits for the explosion
   },
-  // The hyperspace jump: it holds its stretch while the queue runs, and drops out once the fight is known.
+  // The hyperspace jump to every fight: it holds its stretch while the live queue runs, and drops out once the fight is known.
   jump: {
+    offlineEtaMs: 3500, // with no live server, nothing to wait for: the jump drops out this long after it starts, and arrives dropMs later
     leaveMs: 1600, // your drive charging and the stars streaking, until the flash into hyperspace
     minStretchMs: 600, // the shortest stretch of hyperspace, when the queue answers at once
     dropMs: 1500, // dropping out: the tunnel rushes, a flash, the stars snap back to points

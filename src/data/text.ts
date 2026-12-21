@@ -626,7 +626,7 @@ export const TEXT = {
     lootLeft: ' You left its cards behind.',
   },
 
-  /** The hyperspace jump to a fight, with a live server: the navigation hologram, and your deck to read on the way. */
+  /** The hyperspace jump to every fight: the navigation hologram, and your deck to read on the way. */
   hyperspace: {
     active: '[JUMP DRIVE ACTIVE]',
     /** {countdown}: the time left until you arrive, as 00:08. */

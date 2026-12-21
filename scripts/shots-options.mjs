@@ -53,8 +53,8 @@ const USAGE = `npm run shots -- [options]
   --screen NAME   a screen between fights instead of a fight: title, first, ship, loot, jump, extract or destroyed,
                   with its sample data (?screen=NAME); one shot, screen-NAME.png. Or tutorial: the guided
                   first fight at the step --query step=N gives (from 0), once that step shows. Or hyperspace:
-                  the jump to a live fight, arriving at its ETA (--query interdict=1: torn open 4 s in);
-                  --settle picks the moment
+                  the jump to a live fight, arriving at its ETA (--query interdict=1: torn open 4 s in;
+                  --query offline=1: the short jump with no server); --settle picks the moment
   --query Q       more URL parameters, as many as you like: --query palette=greybox --query seed=3.
                   Every picture's name carries them: screen-ship-seed-3-seed-1.png
   --settle MS     game time from reaching a turn (and pressing --keys) to its shot (default ${SETTLE_MS})

@@ -1,7 +1,8 @@
 /**
- * The hyperspace jump, played while the live queue runs: travel through a tunnel of octagons, a
- * hologram counting down to arrival, and your deck beside it to read. Another player meeting you
- * interdicts it: the tunnel tears open early in the enemy's color. Its timeline is in hyperspace.ts.
+ * The hyperspace jump to every fight: travel through a tunnel of octagons, a hologram counting down to
+ * arrival, and your deck beside it to read. While a live server is up it lasts the queue's wait, and
+ * another player meeting you interdicts it: the tunnel tears open early in the enemy's color. With no
+ * server it is short and always arrives. Its timeline is in hyperspace.ts.
  */
 import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
@@ -26,9 +27,9 @@ export interface HyperspaceData {
   hullClass: HullClassId;
   /** Your deck, to read on the way. */
   deck: readonly CardId[];
-  /** When the jump drops out if nobody interdicts it, in ms after it starts: the queue's wait. */
+  /** When the jump drops out if nobody interdicts it, in ms after it starts: the queue's wait, or a short one with no server. */
   etaMs: number;
-  /** Starts the queue's wait; settles with whether another player interdicts the jump, and where it lands. Never rejects. */
+  /** Starts the wait (the queue's, or none with no server); settles with whether another player interdicts the jump, and where it lands. Never rejects. */
   wait: () => Promise<{ interdicted: boolean; next: () => Next }>;
 }
 
