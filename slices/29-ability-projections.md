@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/29-ability-projections
 worktree: .worktrees/29-ability-projections
 port: 5202
 started: 2026-12-21
+merged: 2026-12-21
 ---
 # Pointing at Thrust, Brace, Redraw or Disengage shows what it would do, as a card does
 
