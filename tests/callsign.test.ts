@@ -1,6 +1,6 @@
 /** The callsign check both ends run, its blocked words, and typing a callsign on the title. */
 import { describe, expect, it } from 'vitest';
-import { finishTyping, startTyping, typeKey, type Typing } from '../src/client/callsignField';
+import { finishTyping, startTyping, typeValue } from '../src/client/callsignField';
 import { BLOCKED } from '../src/data/blockedWords';
 import { GHOSTS } from '../src/data/tuning';
 import { checkCallsign, hasBlockedWord, tidyCallsign } from '../src/rules/callsign';
@@ -71,36 +71,29 @@ describe('blocked words', () => {
 });
 
 describe('typing a callsign on the title', () => {
-  const type = (t: Typing, keys: string[]) => keys.reduce(typeKey, t);
-  const typed = (keys: string) => type(startTyping(''), [...keys]);
-
-  it('starts over the callsign you have, all selected: a letter replaces it, Backspace clears it', () => {
-    const t = startTyping('Pale Moth');
-    expect(t).toEqual({ text: 'Pale Moth', fresh: true, refused: null });
-    expect(typeKey(t, 'K')).toEqual({ text: 'K', fresh: false, refused: null });
-    expect(typeKey(t, 'Backspace')).toEqual({ text: '', fresh: false, refused: null });
-    expect(typeKey(t, 'Shift')).toBe(t);
-    expect(startTyping('').fresh).toBe(false);
+  it('starts over the callsign you have', () => {
+    expect(startTyping('Pale Moth')).toEqual({ text: 'Pale Moth', refused: null });
   });
 
-  it('takes letters, digits and single spaces between words, and Backspace takes one off', () => {
-    expect(typed(' Red  Leader 5').text).toBe('Red Leader 5');
-    expect(type(typed('Red5'), ['Backspace', 'Backspace']).text).toBe('Re');
-    expect(type(startTyping(''), ['Backspace']).text).toBe('');
+  it('keeps letters, digits and single spaces between words, from keys, a paste or a phone keyboard', () => {
+    expect(typeValue('Red Leader 5')).toEqual({ text: 'Red Leader 5', refused: null });
+    expect(typeValue('  Red   Leader ')).toEqual({ text: 'Red Leader ', refused: null }); // a space at the end waits for the next word
+    expect(typeValue('')).toEqual({ text: '', refused: null });
   });
 
-  it('refuses another character, or one past the cap, saying why, until a key changes the text', () => {
-    const dash = typeKey(typed('Red'), '-');
-    expect(dash).toEqual({ text: 'Red', fresh: false, refused: 'chars' });
-    expect(typeKey(dash, 'X')).toEqual({ text: 'RedX', fresh: false, refused: null });
-    const full = typed('W'.repeat(GHOSTS.callsignMax));
-    expect(typeKey(full, 'W')).toEqual({ ...full, refused: 'long' });
-    expect(typeKey(typeKey(full, 'W'), 'Backspace').refused).toBeNull();
+  it('takes out any other character, or what runs past the cap, saying why', () => {
+    expect(typeValue('Red-')).toEqual({ text: 'Red', refused: 'chars' });
+    expect(typeValue('Iron - Moth!')).toEqual({ text: 'Iron Moth', refused: 'chars' });
+    expect(typeValue('Ölund 🚀')).toEqual({ text: 'lund ', refused: 'chars' });
+    const full = 'W'.repeat(GHOSTS.callsignMax);
+    expect(typeValue(full)).toEqual({ text: full, refused: null });
+    expect(typeValue(full + 'W')).toEqual({ text: full, refused: 'long' });
+    expect(typeValue(full.slice(1))).toEqual({ text: full.slice(1), refused: null }); // the next change clears it
   });
 
   it('Enter keeps what you typed, tidied, or says why it can’t be kept', () => {
-    expect(finishTyping(typed('Red Leader '))).toEqual({ callsign: 'Red Leader' });
-    expect(finishTyping(typed('   '))).toEqual({ typing: { text: '', fresh: false, refused: 'empty' } });
-    expect(finishTyping(typed('Big Shit'))).toEqual({ typing: { text: 'Big Shit', fresh: false, refused: 'word' } });
+    expect(finishTyping(typeValue('Red Leader '))).toEqual({ callsign: 'Red Leader' });
+    expect(finishTyping(typeValue('   '))).toEqual({ typing: { text: '', refused: 'empty' } });
+    expect(finishTyping(typeValue('Big Shit'))).toEqual({ typing: { text: 'Big Shit', refused: 'word' } });
   });
 });
