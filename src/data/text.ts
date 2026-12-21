@@ -490,7 +490,7 @@ export const TEXT = {
       /** Thrust in and out. {bands}: how far a Thrust moves the range. {dodge}: the next sentence while moves dodge kinetic shots, else nothing. */
       in: 'Move {bands} range band{s:bands} in.{dodge}',
       out: 'Move {bands} range band{s:bands} out.{dodge}',
-      dodge: ' Moving dodges the {count} hardest kinetic shot{s:count} landing on you, unless Tackle holds you.',
+      dodge: ' Moving dodges the {count} hardest kinetic shot{s:count} landing on you.',
       /** {shield}: the shield Brace raises. */
       brace: 'Block {shield} damage this round.',
       /** {cost}: its energy. {hand}: the cards you draw. */
