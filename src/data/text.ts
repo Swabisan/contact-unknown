@@ -146,7 +146,7 @@ export const TEXT = {
     /** Beside a solid box and a dashed one: about 32 characters a line, two lines. */
     dashed: 'Dashed: what your actions change, if they hold still.',
     /** Beside a red line: about 32 characters a line, two lines. */
-    danger: 'Hover over cards to see effects.',
+    danger: 'Hover over actions to see effects.',
     /** Beside THREAT: about 32 characters a line, two lines. */
     threat: 'Max potential damage this round.',
 
@@ -451,6 +451,8 @@ export const TEXT = {
     card: 'CARD',
     yourCard: 'YOUR CARD',
     theirCard: 'THEIR CARD',
+    /** Over an ability's name, as YOUR CARD is over a card's. */
+    yourAbility: 'YOUR ABILITY',
     /** A weapon's type line. */
     weapon: '{kind} · WEAPON',
     /** Your draft moves the ships to {band} if the enemy holds still: the band your shots would fire from. */
@@ -490,9 +492,27 @@ export const TEXT = {
     jam: 'enemy sensors fail, then see {levels} level{s:levels} less',
     lock: '+{amount} damage on each weapon this round',
     free: 'breaks the Tackle on its own ship',
+    /** The abilities' verbs: Redraw and Disengage. */
+    redraw: 'draws a new hand at once',
+    escape: 'leaves the fight, escaping every shot in flight',
   },
   /** What a card that stops shots stops, by kind. */
   stopped: { missile: 'missile', kinetic: 'kinetic shot', energy: 'energy shot' },
+
+  /** An ability's details, as a card's: its name, and what it does, as a card's text says it. Disengage's is the how-to-play panel's (help.escape). */
+  abilities: {
+    names: { out: 'Thrust out', in: 'Thrust in', brace: 'Brace', redraw: 'Redraw', disengage: 'Disengage' },
+    about: {
+      /** Thrust in and out. {bands}: how far a Thrust moves the range. {dodge}: the next sentence while moves dodge kinetic shots, else nothing. */
+      in: 'Move {bands} range band{s:bands} in. {dodge}',
+      out: 'Move {bands} range band{s:bands} out. {dodge}',
+      dodge: 'Moving dodges the hardest kinetic shot landing on you.',
+      /** {shield}: the shield Brace raises. */
+      brace: 'Block {shield} damage this round.',
+      /** {cost}: its energy. {hand}: the cards you draw. */
+      redraw: 'Once a round, discard your hand and draw {hand} new cards.\nPick your actions again.',
+    },
+  },
 
   /** The projection on the viewport. {effect}: its verb's words (effects). */
   projection: {
@@ -510,6 +530,12 @@ export const TEXT = {
     /** On what a scan clears. */
     nextTurn: 'NEXT ROUND',
     nothingToSee: '{effect}: nothing more to see here',
+    /** Disengage, under the Close line. {toll}: the hull it costs here. */
+    leave: 'you leave the fight for {toll} hull',
+    /** Disengage, over the first: the shots in flight at you, each ringed on the grid. */
+    escape: 'you escape {count} shot{s:count} in flight',
+    /** Redraw, over your hand. {cost}: its energy; {hand}: the cards you draw. */
+    redraw: 'you draw a new hand for {cost} energy',
   },
 
   /** What any Tackle does to the ship it holds, besides its own effect, while moves dodge kinetic shots. */

@@ -656,6 +656,7 @@ export class EncounterScene extends Phaser.Scene {
           forecast: this.fc ?? asItStands(v),
         }),
       drain: (commit) => this.timer.drain(this.layer, commit),
+      ability: (id, r, a, focus) => this.details.ability(id, r, a, v.side, { focus }),
     });
   }
 

@@ -1,16 +1,22 @@
 /**
- * The cards on the fight screen that show their details (src/client/cardSpots.ts): which one shows, under
- * the pointer, the focus or a tutorial step's pin, where its panel docks, and what its projection compares.
+ * The cards and ability buttons on the fight screen that show their details (src/client/cardSpots.ts):
+ * which one shows, under the pointer, the focus or a tutorial step's pin, where its panel docks, and what
+ * its projection compares.
  */
 import { describe, expect, it } from 'vitest';
-import { cardPlay, dockY, handIndex, shownSpot, spotAt, type Picking, type Spot } from '../src/client/cardSpots';
+import { TUNING } from '../src/data/tuning';
+import { abilityCost, abilityPlay, cardPlay, dockY, handIndex, shownSpot, spotAt, withAbility, withoutAbility, type Picking, type Spot } from '../src/client/cardSpots';
 import { DETAILS, LOG } from '../src/client/fightLayout';
+import type { Ability } from '../src/rules/cards';
+import { NO_TACKLE } from '../src/rules/encounter';
 import { forecast } from '../src/rules/forecast';
+import type { Shot } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
-import { commit, encounter } from './fixtures';
+import { commit, encounter, pinBands, pinMoveDodge } from './fixtures';
 
-const spot = (id: string, x: number, y: number, card: Spot['card'] = 'laser', w = 100, h = 40): Spot => ({ id, x, y, w, h, card, owner: 0, project: true });
-const cover = (x: number, y: number, w: number, h: number): Spot => ({ id: '', x, y, w, h, card: null, owner: null, project: false });
+const spot = (id: string, x: number, y: number, card: Spot['card'] = 'laser', w = 100, h = 40): Spot => ({ id, x, y, w, h, card, ability: null, owner: 0, project: true });
+const button = (a: Ability, x: number): Spot => ({ id: `btn:${a}`, x, y: 650, w: 110, h: 44, card: null, ability: a, owner: 0, project: true });
+const cover = (x: number, y: number, w: number, h: number): Spot => ({ id: '', x, y, w, h, card: null, ability: null, owner: null, project: false });
 
 const hand = [spot('card:0', 0, 500, 'laser'), spot('card:1', 120, 500, 'railgun')];
 const list = spot('list:0', 0, 100, 'torpedo', 200, 18);
@@ -27,6 +33,11 @@ describe('the spot under the pointer', () => {
     expect(spotAt([...hand, cover(0, 400, 300, 200)], { x: 10, y: 510 })).toBeNull();
     expect(spotAt(hand, { x: 500, y: 10 })).toBeNull();
   });
+
+  it("is an ability's button, as a card is", () => {
+    const brace = button('brace', 272);
+    expect(spotAt([...hand, brace], { x: 300, y: 660 })).toBe(brace);
+  });
 });
 
 describe('the spot whose details show', () => {
@@ -36,10 +47,11 @@ describe('the spot whose details show', () => {
     expect(shownSpot([list], { ...pinned, pinned: 'torpedo' })).toBeNull();
   });
 
-  it('follows the focus once it moved by key, onto a card only', () => {
+  it("follows the focus once it moved by key, onto a card or an ability's button only", () => {
     expect(shownSpot([list, ...hand], { ...nobody, mode: 'focus', focused: 'list:0' })).toBe(list);
     expect(shownSpot([list, ...hand], { ...nobody, mode: 'focus', focused: null })).toBeNull();
     expect(shownSpot([cover(0, 0, 10, 10)], { ...nobody, mode: 'focus', focused: '' })).toBeNull();
+    expect(shownSpot([...hand, button('in', 148)], { ...nobody, mode: 'focus', focused: 'btn:in' })?.ability).toBe('in');
   });
 
   it('follows the pointer while it is over the screen, and none after a commit hid them', () => {
@@ -80,5 +92,66 @@ describe("a card's projection", () => {
   it('plays their card alone against your draft', () => {
     const theirs = spot('them:0', 0, 300, 'torpedo');
     expect(cardPlay(v, theirs, commit(), false)).toEqual({ base: forecast(v, commit()), with: forecast(v, commit(), { theirs: ['torpedo'] }) });
+  });
+});
+
+describe("an ability's projection", () => {
+  pinBands();
+  pinMoveDodge();
+  const kinetic = (lands = 1): Shot => ({ from: 1, card: 'railgun', damage: 7, launched: 0, lands });
+  const e = encounter(1, { hand: ['laser', 'deflector'], energy: 6 }, {});
+  e.shots = [kinetic()];
+  const v = viewFor(e, 0);
+
+  it('puts the ability in your draft as its button would, and takes it out for the forecast without it', () => {
+    const draft = commit({ cards: [0], thrust: -1 });
+    expect(withAbility(draft, 'in')).toEqual(commit({ cards: [0], thrust: 1 }));
+    expect(withoutAbility(draft, 'in')).toEqual(commit({ cards: [0] }));
+    expect(withAbility(draft, 'brace')).toEqual(commit({ cards: [0], thrust: -1, brace: true }));
+    expect(withAbility(draft, 'disengage')).toEqual(commit({ disengage: true }));
+    // A drafted disengage: Thrust or Brace would take it back out.
+    expect(withAbility(commit({ disengage: true }), 'brace')).toEqual(commit({ brace: true }));
+    expect(withoutAbility(commit({ disengage: true }), 'disengage')).toEqual(commit());
+  });
+
+  it('compares the forecast with it against the one without it', () => {
+    const draft = commit({ cards: [1] });
+    for (const a of ['out', 'in', 'brace', 'disengage'] as const) {
+      expect(abilityPlay(v, a, draft)).toEqual({ base: forecast(v, withoutAbility(draft, a)), with: forecast(v, withAbility(draft, a)) });
+    }
+  });
+
+  it('moves the band with Thrust, and dodges the kinetic shot landing now', () => {
+    const play = abilityPlay(v, 'out', commit());
+    expect([play.base.range, play.with.range]).toEqual([1, 0]);
+    expect([play.base.incoming[0]?.stop, play.with.incoming[0]?.stop]).toEqual([null, 'move']);
+  });
+
+  it('raises the shield with Brace, on the shot landing now', () => {
+    const play = abilityPlay(v, 'brace', commit());
+    expect(play.with.shield).toBe(TUNING.brace.shield);
+    expect(play.with.incoming[0]?.blocked).toBe(TUNING.brace.shield);
+  });
+
+  it('is refused where the rules refuse it: no energy, Tackle, a toll it can not pay', () => {
+    const at = (over: Parameters<typeof encounter>[1]) => viewFor(encounter(2, { hand: ['laser'], ...over }, {}), 0);
+    expect(abilityPlay(at({ energy: 0 }), 'brace', commit()).with.refused).toBe('energy');
+    expect(abilityPlay(at({ tackle: { ...NO_TACKLE, scramble: true } }), 'out', commit()).with.refused).toBe('scrambledMove');
+    expect(abilityPlay(at({ hp: TUNING.disengage.toll[2] }), 'disengage', commit()).with.refused).toBe('noHull');
+    expect(abilityPlay(at({}), 'disengage', commit()).with.refused).toBeNull();
+  });
+
+  it('leaves the forecast alone for a Redraw, which happens at once', () => {
+    const draft = commit({ cards: [0] });
+    expect(abilityPlay(v, 'redraw', draft)).toEqual({ base: forecast(v, draft), with: forecast(v, draft) });
+  });
+
+  it('costs what the ability alone costs: Thrust more under a Web', () => {
+    expect(abilityCost(v, 'in')).toBe(TUNING.thrust.cost);
+    expect(abilityCost(v, 'brace')).toBe(TUNING.brace.cost);
+    expect(abilityCost(v, 'redraw')).toBe(TUNING.redraw.cost);
+    expect(abilityCost(v, 'disengage')).toBe(0);
+    const webbed = viewFor(encounter(1, { tackle: { ...NO_TACKLE, web: 2 } }, {}), 0);
+    expect(abilityCost(webbed, 'out')).toBe(TUNING.thrust.cost + 2);
   });
 });

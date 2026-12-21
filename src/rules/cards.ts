@@ -1,4 +1,7 @@
-/** What a card does by its type: where it fires, what it deals there, and when its shot lands. */
+/**
+ * What a card does by its type: where it fires, what it deals there, and when its shot lands. And what
+ * any action does, a card or an ability, in the action language.
+ */
 import { CARDS, CARD_ORDER, TUNING, type CardDef, type CardId, type RangeIndex, type WeaponKind } from '../data/tuning';
 import { RANGES } from './bands';
 
@@ -68,8 +71,8 @@ export function counterCard(kind: WeaponKind): CardId | null {
 }
 
 /**
- * What a card does, as a few verbs many cards share, read from its stats so a new card needs no new
- * drawing code. `next`: it takes effect next turn, not this one.
+ * What an action does, as a few verbs many actions share: a card's read from its stats so a new card
+ * needs no new drawing code, and an ability's from its rule. `next`: it takes effect next turn, not this one.
  *
  * - hit: a weapon's shot at the enemy.
  * - move: the range changes by `bands`, + closer, − farther.
@@ -79,6 +82,8 @@ export function counterCard(kind: WeaponKind): CardId | null {
  * - see: its sensors see `levels` deeper next turn. jam: the enemy's sensors fail this turn, and
  *   see `levels` less next turn. lock: +`amount` damage on each of its weapons this turn.
  * - free: it breaks the Tackle on its own ship.
+ * - redraw: its hand goes, and a new one is drawn at once. escape: it pays the toll and leaves the
+ *   fight before anything else resolves, escaping the shots in flight.
  */
 export type CardEffect =
   | { verb: 'hit'; kind: WeaponKind }
@@ -89,7 +94,9 @@ export type CardEffect =
   | { verb: 'see'; levels: number }
   | { verb: 'jam'; levels: number }
   | { verb: 'lock'; amount: number }
-  | { verb: 'free' };
+  | { verb: 'free' }
+  | { verb: 'redraw' }
+  | { verb: 'escape' };
 
 export type Verb = CardEffect['verb'];
 
@@ -108,4 +115,23 @@ export function cardEffects(c: CardDef): CardEffect[] {
   if (c.scan) out.push({ verb: 'see', levels: c.scan });
   if (c.lock) out.push({ verb: 'lock', amount: c.lock });
   return out;
+}
+
+/** The actions with no card, always at hand: Thrust (out and in), Brace, Redraw and Disengage, in the buttons' order. */
+export const ABILITIES = ['out', 'in', 'brace', 'redraw', 'disengage'] as const;
+export type Ability = (typeof ABILITIES)[number];
+
+/** What an ability does, in the same verbs as a card. */
+export function abilityEffects(a: Ability): CardEffect[] {
+  switch (a) {
+    case 'out':
+    case 'in':
+      return [{ verb: 'move', bands: (a === 'in' ? 1 : -1) * TUNING.thrust.move, next: false }];
+    case 'brace':
+      return [{ verb: 'block', amount: TUNING.brace.shield }];
+    case 'redraw':
+      return [{ verb: 'redraw' }];
+    case 'disengage':
+      return [{ verb: 'escape' }];
+  }
 }

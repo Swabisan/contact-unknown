@@ -5,6 +5,7 @@
  */
 import { TEXT } from '../data/text';
 import { TUNING } from '../data/tuning';
+import type { Ability } from '../rules/cards';
 import { other, type PlayerView, type Result, type Side } from '../rules/types';
 import { fill } from '../rules/words';
 import type { Draft } from './draft';
@@ -49,8 +50,8 @@ export interface ButtonLook {
   sub?: string;
 }
 
-/** Your panel's buttons for the base actions, and COMMIT. */
-export type ActionButton = 'out' | 'in' | 'brace' | 'redraw' | 'disengage' | 'commit';
+/** Your panel's buttons for the abilities, and COMMIT. */
+export type ActionButton = Ability | 'commit';
 
 /** Your base actions' buttons at an open prompt, as your draft leaves them; `spend` is the energy it spends. */
 export function actionButtons(v: PlayerView, d: Pick<Draft, 'thrust' | 'brace' | 'disengaging'>, spend: number): Record<ActionButton, ButtonLook> {

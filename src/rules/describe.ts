@@ -212,5 +212,9 @@ export function effectLabel(e: CardEffect): string {
       return fill(E.lock, { amount: e.amount });
     case 'free':
       return E.free;
+    case 'redraw':
+      return E.redraw;
+    case 'escape':
+      return E.escape;
   }
 }

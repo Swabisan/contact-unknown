@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
 import { CARDS, TUNING } from '../src/data/tuning';
-import { Draft } from '../src/client/draft';
+import { Draft, redrawRefused } from '../src/client/draft';
 import { validateCommit } from '../src/rules/encounter';
 import type { PlayerView, Ship } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
@@ -93,6 +93,9 @@ describe('drafting a commit', () => {
     used.me.redraw.used = true;
     expect(d.refusesRedraw(used)).toBe(true);
     expect(d.warning).toBe(F.redrawUsed);
+    // The same words for the Redraw button's projection, which refuses without a warning.
+    expect(redrawRefused(used)).toBe(F.redrawUsed);
+    expect(redrawRefused(view([], TUNING.redraw.cost))).toBe('');
   });
 
   it('starts over at a new prompt', () => {

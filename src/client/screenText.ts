@@ -17,7 +17,7 @@ import {
 } from '../data/tuning';
 import { TEXT } from '../data/text';
 import { RANGES } from '../rules/bands';
-import { bestRange, counterCard, damageAt, flightOf } from '../rules/cards';
+import { bestRange, counterCard, damageAt, flightOf, type Ability } from '../rules/cards';
 import { describePilot, landsIn, pinText } from '../rules/describe';
 import { commitCost, validateCommit } from '../rules/encounter';
 import type { Forecast } from '../rules/forecast';
@@ -352,6 +352,24 @@ export function tackleBannerEffect(id: CardId): string {
   if (c.scramble) return F.tackled.scrambler;
   if (c.tractor) return fill(F.tackled.tractor, { bands: c.tractor });
   return fill(F.tackled.web, { web: c.web ?? 0 });
+}
+
+/** What an ability does, in its details, as a card's text says it: Disengage's in the how-to-play panel's words. */
+export function abilityAbout(a: Ability): string {
+  const A = TEXT.abilities.about;
+  switch (a) {
+    case 'out':
+    case 'in': {
+      const dodge = TUNING.moveDodge ? fill(A.dodge, { count: TUNING.moveDodge }) : '';
+      return fill(A[a], { bands: TUNING.thrust.move, dodge });
+    }
+    case 'brace':
+      return fill(A.brace, { shield: TUNING.brace.shield });
+    case 'redraw':
+      return fill(A.redraw, { cost: TUNING.redraw.cost, hand: TUNING.handSize });
+    case 'disengage':
+      return TEXT.help.escape;
+  }
 }
 
 /** The plates for a commit's base actions in the face-off, in the order they resolve; NOTHING for an empty commit. */

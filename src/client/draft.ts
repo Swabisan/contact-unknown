@@ -9,6 +9,13 @@ import { fill } from '../rules/words';
 
 const F = TEXT.fight;
 
+/** Why a Redraw now would be refused, in the warning's words: used this turn already, or too dear; '' if it wouldn't. */
+export function redrawRefused(v: PlayerView): string {
+  const rr = v.me.redraw;
+  if (rr.used) return F.redrawUsed;
+  return v.me.energy < rr.cost ? fill(F.redrawCost, { cost: rr.cost }) : '';
+}
+
 export class Draft {
   /** Hand indices: the cards to commit. */
   picked = new Set<number>();
@@ -65,10 +72,9 @@ export class Draft {
 
   /** Whether a Redraw now is refused: used this turn already, or too dear. If it is, the warning says why. */
   refusesRedraw(v: PlayerView): boolean {
-    const rr = v.me.redraw;
-    if (!rr.used && v.me.energy >= rr.cost) return false;
-    this.warning = rr.used ? F.redrawUsed : fill(F.redrawCost, { cost: rr.cost });
-    return true;
+    const why = redrawRefused(v);
+    if (why) this.warning = why;
+    return !!why;
   }
 
   /** Take `next` as the draft if the rules allow it; otherwise keep the draft and say why not. */

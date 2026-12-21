@@ -1,10 +1,12 @@
 /**
- * The cards on the fight screen that show their details while pointed at or focused, as plain data, and
- * what decides about them: which one shows, where its panel docks, and what the card would do. No
- * Phaser; cardDetails.ts draws them.
+ * The cards on the fight screen that show their details while pointed at or focused, and your abilities'
+ * buttons, which show theirs the same way, as plain data; and what decides about them: which one shows,
+ * where its panel docks, and what the card or ability would do. No Phaser; cardDetails.ts draws them.
  */
 import { TEXT } from '../data/text';
 import type { CardId } from '../data/tuning';
+import type { Ability } from '../rules/cards';
+import { EMPTY_COMMIT, commitCost } from '../rules/encounter';
 import { forecast } from '../rules/forecast';
 import type { Commit, PlayerView, Side } from '../rules/types';
 import { DETAILS, LOG } from './fightLayout';
@@ -13,12 +15,14 @@ import { P } from './palette';
 import type { Play } from './projection';
 
 /**
- * A card on screen whose details show while it is pointed at or focused. `owner` is the ship that holds
- * it, if known; a null `card` is something drawn over the screen, hiding the cards under it.
+ * A card or an ability's button on screen, whose details show while it is pointed at or focused. `owner`
+ * is the ship that holds it, if known; a spot with neither a card nor an ability is something drawn over
+ * the screen, hiding the cards under it.
  */
 export interface Spot extends Rect {
   id: string;
   card: CardId | null;
+  ability: Ability | null;
   owner: Side | null;
   /** Whether its effect is projected on the viewport: not from the inspector, which covers it. */
   project: boolean;
@@ -36,11 +40,14 @@ export const inHand = (id: string) => id.startsWith(HAND_ID);
 /** The hand index a spot's id names, or -1 for a spot outside your hand. */
 export const handIndex = (id: string) => (inHand(id) ? Number(id.slice(HAND_ID.length)) : -1);
 
-/** The topmost spot under `p`, if it shows a card: something drawn over the cards hides theirs. */
+/** Whether a spot shows details: a card's or an ability's, not something drawn over them. */
+const shows = (s: Spot) => s.card !== null || s.ability !== null;
+
+/** The topmost spot under `p`, if it shows details: something drawn over the cards hides theirs. */
 export function spotAt(spots: readonly Spot[], p: Point): Spot | null {
   for (let i = spots.length - 1; i >= 0; i--) {
     const s = spots[i];
-    if (contains(s, p)) return s.card ? s : null;
+    if (contains(s, p)) return shows(s) ? s : null;
   }
   return null;
 }
@@ -60,7 +67,7 @@ export interface Picking {
 /** The spot whose details show, or null for none. */
 export function shownSpot(spots: readonly Spot[], { pinned, mode, focused, pointer }: Picking): Spot | null {
   if (pinned) return spots.find((s) => s.card === pinned && inHand(s.id)) ?? null;
-  if (mode === 'focus') return focused === null ? null : (spots.find((s) => s.card && s.id === focused) ?? null);
+  if (mode === 'focus') return focused === null ? null : (spots.find((s) => shows(s) && s.id === focused) ?? null);
   if (mode !== 'hover' || !pointer) return null;
   return spotAt(spots, pointer);
 }
@@ -86,4 +93,35 @@ export function cardPlay(v: PlayerView, spot: Spot, draft: Commit, mine: boolean
   const i = handIndex(spot.id);
   if (mine && draft.cards.includes(i)) return { base: forecast(v, { ...draft, cards: draft.cards.filter((c) => c !== i) }), with: forecast(v, draft) };
   return { base: forecast(v, draft), with: forecast(v, draft, mine ? { mine: [spot.card!] } : { theirs: [spot.card!] }) };
+}
+
+/** Your draft with an ability in it, as its button leaves it: Thrust or Brace takes a disengage back out; a disengage drops the rest. */
+export function withAbility(draft: Commit, a: Exclude<Ability, 'redraw'>): Commit {
+  if (a === 'disengage') return { ...EMPTY_COMMIT, disengage: true };
+  const rest = { ...draft, disengage: false };
+  return a === 'brace' ? { ...rest, brace: true } : { ...rest, thrust: a === 'in' ? 1 : -1 };
+}
+
+/** Your draft with the ability out of it, and no disengage: what the ability changes is the rest of it against `withAbility`. */
+export function withoutAbility(draft: Commit, a: Exclude<Ability, 'redraw'>): Commit {
+  const rest = { ...draft, disengage: false };
+  if (a === 'brace') return { ...rest, brace: false };
+  return a === 'disengage' ? rest : { ...rest, thrust: 0 };
+}
+
+/**
+ * The forecast without the ability and with it, for its projection. A Redraw happens at once, outside
+ * the round's resolution, so it changes nothing the forecast plays: both are your draft's.
+ */
+export function abilityPlay(v: PlayerView, a: Ability, draft: Commit): Play {
+  if (a === 'redraw') {
+    const f = forecast(v, draft);
+    return { base: f, with: f };
+  }
+  return { base: forecast(v, withoutAbility(draft, a)), with: forecast(v, withAbility(draft, a)) };
+}
+
+/** The energy an ability costs: a Redraw's price, or the ability alone as a commit (a Web makes Thrust dearer). */
+export function abilityCost(v: PlayerView, a: Ability): number {
+  return a === 'redraw' ? v.me.redraw.cost : commitCost(v.me.hand, withAbility(EMPTY_COMMIT, a), v.me.tackle);
 }

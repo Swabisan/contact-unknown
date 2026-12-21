@@ -35,8 +35,8 @@ describe('the forecast, by hand', () => {
 
   it('with nothing drafted, projects nothing: the band, no lock or shield, every landing shot in full', () => {
     const { v, f } = setup(encounter(1, { hand: ['railgun', 'deflector'] }), [incoming('railgun', 7), incoming('torpedo', 9, 2)]);
-    expect(f({})).toEqual<Forecast>({ range: 1, why: null, lock: 0, shield: 0, incoming: [hit(7), null], outgoing: [], threat: null, refused: null });
-    expect(asItStands(v)).toEqual<Forecast>({ range: 1, why: null, lock: 0, shield: 0, incoming: [null, null], outgoing: [], threat: null, refused: null });
+    expect(f({})).toEqual<Forecast>({ range: 1, why: null, lock: 0, shield: 0, incoming: [hit(7), null], outgoing: [], threat: null, refused: null, theirsRefused: null, held: false });
+    expect(asItStands(v)).toEqual<Forecast>({ range: 1, why: null, lock: 0, shield: 0, incoming: [null, null], outgoing: [], threat: null, refused: null, theirsRefused: null, held: false });
   });
 
   it('a move dodges the hardest kinetic shot landing on you; with Evasive Roll, the Roll takes it and the move the next', () => {
@@ -115,6 +115,19 @@ describe('the forecast, by hand', () => {
     expect(f({}, { mine: ['evasive'] })).toMatchObject({ refused: 'scrambledMove', incoming: [hit(7)] });
     expect(f({}, { mine: ['deflector'] }).refused).toBeNull();
   });
+
+  it("says why the rules would refuse their card: your Scrambler on them stops their maneuvers", () => {
+    const { f } = setup(encounter(1, {}, { tackle: tackle({ scramble: true }) }), []);
+    expect(f({}, { theirs: ['afterburner'] })).toMatchObject({ theirsRefused: 'scrambledMove', refused: null, range: 1 });
+    expect(f({}, { theirs: ['deflector'] }).theirsRefused).toBeNull();
+  });
+
+  it('says when a Station Keep holds the range against a move', () => {
+    const { f } = setup(encounter(1, { hand: ['stationKeep'] }), []);
+    expect(f({ cards: [0], thrust: 1 })).toMatchObject({ held: true, range: 1 });
+    expect(f({ cards: [0] }).held).toBe(false);
+    expect(f({ thrust: 1 }).held).toBe(false);
+  });
 });
 
 describe('the forecast, against the rules', () => {
@@ -143,8 +156,8 @@ describe('the forecast, against the rules', () => {
     }
     expect(wrong.length, `${wrong.length} of ${checked} forecasts disagree with the rules; the first: ${wrong[0]}`).toBe(0);
     expect(checked).toBeGreaterThan(5000);
-    // The fights reach every way a shot can land, and every reason the band moves.
-    for (const what of ['card', 'move', 'shotDown', 'blocked', 'pinned', 'hit', 'why:move', 'why:pull']) expect(seen, what).toContain(what);
+    // The fights reach every way a shot can land, every reason the band moves, and a Station Keep holding it.
+    for (const what of ['card', 'move', 'shotDown', 'blocked', 'pinned', 'hit', 'held', 'why:move', 'why:pull']) expect(seen, what).toContain(what);
   });
 });
 
@@ -165,6 +178,7 @@ function disagreement(e: Encounter, v: PlayerView, draft: Commit, seen: Set<stri
   if (f.why) seen.add(`why:${f.why}`);
   const shieldsUp = events.find((ev) => ev.type === 'shieldsUp' && ev.side === 0);
   const refused = events.find((ev) => ev.type === 'commitRejected' && ev.side === 0);
+  if (f.held) seen.add('held');
 
   const ids = f.refused || draft.disengage ? [] : draft.cards.map((i) => v.me.hand[i]);
   const said = {
@@ -172,6 +186,7 @@ function disagreement(e: Encounter, v: PlayerView, draft: Commit, seen: Set<stri
     moved: f.why !== null,
     shield: f.shield,
     refused: f.refused,
+    held: f.held,
     incoming: f.incoming.filter((l) => l),
     outgoing: f.outgoing.filter((l) => l),
     launched: ids.filter((id) => CARDS[id].type === 'weapon' && firesAt(CARDS[id], f.range)).map((id) => `${id} ${launchDamage(CARDS[id], f.range, f.lock)} T${v.turn + flightOf(CARDS[id], f.range)}`),
@@ -181,6 +196,7 @@ function disagreement(e: Encounter, v: PlayerView, draft: Commit, seen: Set<stri
     moved: truth.range !== e.range,
     shield: shieldsUp?.type === 'shieldsUp' ? shieldsUp.shield : 0,
     refused: refused?.type === 'commitRejected' ? refused.reason : null,
+    held: events.some((ev) => ev.type === 'rangeHeld'),
     incoming: landed.filter((l) => l.shot.from === 1).map(verdict),
     outgoing: landed.filter((l) => l.shot.from === 0 && inFlight.has(l.shot)).map(verdict),
     launched: events.flatMap((ev) => (ev.type === 'launched' && ev.side === 0 ? [`${ev.card} ${ev.damage} T${ev.lands}`] : [])),
