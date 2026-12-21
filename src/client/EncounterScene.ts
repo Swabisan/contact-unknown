@@ -36,10 +36,10 @@ import { ghosts } from './ghosts';
 import { GuidedFight } from './guidedFight';
 import { drawInspector } from './inspector';
 import { LocalController, type Pending } from './LocalController';
-import { cyclePalette, hex, P } from './palette';
+import { cyclePalette, P } from './palette';
 import type { RemoteFight } from './pvp';
+import { drawResultBox } from './resultBox';
 import { bothCommitted, newRoundClock, promptOpened, ranOut, roundIsUp, RoundTimer, serverTimer, type RoundClock } from './roundTimer';
-import { resultText } from './screenText';
 import { SensorStatic } from './sensorStatic';
 import { sfx } from './sfx';
 import { ShotsInFlight } from './shotsInFlight';
@@ -47,7 +47,7 @@ import { Starfield } from './starfield';
 import { drawTheirSide } from './theirSide';
 import { scriptedEnemy, tutorialAt } from './tutorialFight';
 import type { Action } from './tutorialGuide';
-import { addButton, addRect, addText, type Next } from './ui';
+import { addRect, type Next } from './ui';
 import { ViewportGrid } from './viewportGrid';
 import { wait } from './wait';
 import { drawYourPanel } from './yourPanel';
@@ -605,7 +605,11 @@ export class EncounterScene extends Phaser.Scene {
     this.placeShots(v);
     this.drawPanel(v);
     drawLog(this, this.layer, v, { spot: (id, r, card, owner, focus) => this.details.spot(id, r, card, owner, { focus }) });
-    if (v.result && this.resultReady) this.drawResult(v);
+    if (v.result && this.resultReady) {
+      const end = { run: this.watch ? null : this.run, outcome: this.outcome, watch: this.watch, lost: this.lost };
+      this.resultBox = drawResultBox(this, this.overlay, v, end, { focus: this.focus, proceed: () => this.primary() });
+      this.details.cover(this.resultBox);
+    }
     if (this.inspecting) {
       drawInspector(this, this.overlay, v, {
         cover: (r) => this.details.cover(r),
@@ -651,37 +655,6 @@ export class EncounterScene extends Phaser.Scene {
         }),
       drain: (commit) => this.timer.drain(this.layer, commit),
     });
-  }
-
-  /** The result box: how the fight ended and what it did to the run, with CONTINUE to the screens that follow. */
-  private drawResult(v: PlayerView) {
-    const r = v.result!;
-    const me = v.side;
-    const them = other(me);
-    const run = this.watch ? null : this.run;
-    const { title, lines } = resultText(v, { run, outcome: this.outcome, watch: this.watch, lost: this.lost });
-
-    // The box and its title in the winner's color: yours, theirs, or neither; danger red if your hull is gone.
-    // A lost connection has no winner.
-    const lost = r.how === 'hull' && r.winner === them;
-    const tone = this.lost || r.winner === null ? P.bright : r.winner === me ? P.you : lost ? P.danger : P.enemy;
-    const o2 = this.overlay;
-    const top = 104;
-    addText(this, o2, 194, top + 20, title, 26, tone);
-    let y = top + 68;
-    for (const [i, s] of lines.entries()) {
-      const t = addText(this, o2, 194, y, s, 15, this.watch && i === lines.length - 1 ? P.dim : P.text, 572);
-      y += t.height + 8;
-    }
-    if (run) {
-      y += 6;
-      addButton(this, o2, this.focus, 'btn:primary', 194, y, 220, 44, F.continue, 'main', () => this.primary(), 15);
-      y += 44 + 8;
-    }
-    const box = addRect(this, o2, 170, top, 620, y + 12 - top, hex(P.overlay), hex(tone), 2, 0.96);
-    o2.sendToBack(box);
-    this.resultBox = { x: 170, y: top, w: 620, h: y + 12 - top };
-    this.details.cover(this.resultBox);
   }
 
   /** The keyboard focus ring. A card in your hand draws its own, so it lifts with the card. */

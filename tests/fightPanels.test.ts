@@ -1,12 +1,12 @@
-/** What the fight's panels show (src/client/fightPanels.ts): what your sensors hide, how the threat reads, energy pips, your buttons and the warning over them. */
+/** What the fight's panels show (src/client/fightPanels.ts): what your sensors hide, how the threat reads, energy pips, your buttons and the warning over them, and the result box's color. */
 import { describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
 import { TUNING } from '../src/data/tuning';
 import { SENSOR_SCREENS, theirHandRow } from '../src/client/fightLayout';
-import { actionButtons, hiddenPanels, pipStates, threatShift, yourWarning } from '../src/client/fightPanels';
+import { actionButtons, hiddenPanels, pipStates, resultTone, threatShift, yourWarning } from '../src/client/fightPanels';
 import { P } from '../src/client/palette';
 import { heldText } from '../src/client/screenText';
-import type { PlayerView } from '../src/rules/types';
+import type { PlayerView, Result } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
 import { fill } from '../src/rules/words';
 import { encounter } from './fixtures';
@@ -113,5 +113,20 @@ describe('the warning over your buttons', () => {
 
   it('is none with nothing refused and no Tackle on you', () => {
     expect(yourWarning('', v)).toBeNull();
+  });
+});
+
+describe("the result box's color", () => {
+  const result = (over: Partial<Result>): Result => ({ winner: null, how: 'hull', destroyed: [false, false], toll: [0, 0], ...over });
+
+  it("is the winner's, and danger red when theirs took your hull", () => {
+    expect(resultTone(result({ winner: 0 }), 0, false)).toBe(P.you);
+    expect(resultTone(result({ winner: 1, destroyed: [true, false] }), 0, false)).toBe(P.danger);
+    expect(resultTone(result({ winner: 1, how: 'disengage' }), 0, false)).toBe(P.enemy);
+  });
+
+  it("is neither's with no winner, or when your connection dropped", () => {
+    expect(resultTone(result({ how: 'bothDisengage' }), 0, false)).toBe(P.bright);
+    expect(resultTone(result({ winner: 0, how: 'disengage' }), 0, true)).toBe(P.bright);
   });
 });
