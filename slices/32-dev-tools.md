@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/32-dev-tools
 worktree: .worktrees/32-dev-tools
 port: 5205
 started: 2026-12-20
+merged: 2026-12-20
 ---
 # The shots tool reaches every screen state, and the dev panel edits the game's words
 
