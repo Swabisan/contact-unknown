@@ -432,6 +432,12 @@ export const UI_TIMING = {
   watchRestartMs: 3000,
   roundWarnMs: 10000, // in a live fight, the round timer along COMMIT turns danger red with this long left
   roundPulseMs: 2400, // in a live fight, the screen's edge glows and dims this slowly while the round timer runs (once a second, with the countdown, once it turns red)
+  // A fight against another player: a sting, and the enemy's line beside the contact, typed in like dialogue.
+  ominous: {
+    startMs: 2000, // the sting plays and the line starts this long after the fight first shows
+    charMs: 200, // a character types in this often; once the line fills its room it scrolls on, and at the end it scrolls out at the same pace
+    holdMs: 10000, // the line's last character holds this long before it scrolls out
+  },
   effectGapMs: 140, // between one effect of a resolving turn and the next
   moveMs: 450, // the enemy silhouette and the shots in flight sliding along the grid
   flashMs: 380, // a hit, shield or interception flash
@@ -567,6 +573,7 @@ const SOUND_TABLE = {
   jumpDrive: { from: 55, to: 330, ms: 1400, noise: 0.3, volume: 0.22, wave: 'sawtooth', bright: 2, body: 0.7, hold: 200, drive: 0.25, echo: 0.25, duck: 0.35 }, // your drive spooling up into the hyperspace jump
   jumpDrop: { from: 150, to: 30, ms: 700, noise: 0.6, volume: 0.45, wave: 'sine', bright: 2, click: 0.9, body: 1, hold: 30, drive: 0.4, echo: 0.4, duck: 0.6 }, // dropping out of hyperspace: a thump
   jumpInterdict: { from: 440, to: 45, ms: 900, noise: 0.55, volume: 0.4, wave: 'sawtooth', bright: 3, click: 0.7, body: 0.8, hold: 120, drive: 0.7, echo: 0.35, duck: 0.7 }, // another player tearing your jump open: a wrench
+  ominous: { from: 104, to: 92, ms: 2400, noise: 0.2, volume: 0.32, wave: 'sawtooth', bright: 1.5, body: 1, hold: 500, drive: 0.35, echo: 0.3, duck: 0.85 }, // a fight against another player, a beat in: a low groan sinking under the music, which falls away round it
 } satisfies Record<string, SoundDef>;
 export type SoundId = keyof typeof SOUND_TABLE;
 export const SOUNDS: Record<SoundId, SoundDef> = SOUND_TABLE;

@@ -254,6 +254,30 @@ export const TEXT = {
     contact: 'CONTACT: {pilot} · {hull}',
     unknownPilot: 'UNKNOWN',
     unknownHull: 'UNKNOWN HULL',
+    /**
+     * Beside the contact line, in a fight against another player only (never a ghost or an NPC):
+     * the enemy's challenge or insult, one drawn at random for each such fight. Each types in a character at a time
+     * through the room left before their hull (`ominousRoom` in fightLayout.ts), scrolling on once it fills it: about
+     * 34 characters beside an unidentified pilot on a Corvette, 30 on an Interdictor, 18 beside the longest callsign.
+     */
+    ominous: [
+      'Going somewhere?',
+      'Wrong jump, pilot.',
+      "I've been waiting for you.",
+      'This is as far as you go.',
+      'You should have stayed docked.',
+      'Nice ship. Shame about the pilot.',
+      "I'll make this quick.",
+      "Nobody's coming for you.",
+      'This sector is mine.',
+      "Last jump you'll ever make.",
+      'Lost, little ship?',
+      'Nothing personal.',
+      "Don't bother calling for help.",
+      "Hold still. This won't take long.",
+      'Pray your hull holds.',
+      'Smile for my targeting computer.',
+    ],
     hull: 'HULL',
     hp: '{hp}/{max}',
     threat: 'THREAT',

@@ -38,6 +38,7 @@ import { ghosts } from './ghosts';
 import { GuidedFight } from './guidedFight';
 import { drawInspector } from './inspector';
 import { LocalController, type Pending } from './LocalController';
+import { Ominous } from './ominous';
 import { cyclePalette, P } from './palette';
 import type { RemoteFight } from './pvp';
 import { drawResultBox } from './resultBox';
@@ -108,6 +109,8 @@ export class EncounterScene extends Phaser.Scene {
   private outcome: RunOutcome | null = null; // what the fight just ended did to the run
   /** The bridge as a fight opens, the battle song once it heats up. */
   private readonly music = new FightMusic(sfx);
+  /** The sting and the enemy's typed line, in a fight against another player. */
+  private readonly ominous = new Ominous(sfx);
   private lastHit: CardId | null = null; // the card whose hit last took your hull this fight: what destroyed you, if you were
   private resultBox: Rect | null = null; // where the result box is, set by each render that draws it
   private tutorial: TutorialData | null = null;
@@ -215,6 +218,7 @@ export class EncounterScene extends Phaser.Scene {
     this.details.hide();
     this.lastHit = null;
     this.music.start();
+    this.ominous.reset();
     this.draft.reset();
     this.resetViewport();
     this.guided?.destroy();
@@ -336,7 +340,10 @@ export class EncounterScene extends Phaser.Scene {
         if (this.pending && this.promptSeq === msg.seq) this.timeUp();
         continue;
       }
-      if (!last) this.run = startLive(this.run!); // the fight has begun: it is the run's next encounter
+      if (!last) {
+        this.run = startLive(this.run!); // the fight has begun: it is the run's next encounter
+        this.ominous.player(this.time.now);
+      }
       last = msg.view;
       if (msg.t === 'prompt') {
         this.promptSeq = msg.seq;
@@ -583,6 +590,7 @@ export class EncounterScene extends Phaser.Scene {
     this.shots.update(now, this.view?.turn ?? -1);
     this.table.update(now);
     this.sensorStatic.update(now);
+    if (this.ominous.update(now)) this.render();
     if (this.pending && roundIsUp(this.clock, now)) this.timeUp();
     else this.timer.draw(this.clock.ends, now);
   }
@@ -629,6 +637,7 @@ export class EncounterScene extends Phaser.Scene {
     this.bands.draw(this.layer, v.range);
     drawTheirSide(this, this.layer, v, this.fc ?? asItStands(v), {
       static: this.sensorStatic,
+      ominous: this.ominous.started ? (line, room) => this.ominous.place(line, room, this.time.now) : null,
       spot: (id, area, card) => {
         if (!this.inspecting) this.details.spot(id, area, card, other(v.side));
       },

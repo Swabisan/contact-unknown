@@ -89,6 +89,17 @@ export function theirHandRow(count: number): Rect {
 /** Their energy pips, right of their hand, under their label. */
 export const THEIR_ENERGY: Rect = { x: 690, y: 370, w: 100, h: 22 };
 
+/** The contact line, top left of the viewport: who they are and their hull class, `size` px. */
+export const CONTACT = { x: 24, y: 16, size: 16 };
+
+/** The enemy's ominous line after the contact line, against another player: `size` px, `gap` after the contact line and before their hull. */
+export const OMINOUS = { size: 12, gap: 12 };
+
+/** How many characters of the ominous line show at once: as many as fit from `x`, where it starts, to a gap before their hull, at `charW` px each. */
+export function ominousRoom(x: number, charW: number): number {
+  return Math.max(1, Math.floor((AREA.theirHull.x - OMINOUS.gap - x) / charW));
+}
+
 /** The sensors' line under the contact's name: your reveal level and what it shows. */
 export const SENSORS: Rect = { x: 24, y: 40, w: 420, h: 16 };
 
