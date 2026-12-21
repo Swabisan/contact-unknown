@@ -38,6 +38,9 @@ export const SET = [
   ['disengage-7', `--seed 7 --keys d --turns 1 --during ${D}`],
   ['redraw-7', `--seed 7 --keys r --turns 1,2 --during ${D}`],
   ['thrust-out-1', `--seed 1 --keys q,1 --turns 1,2 --during ${D}`],
+  ['enter-7', '--seed 7 --keys Enter --turns 1,2'], // Enter acts on the focus, your first card at each prompt
+  ['mute-7', '--seed 7 --keys m --turns 1,2'], // the log's key line reads the sound off, then on
+  ['help-7', '--seed 7 --keys h --turns 1'], // the how-to-play panel over the fight
   // The pointer: band labels, a card's lift, and card details wherever a card shows.
   ['point-band-7', `--seed 7 --turns 1,2 --point ${POINT.band}`],
   ['point-card-7', `--seed 7 --turns 1,2 --point ${POINT.card}`],
