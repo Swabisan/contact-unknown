@@ -10,6 +10,8 @@ merged: 2026-12-21
 
 **From:** slice 24's For main (the owner: "something ominous like 'Something feels off about this ship', perhaps that's achieved by the existing tells, so it's a potential candidate for AB testing").
 
+
+**As merged:** the owner dropped the A/B test in review (2026-12-21: "treat this slice as a normal feature, ominous always"). The cue always plays in a fight against another player; the title and Done-when below are the slice as first drafted.
 ## Goal
 Live players arrive with their run's hull and a human's play, so they are often the hardest fights. The owner wants to try saying so, and to compare that with saying nothing, in a playtest.
 
