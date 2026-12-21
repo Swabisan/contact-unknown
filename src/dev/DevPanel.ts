@@ -20,7 +20,7 @@ export function mountDevPanel(boot: () => Phaser.Game) {
     game?.scene.getScenes(true)[0]?.scene.start('encounter', {});
   };
   // Each tab applies its unsaved changes as it is made, so they are in before the game starts.
-  const tabs = [numbersTab(restart), wordsTab()];
+  const tabs = [numbersTab(restart), wordsTab(() => game)];
   game = boot();
 
   const tabButtons = tabs.map((tab, i) => button(tab.name, () => show(i)));
