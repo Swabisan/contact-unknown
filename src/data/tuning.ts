@@ -352,12 +352,18 @@ export const GHOSTS = {
   from: 2, // the first encounter number whose contact may be a ghost
   share: 0.5, // from then on, the chance a contact is a ghost, when the run has one at hand
   timeoutMs: 3000, // the client gives up on the server after this long and plays on without it
+  uploadFrom: 2, // the encounter a run must reach before it sends its build, so a run lost in its first fight doesn't add its fresh deck
+  callsignMax: 16, // characters in a callsign, spaces included: as many as fit the title's field
   server: {
     cap: 500, // builds the server keeps; past this, the oldest goes first
     handOut: 4, // builds it hands out at a time, those whose run reached nearest the encounter asked about first
     maxBody: 4096, // bytes: it refuses a longer request body
     maxCards: 40, // it refuses a longer deck
     maxReached: 999, // and an encounter number past this
+    uploads: {
+      max: 10, // builds one address may send in windowMs; past that, it refuses the rest until the oldest is windowMs old
+      windowMs: 600000, // ten minutes
+    },
   },
 };
 
@@ -488,6 +494,7 @@ export const UI_TIMING = {
   screens: {
     fadeMs: 250, // a screen fading in from the page color
     inputDelayMs: 350, // a new screen ignores keys and clicks this long, so a press meant for the last screen doesn't choose on this one
+    caretBlinkMs: 530, // the caret in a text field you are typing in shows this long, then hides this long
   },
   // Cards moving (src/client/cardTable.ts): dealt into your hand, lifting, flying to the
   // face-off in the middle of the viewport, and theirs turning face-up there at the reveal.

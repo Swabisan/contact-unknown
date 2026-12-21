@@ -4,12 +4,14 @@
  * - PORT: the port it listens on (8787).
  * - GHOSTS_FILE: the JSON file it keeps builds in (ghosts.json); nothing is written until a build is stored.
  * - GHOSTS_ORIGINS: comma-separated origins, besides the itch.io embed and local ports, that may call it.
+ * - GHOSTS_ADDRESS_HEADER: behind a proxy, the header it writes the caller's address in (X-Forwarded-For),
+ *   which the upload limit counts by. Without it, the limit counts by the connection's own address.
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import process from 'node:process';
 import { GHOSTS } from '../data/tuning';
-import { handle, loadStore, saveStore } from './ghostServer';
+import { forwardedAddress, handle, loadStore, saveStore, UploadLimit } from './ghostServer';
 import { Lobby } from './lobby';
 import { attachPvp } from './pvpSocket';
 
@@ -22,6 +24,8 @@ const origins = (process.env.GHOSTS_ORIGINS ?? '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
+const addressHeader = process.env.GHOSTS_ADDRESS_HEADER?.trim().toLowerCase() || null;
+const uploads = new UploadLimit();
 
 let store = loadStore(existsSync(file) ? readFileSync(file, 'utf8') : null);
 
@@ -47,9 +51,10 @@ const server = createServer((req, res) => {
   req.on('error', () => res.destroy());
   req.on('end', () => {
     const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    const address = addressHeader ? forwardedAddress(req.headers[addressHeader]) : (req.socket.remoteAddress ?? '');
     let out: ReturnType<typeof handle>;
     try {
-      out = handle({ method: req.method ?? 'GET', url: req.url ?? '/', origin, body, tooBig }, store, { origins, rng: Math.random });
+      out = handle({ method: req.method ?? 'GET', url: req.url ?? '/', origin, body, tooBig, address }, store, { origins, rng: Math.random, uploads });
     } catch (err) {
       // No request may stop the server: answer this one with an error and serve the next.
       console.error(`ghost server: ${(err as Error).message}`);

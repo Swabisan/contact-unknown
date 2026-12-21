@@ -4,7 +4,18 @@ import { GHOSTS, HULLS, type HullClassId } from '../src/data/tuning';
 import { callsigns, checkGhost, type GhostBuild } from '../src/rules/ghost';
 import { mulberry32 } from '../src/rules/rng';
 import { newRun } from '../src/rules/run';
-import { addGhost, handle, loadStore, nearest, saveStore, type GhostRequest, type GhostStore } from '../src/server/ghostServer';
+import {
+  addGhost,
+  addressKey,
+  forwardedAddress,
+  handle,
+  loadStore,
+  nearest,
+  saveStore,
+  UploadLimit,
+  type GhostRequest,
+  type GhostStore,
+} from '../src/server/ghostServer';
 import { seedGhosts } from '../src/server/seeds';
 
 const ITCH = 'https://html-classic.itch.zone';
@@ -36,7 +47,9 @@ describe('storing a build', () => {
     const cases: [string | object, number, string][] = [
       ['{"callsign":', 400, 'notJson'],
       [[g], 400, 'notAnObject'],
-      [{ ...g, callsign: 'Free Text Here' }, 400, 'callsign'],
+      [{ ...g, callsign: 'Free Text Here!' }, 400, 'callsign'],
+      [{ ...g, callsign: 'Shit Hawk' }, 400, 'callsign'],
+      [{ ...g, reached: GHOSTS.uploadFrom - 1 }, 400, 'tooSoon'],
       [{ ...g, hullClass: 'dreadnought' }, 400, 'hullClass'],
       [{ ...g, cards: [...g.cards, 'deathRay'] }, 400, 'unknownCard'],
       [{ ...g, cards: g.cards.filter((c) => c !== HULLS[g.hullClass].core[0]) }, 400, 'core'],
@@ -59,6 +72,73 @@ describe('storing a build', () => {
     const pad = GHOSTS.server.maxBody - JSON.stringify(g).length; // ASCII up to the limit fits
     expect(post(JSON.stringify(g) + ' '.repeat(pad)).response.status).toBe(201);
     expect(post(JSON.stringify(g) + ' '.repeat(pad - 1) + 'é').response.status).toBe(413); // 'é' is two bytes
+  });
+});
+
+describe('the upload limit', () => {
+  /** A limit on a clock the test moves, and a POST through it from `address`. */
+  function limited() {
+    const clock = { t: 0 };
+    const uploads = new UploadLimit(() => clock.t);
+    const send = (address: string, body: unknown = build(1)) =>
+      handle({ method: 'POST', url: '/ghosts', body: JSON.stringify(body), address }, empty(), { ...options, uploads }).response.status;
+    return { clock, uploads, send };
+  }
+  const { max, windowMs } = GHOSTS.server.uploads;
+
+  it(`takes ${max} uploads from an address in ${windowMs} ms, refuses the next, and takes one again once the oldest is that old`, () => {
+    const { clock, send } = limited();
+    for (let i = 0; i < max; i++) {
+      expect(send('203.0.113.5'), `upload ${i + 1}`).toBe(201);
+      clock.t += 1000;
+    }
+    expect(send('203.0.113.5')).toBe(429);
+    expect(send('203.0.113.6')).toBe(201); // another address counts on its own
+    clock.t = windowMs - 1;
+    expect(send('203.0.113.5')).toBe(429);
+    clock.t = windowMs;
+    expect(send('203.0.113.5')).toBe(201);
+    expect(send('203.0.113.5')).toBe(429);
+  });
+
+  it('counts refused uploads too, so junk is no way round it, and answers before reading the body', () => {
+    const { send } = limited();
+    for (let i = 0; i < max; i++) expect(send('198.51.100.7', 'junk')).toBe(400);
+    expect(send('198.51.100.7')).toBe(429);
+    expect(send('198.51.100.7', 'x'.repeat(GHOSTS.server.maxBody + 1))).toBe(429); // not 413: the body is never read
+  });
+
+  it('forgets an address once its uploads are all older than the window, and never stores one with a build', () => {
+    const { clock, uploads, send } = limited();
+    send('203.0.113.5');
+    send('2001:db8::1');
+    expect(uploads.size).toBe(2);
+    clock.t = windowMs;
+    send('198.51.100.7');
+    expect(uploads.size).toBe(1);
+    const stored = handle({ method: 'POST', url: '/ghosts', body: JSON.stringify(build(2)), address: '203.0.113.9' }, empty(), { ...options, uploads }).store!;
+    expect(saveStore(stored)).not.toContain('203.0.113.9');
+  });
+
+  it('counts an IPv4 address written as IPv6 as itself, and an IPv6 one by its first 64 bits', () => {
+    expect(addressKey('::ffff:203.0.113.5')).toBe('203.0.113.5');
+    expect(addressKey('203.0.113.5')).toBe('203.0.113.5');
+    expect(addressKey('2001:db8:aa:bb:1:2:3:4')).toBe('2001:db8:aa:bb');
+    expect(addressKey('2001:0DB8:00aa:00bb::9')).toBe('2001:db8:aa:bb');
+    expect(addressKey('2001:db8::1')).toBe('2001:db8:0:0');
+    expect(addressKey('fe80::1%eth0')).toBe('fe80:0:0:0');
+    expect(addressKey('::1')).toBe('0:0:0:0');
+    const { send } = limited();
+    for (let i = 0; i < max; i++) send(`2001:db8:aa:bb::${i + 1}`);
+    expect(send('2001:db8:aa:bb:ffff::1')).toBe(429);
+    expect(send('2001:db8:aa:bc::1')).toBe(201);
+  });
+
+  it('behind a proxy, reads the address the proxy wrote last in its header', () => {
+    expect(forwardedAddress('203.0.113.5')).toBe('203.0.113.5');
+    expect(forwardedAddress('10.0.0.1, 203.0.113.5')).toBe('203.0.113.5');
+    expect(forwardedAddress(['10.0.0.1', '203.0.113.5 '])).toBe('203.0.113.5');
+    expect(forwardedAddress(undefined)).toBe('');
   });
 });
 
@@ -162,7 +242,9 @@ describe('the store', () => {
   it('saves as JSON and loads back the same, dropping builds the rules no longer allow', () => {
     const store: GhostStore = { ghosts: [build(1), build(2)] };
     expect(loadStore(saveStore(store))).toEqual(store);
-    const stale = JSON.stringify({ ghosts: [build(1), { ...build(2), cards: ['retiredCard'] }, { ...build(3), callsign: 'Old Words' }] });
+    const stale = JSON.stringify({
+      ghosts: [build(1), { ...build(2), cards: ['retiredCard'] }, { ...build(3), callsign: 'Old-Words' }, build(4, GHOSTS.uploadFrom - 1)],
+    });
     expect(loadStore(stale).ghosts).toEqual([build(1)]);
   });
 

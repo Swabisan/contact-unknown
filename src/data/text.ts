@@ -38,6 +38,21 @@ export const TEXT = {
     callsignNote: 'When a run ends, your ship and deck fly on under this name, and other players may meet them.',
     /** The button that rolls another callsign: about 20 characters fit it. */
     reroll: 'NEW CALLSIGN  C',
+    /** On CALLSIGN's line, at its right end: E, or a click or tap on the field, lets you type your own. About 45 characters. */
+    callsignEdit: 'Select or press E to type your own',
+    /** Under your callsign while you type it, in place of callsignNote: one line, about 60 characters. */
+    callsignTyping: 'Enter to save · Esc to cancel',
+    /** Under your callsign while you type it, when what you typed can't be kept: one line each, about 60 characters. */
+    callsignRefused: {
+      /** Enter with nothing typed. */
+      empty: 'You ain\'t a nobody.',
+      /** A key past the length cap. {max}: the most characters a callsign holds. */
+      long: 'Keep it to {max} characters.',
+      /** A key that is no letter, digit or space. */
+      chars: 'Letters, numbers and spaces only.',
+      /** What you typed holds a blocked word (src/data/blockedWords.ts). */
+      word: "Contains a restricted word. Pick another.",
+    },
     /** The button that opens the guided first fight, and its key in the footer, after `footer`. */
     tutorial: 'TUTORIAL  T',
     footerTutorial: 'T plays the tutorial',
@@ -52,8 +67,9 @@ export const TEXT = {
   },
 
   /**
-   * Callsigns: a word from each list joined by `format`, so there is no free text to moderate. The server
-   * takes only callsigns these lists make, so changing a word retires its stored builds. About 30 characters fit.
+   * Rolled callsigns: a word from each list joined by `format`, your callsign until you type your own,
+   * and C rolls another. Each must pass checkCallsign (src/rules/callsign.ts): GHOSTS.callsignMax
+   * characters at most, letters, digits and spaces, no blocked word.
    */
   callsign: {
     format: '{first} {second}',

@@ -4,6 +4,8 @@ declare module 'node:http' {
     method?: string;
     url?: string;
     headers: Record<string, string | string[] | undefined>;
+    /** The connection it came on; its address is undefined once the connection is gone. */
+    socket: { remoteAddress?: string };
     setEncoding(encoding: 'utf8'): void;
     on(event: 'data', listener: (chunk: string) => void): void;
     on(event: 'end', listener: () => void): void;

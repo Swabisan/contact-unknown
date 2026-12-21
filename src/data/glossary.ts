@@ -229,6 +229,7 @@ export const KEEP: Kept[] = [
   { path: 'help.steps.weapons', word: 'attack', why: "the weapons step's name, ATTACK" },
   { path: 'ship.launch', word: 'launch', why: 'launching your ship, not firing' },
   { path: 'ship.footer', word: 'launches', why: 'launching your ship, not firing' },
+  { path: 'title.callsignTyping', word: 'cancel', why: 'leaving the callsign field, not shooting a missile down' },
 ];
 
 /** Sentences still waiting to lose a retired word. The test fails once a word here is gone, so the list only shrinks. */

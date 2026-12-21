@@ -246,7 +246,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
   }
 
   /** An overlay (the how-to-play panel, the credits) is open over this screen: it takes the keys. */
-  private covered() {
+  protected covered() {
     return OVERLAYS.some((key) => key !== this.scene.key && this.scene.isActive(key));
   }
 
