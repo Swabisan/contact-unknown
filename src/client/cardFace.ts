@@ -28,6 +28,12 @@ export interface FaceLook {
   side?: string;
 }
 
+/**
+ * A mini card's bottom line, in pixels: the kind glyph's middle from the left, then where a non-weapon's
+ * type starts, and a weapon's band (its dashed box clear of the glyph); the flight badge's middle from the right.
+ */
+const MINI = { glyph: 10, type: 19, band: 21, badge: 11 };
+
 /** Whether a card works at a band: every weapon does, Tackle only where it reaches, other cards anywhere. */
 const reaches = (c: CardDef, r: RangeIndex) => rangesOf(c).length === 0 || firesAt(c, r);
 
@@ -107,12 +113,12 @@ export function drawMiniCard(scene: Phaser.Scene, into: Container, id: CardId, x
   if (kind) addRect(scene, into, x + 1, y + 1, w - 2, 2, hex(kind));
   addText(scene, into, x + 5, y + 4, c.name, 12, P.bright, w - 10);
   const cy = y + h - 11;
-  const glyph = cardGlyph(addGraphics(scene, into), id, x + 10, cy, P.enemy);
+  const glyph = cardGlyph(addGraphics(scene, into), id, x + MINI.glyph, cy, P.enemy);
   if (c.type === 'weapon') {
-    bandPair(scene, into, c, range, x + 19, cy, moved);
-    timeBadge(scene, into, x + w - 11, cy, flightOf(c, range), kind!);
+    bandPair(scene, into, c, range, x + MINI.band, cy, moved);
+    timeBadge(scene, into, x + w - MINI.badge, cy, flightOf(c, range), kind!);
   } else {
-    addText(scene, into, glyph ? x + 19 : x + 5, cy, TEXT.types[c.type].toUpperCase(), 12, reaches(c, range) ? P.dim : P.off).setOrigin(0, 0.5);
+    addText(scene, into, glyph ? x + MINI.type : x + 5, cy, TEXT.types[c.type].toUpperCase(), 12, reaches(c, range) ? P.dim : P.off).setOrigin(0, 0.5);
   }
 }
 
