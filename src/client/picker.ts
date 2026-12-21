@@ -9,6 +9,7 @@ import { countCards } from '../rules/view';
 import { fill } from '../rules/words';
 import { cardGlyph, kindColor } from './cardList';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
+import type { Rect } from './geometry';
 import { cardHeight, HAND, hoverArea } from './handLayout';
 import { approach } from './motion';
 import { hex, mix, P } from './palette';
@@ -54,8 +55,8 @@ export abstract class PickScreen<D extends object> extends Screen<D> {
     this.liftRow(this.game.loop.delta);
   }
 
-  /** Each card as a panel side by side across `area`, all as tall as the tallest; `take` gets the card taken. Returns their bottom. */
-  protected panelRow(cards: readonly CardId[], area: { x: number; y: number; w: number }, tag: string, note: (id: CardId) => string, take: (id: CardId) => void): number {
+  /** Each card as a panel side by side across `area`, all as tall as the tallest; `take` gets the card taken. Returns where the row is. */
+  protected panelRow(cards: readonly CardId[], area: { x: number; y: number; w: number }, tag: string, note: (id: CardId) => string, take: (id: CardId) => void): Rect {
     this.choices = [...cards];
     this.take = take;
     const n = cards.length;
@@ -79,7 +80,7 @@ export abstract class PickScreen<D extends object> extends Screen<D> {
       });
     });
     this.liftRow(0);
-    return area.y + h;
+    return { x: left, y: area.y, w: n * w + ROW.gap * (n - 1), h };
   }
 
   /** Eases each panel in the row toward its height, as a card in your hand lifts: the one pointed at, or with none, the focused one. */

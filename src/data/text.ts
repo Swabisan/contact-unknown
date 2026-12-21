@@ -572,6 +572,8 @@ export const TEXT = {
     pick: 'PICK A CARD',
     footer: '1–9 or arrows pick · Space or a second click takes{leave}',
     footerLeave: ' · Esc leaves it',
+    /** Over the cards on offer, lit as the tutorial lights a part of the screen, the first time loot opens. */
+    pointAt: '[write: these cards are from its wreck: pick one to add it to your deck]',
   },
 
   jump: {

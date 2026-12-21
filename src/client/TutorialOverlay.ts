@@ -6,11 +6,11 @@ import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
 import { CARDS, UI_TIMING } from '../data/tuning';
 import { fill } from '../rules/words';
-import { wave } from './motion';
 import { hex, mix, P } from './palette';
-import { outside, type Rect } from './geometry';
+import type { Rect } from './geometry';
+import { breathe, dimAround, frameSpots, lit, placeBox, SPOTLIGHT } from './spotlight';
 import { stepCard, stepTarget, type Guide, type Target } from './tutorialGuide';
-import { addRect, addText, SCREEN } from './ui';
+import { addRect, addText } from './ui';
 
 /** What the overlay needs from the fight screen. */
 export interface GuideStage {
@@ -20,8 +20,8 @@ export interface GuideStage {
   slots: { band: string; to: string; hand: number; energy: number; max: number; toll: number; hp: number | string };
 }
 
-/** The overlay's depth and dim; the spot's padding; the sentence box's width, gap from the spot and screen margin. */
-const LOOK = { depth: 6, dim: 0.76, pad: 6, w: 400, gap: 14, margin: 8, inner: 14 };
+/** How far over the fight screen the overlay draws. */
+const DEPTH = 6;
 
 type Container = Phaser.GameObjects.Container;
 
@@ -37,7 +37,7 @@ export class TutorialOverlay {
     private readonly guide: Guide,
     private readonly leave: () => void,
   ) {
-    this.root = scene.add.container(0, 0).setDepth(LOOK.depth).setVisible(false);
+    this.root = scene.add.container(0, 0).setDepth(DEPTH).setVisible(false);
   }
 
   /** Draw the step showing now, or nothing between steps. */
@@ -65,16 +65,11 @@ export class TutorialOverlay {
     // The parts it lights: its target, then any it lights beside it. The sentence's box goes by the first.
     const spots = [stepTarget(s), ...(s.also ?? [])]
       .flatMap((t) => (t === 'none' ? [] : [stage.area(t)]))
-      .flatMap((r) => (r ? [{ x: r.x - LOOK.pad, y: r.y - LOOK.pad, w: r.w + 2 * LOOK.pad, h: r.h + 2 * LOOK.pad }] : []));
+      .flatMap((r) => (r ? [lit(r)] : []));
     const spot = spots[0] ?? null;
     const goesOn = s.go.do === 'next' || s.go.do === 'start';
     this.dim(spots, goesOn);
-    if (spots.length) {
-      this.frame = this.scene.add.graphics();
-      this.frame.lineStyle(2, hex(P.bright));
-      for (const r of spots) this.frame.strokeRoundedRect(r.x, r.y, r.w, r.h, 6);
-      this.root.add(this.frame);
-    }
+    if (spots.length) this.frame = frameSpots(this.scene, this.root, spots);
 
     // The sentence's box: which step, the way out, the sentence, and what goes on.
     const card = stepCard(s);
@@ -83,8 +78,8 @@ export class TutorialOverlay {
     const shake = this.scene.add.container(0, 0);
     box.add(shake);
     this.root.add(box);
-    const w = LOOK.w;
-    const x0 = LOOK.inner;
+    const w = SPOTLIGHT.w;
+    const x0 = SPOTLIGHT.inner;
     const text = (x: number, y: number, str: string, size: number, color: string, wrap?: number) => addText(this.scene, shake, x, y, str, size, color, wrap);
     text(x0, 10, fill(TEXT.tutorial.counter, { n: g.index + 1, total: g.steps.length }), 12, P.dim);
     const out = text(0, 10, TEXT.tutorial.leave, 12, P.dim, w - 2 * x0 - 60);
@@ -116,7 +111,7 @@ export class TutorialOverlay {
     shake.sendToBack(back);
     back.setInteractive();
     back.on('pointerdown', () => queueMicrotask(() => this.click()));
-    const at = this.place(spot, w, y);
+    const at = placeBox(spot, w, y);
     box.setPosition(at.x, at.y);
     if (nudged) {
       this.scene.tweens.add({ targets: shake, x: { from: -7, to: 7 }, duration: UI_TIMING.tutorial.nudgeMs / 4, yoyo: true, repeat: 1, onComplete: () => shake.setX(0) });
@@ -125,7 +120,7 @@ export class TutorialOverlay {
 
   /** Every frame: the frame round the spot breathes. */
   update(now: number) {
-    this.frame?.setAlpha(0.45 + 0.55 * wave(now, UI_TIMING.tutorial.spotPulseMs));
+    if (this.frame) breathe(this.frame, now);
   }
 
   /** Gone with the fight screen. */
@@ -141,36 +136,12 @@ export class TutorialOverlay {
 
   /** Dims everything but the spots. When the step only asks to go on, the spots take clicks too, so nothing acts under them. */
   private dim(spots: Rect[], goesOn: boolean) {
-    for (const p of outside(spots, SCREEN.w, SCREEN.h)) {
-      if (p.w <= 0 || p.h <= 0) continue;
-      const r = addRect(this.scene, this.root, p.x, p.y, p.w, p.h, hex(P.page), undefined, 1, LOOK.dim);
-      r.setInteractive();
-      r.on('pointerdown', () => queueMicrotask(() => this.click()));
-    }
+    dimAround(this.scene, this.root, spots, () => this.click());
     if (!goesOn) return;
     for (const spot of spots) {
       const r = addRect(this.scene, this.root, spot.x, spot.y, spot.w, spot.h, 0, undefined, 1, 0.001);
       r.setInteractive();
       r.on('pointerdown', () => queueMicrotask(() => this.click()));
     }
-  }
-
-  /** Where the sentence's box goes: below the spot, else above, right or left of it, inside the screen; centered with no spot. */
-  private place(spot: Rect | null, w: number, h: number): { x: number; y: number } {
-    const { w: W, h: H } = SCREEN;
-    const m = LOOK.margin;
-    const clampX = (x: number) => Math.max(m, Math.min(W - m - w, x));
-    const clampY = (y: number) => Math.max(m, Math.min(H - m - h, y));
-    if (!spot) return { x: (W - w) / 2, y: (H - h) / 2 };
-    const cx = spot.x + spot.w / 2;
-    const gap = LOOK.gap;
-    const tries = [
-      { x: clampX(cx - w / 2), y: spot.y + spot.h + gap },
-      { x: clampX(cx - w / 2), y: spot.y - gap - h },
-      { x: spot.x + spot.w + gap, y: clampY(spot.y) },
-      { x: spot.x - gap - w, y: clampY(spot.y) },
-    ];
-    const fits = (p: { x: number; y: number }) => p.x >= m && p.y >= m && p.x + w <= W - m && p.y + h <= H - m;
-    return tries.find(fits) ?? { x: clampX(cx - w / 2), y: clampY(spot.y + spot.h - h - gap) };
   }
 }

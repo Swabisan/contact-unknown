@@ -7,7 +7,7 @@ import { GHOSTS, PVP, RUN, type CardId, type HullClassId } from '../data/tuning'
 import { entryFor } from '../rules/pvp';
 import { banked, extract, newRun, shipChoices, takeLoot, type Banked, type Run, type RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
-import { firstLaunch, loadBanked, loadCallsign, loadLastClass, newCallsign, saveBanked, saveLastClass, saveTutorial } from './bankedStore';
+import { firstLaunch, loadBanked, loadCallsign, loadLastClass, loadLootPointed, newCallsign, saveBanked, saveLastClass, saveLootPointed, saveTutorial } from './bankedStore';
 import type { DestroyedData } from './DestroyedScene';
 import type { EncounterData, TutorialData } from './EncounterScene';
 import { ghosts } from './ghosts';
@@ -124,7 +124,10 @@ export function afterFight(run: Run, outcome: RunOutcome, end: FightEnd): Next {
 }
 
 function lootScreen(run: Run, said: string, end: FightEnd): Next {
+  const pointAtCards = !loadLootPointed();
+  if (pointAtCards) saveLootPointed();
   const data: LootData = {
+    pointAtCards,
     enemy: end.enemy,
     cards: run.loot ?? [],
     deck: run.build.cards,
