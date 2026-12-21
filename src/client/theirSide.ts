@@ -27,7 +27,7 @@ const F = TEXT.fight;
 export interface TheirSideHost {
   /** The patches of static over what your sensors can't show yet. */
   static: SensorStatic;
-  /** Variant B's line beside the contact (PVP.ominous, in a fight against another player), once it has started: it takes the line drawn, to type its words in. */
+  /** Variant B's line beside the contact (PVP.ominous, in a fight against another player), once it has started: it takes the line drawn empty, to type its words in. */
   ominous: ((line: Phaser.GameObjects.Text) => void) | null;
   /** One of their cards, shown here: it shows its details on hover, and focus reaches it. */
   spot(id: string, area: Rect, card: CardId): void;
@@ -65,8 +65,8 @@ function drawContact(c: Ctx) {
   const contact = { pilot: e.pilot ? pilotTag(e.pilot) : F.unknownPilot, hull: hull ? hull.name.toUpperCase() : F.unknownHull };
   const named = label(c, CONTACT.x, CONTACT.y, fill(F.contact, contact), CONTACT.size, P.enemy);
   if (c.host.ominous) {
-    // Smaller, on the contact line's baseline, after a gap; set whole to measure it, then the cue writes what shows.
-    const line = label(c, named.x + named.width + OMINOUS.gap, 0, F.ominous, OMINOUS.size, P.enemy);
+    // Smaller, on the contact line's baseline, after a gap; the cue writes in what shows. An empty line is a line high.
+    const line = label(c, named.x + named.width + OMINOUS.gap, 0, '', OMINOUS.size, P.enemy);
     line.setY(named.y + named.height - line.height);
     c.host.ominous(line);
   }

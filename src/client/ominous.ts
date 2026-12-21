@@ -1,7 +1,7 @@
 /**
- * Variant B of the playtest (PVP.ominous): a fight against another player plays a sting and types a line
- * beside the contact, like dialogue, a beat after the fight first shows. Every other fight gets neither,
- * ghosts included, since only another player interdicts the jump. No Phaser, so tests run it.
+ * Variant B of the playtest (PVP.ominous): a fight against another player plays a sting and types the enemy's
+ * challenge or insult beside the contact, like dialogue, a beat after the fight first shows. Every other
+ * fight gets neither, ghosts included, since only another player interdicts the jump. No Phaser, so tests run it.
  */
 import { TEXT } from '../data/text';
 import { PVP, UI_TIMING } from '../data/tuning';
@@ -42,12 +42,16 @@ export class Ominous {
   private due: number | null = null;
   /** When the line started; null until it has. */
   private from: number | null = null;
+  /** Which of TEXT.fight.ominous this fight's line is, drawn when the fight turns out to be against a player. */
+  private pick = 0;
   /** The line on screen, as the latest render drew it. */
   private line: Line | null = null;
 
+  /** `rand` draws each fight's line: Math.random in the game, since the fight's own random stream is the rules'. */
   constructor(
     private readonly sfx: Pick<Sfx, 'play'>,
     private readonly on: boolean,
+    private readonly rand: () => number = Math.random,
   ) {}
 
   /** The sting has played and the line has started: each render draws the line for the cue to write in. */
@@ -62,9 +66,11 @@ export class Ominous {
     this.line = null;
   }
 
-  /** The fight against another player first shows at `now`: with the variant on, the sting and line come a beat later, once. */
+  /** The fight against another player first shows at `now`: with the variant on, the sting and a line drawn from the list come a beat later, once. */
   player(now: number) {
-    if (this.on && this.due === null && this.from === null) this.due = now + UI_TIMING.ominous.startMs;
+    if (!this.on || this.due !== null || this.from !== null) return;
+    this.due = now + UI_TIMING.ominous.startMs;
+    this.pick = Math.floor(this.rand() * TEXT.fight.ominous.length);
   }
 
   /** Every frame: plays the sting and starts the line once they are due, and writes the line's words. True on the frame it starts, for the screen to redraw. */
@@ -87,7 +93,7 @@ export class Ominous {
 
   private write(now: number) {
     if (!this.line || this.from === null) return;
-    const words = typedLine(TEXT.fight.ominous, OMINOUS.chars, now - this.from);
+    const words = typedLine(TEXT.fight.ominous[this.pick] ?? '', OMINOUS.chars, now - this.from);
     if (words !== this.line.text) this.line.setText(words);
   }
 }

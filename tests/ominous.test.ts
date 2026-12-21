@@ -7,11 +7,20 @@ import { Ominous, ominousOn, typedLine, type Line } from '../src/client/ominous'
 
 const { startMs, charMs, holdMs } = UI_TIMING.ominous;
 
-/** An Ominous with the variant `on`, the sounds it plays, and a line on screen for it to write in. */
-function make(on: boolean) {
+/** An Ominous with the variant `on` and the draw `rand`, the sounds it plays, and a line on screen for it to write in. */
+function make(on: boolean, rand = () => 0) {
   const played: string[] = [];
   const line: Line & { text: string } = { text: '', setText: (words) => (line.text = words) };
-  return { cue: new Ominous({ play: (id) => void played.push(id) }, on), played, line };
+  return { cue: new Ominous({ play: (id) => void played.push(id) }, on, rand), played, line };
+}
+
+/** The line a fight against another player starts with, `ms` into it, its line drawn by `rand`; '' once it has gone. */
+function lineAt(rand: number, ms: number): string {
+  const { cue, line } = make(true, () => rand);
+  cue.player(0);
+  cue.update(startMs);
+  cue.place(line, startMs + ms);
+  return line.text;
 }
 
 describe('variant B, the ominous cue', () => {
@@ -61,14 +70,23 @@ describe('variant B, the ominous cue', () => {
     expect(played).toEqual(['ominous']);
     // Each render hands it the line it drew, which it writes in at once, then each frame as the words move on.
     cue.place(line, 1000 + startMs + 2 * charMs);
-    expect(line.text).toBe(typedLine(TEXT.fight.ominous, OMINOUS.chars, 2 * charMs));
+    expect(line.text).toBe(typedLine(TEXT.fight.ominous[0], OMINOUS.chars, 2 * charMs));
     expect(cue.update(1000 + startMs + 3 * charMs)).toBe(false);
-    expect(line.text).toBe(typedLine(TEXT.fight.ominous, OMINOUS.chars, 3 * charMs));
+    expect(line.text).toBe(typedLine(TEXT.fight.ominous[0], OMINOUS.chars, 3 * charMs));
     // The fight goes on: the sting doesn't come back, even if the fight is told again.
     cue.player(99999);
     cue.update(999999);
     expect(played).toEqual(['ominous']);
     expect(line.text).toBe('');
+  });
+
+  it("draws each fight's line from the enemy's challenges and insults, every one of them reachable", () => {
+    const lines = TEXT.fight.ominous;
+    expect(lines.length).toBeGreaterThan(1);
+    const longest = Math.max(...lines.map((l) => l.length));
+    const whole = (k: number) => lineAt((k + 0.5) / lines.length, (longest - 1) * charMs);
+    lines.forEach((l, k) => expect(whole(k), l).toBe(l.slice(Math.max(0, l.length - OMINOUS.chars))));
+    expect(lineAt(0.999999, 0)).toBe(lines[lines.length - 1][0]);
   });
 
   it('says nothing in a fight not against another player (an NPC, or a ghost, which arrives at the ETA), nor in variant A', () => {

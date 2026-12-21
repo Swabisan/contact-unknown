@@ -433,7 +433,7 @@ export const UI_TIMING = {
   // With PVP.ominous on, a fight against another player: a sting, and a line beside the contact typed in like dialogue.
   ominous: {
     startMs: 2000, // the sting plays and the line starts this long after the fight first shows
-    charMs: 500, // a character types in this often; once the line fills its room it scrolls on, and at the end it scrolls out at the same pace
+    charMs: 200, // a character types in this often; once the line fills its room it scrolls on, and at the end it scrolls out at the same pace
     holdMs: 10000, // the line's last character holds this long before it scrolls out
   },
   effectGapMs: 140, // between one effect of a resolving turn and the next

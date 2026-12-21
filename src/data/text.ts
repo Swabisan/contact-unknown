@@ -240,10 +240,19 @@ export const TEXT = {
     unknownHull: 'UNKNOWN HULL',
     /**
      * Beside the contact line, with PVP.ominous on, in a fight against another player only (never a ghost or an NPC):
-     * a hunch that something is off about this ship, without saying who flies it. It types in a character at a time
+     * the enemy's challenge or insult, one drawn at random for each such fight. Each types in a character at a time
      * through a window of 20 characters (OMINOUS in fightLayout.ts), scrolling on once it fills, so it may run longer.
      */
-    ominous: 'I have a bad feeling...',
+    ominous: [
+      'Going somewhere?',
+      'Wrong jump, pilot.',
+      "I've been waiting for you.",
+      'This is as far as you go.',
+      'You should have stayed docked.',
+      'Nice ship. Shame about the pilot.',
+      "I'll make this quick.",
+      "Nobody's coming for you.",
+    ],
     hull: 'HULL',
     hp: '{hp}/{max}',
     threat: 'THREAT',
