@@ -39,19 +39,19 @@ export const TEXT = {
     /** The button that rolls another callsign: about 20 characters fit it. */
     reroll: 'NEW CALLSIGN  C',
     /** On CALLSIGN's line, at its right end: E, or a click or tap on the field, lets you type your own. About 45 characters. */
-    callsignEdit: 'Click or press E to type your own',
+    callsignEdit: 'Select or press E to type your own',
     /** Under your callsign while you type it, in place of callsignNote: one line, about 60 characters. */
-    callsignTyping: 'Enter keeps it · Esc puts the old one back',
+    callsignTyping: 'Enter to save · Esc to cancel',
     /** Under your callsign while you type it, when what you typed can't be kept: one line each, about 60 characters. */
     callsignRefused: {
       /** Enter with nothing typed. */
-      empty: 'Type a callsign first.',
+      empty: 'You ain\'t a nobody.',
       /** A key past the length cap. {max}: the most characters a callsign holds. */
       long: 'Keep it to {max} characters.',
       /** A key that is no letter, digit or space. */
       chars: 'Letters, numbers and spaces only.',
       /** What you typed holds a blocked word (src/data/blockedWords.ts). */
-      word: "You can't use that word. Pick another.",
+      word: "Contains a restricted word. Pick another.",
     },
     /** The button that opens the guided first fight, and its key in the footer, after `footer`. */
     tutorial: 'TUTORIAL  T',
