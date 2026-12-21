@@ -238,6 +238,12 @@ export const TEXT = {
     contact: 'CONTACT: {pilot} · {hull}',
     unknownPilot: 'UNKNOWN',
     unknownHull: 'UNKNOWN HULL',
+    /**
+     * Beside the contact line, with PVP.ominous on, in a fight against another player only (never a ghost or an NPC):
+     * a hunch that something is off about this ship, without saying who flies it. About 20 characters fit beside
+     * the longest contact line (a callsign named at Close, on an Interdictor), 30 before Close names the pilot.
+     */
+    ominous: '[write: a hunch about this ship]',
     hull: 'HULL',
     hp: '{hp}/{max}',
     threat: 'THREAT',

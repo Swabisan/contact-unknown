@@ -27,6 +27,8 @@ const F = TEXT.fight;
 export interface TheirSideHost {
   /** The patches of static over what your sensors can't show yet. */
   static: SensorStatic;
+  /** Variant B's line shows beside the contact (PVP.ominous, in a fight against another player). */
+  ominous: boolean;
   /** One of their cards, shown here: it shows its details on hover, and focus reaches it. */
   spot(id: string, area: Rect, card: CardId): void;
 }
@@ -52,13 +54,21 @@ export function drawTheirSide(scene: Phaser.Scene, layer: Phaser.GameObjects.Con
 const label = (c: Ctx, x: number, y: number, s: string, size: number, color: string = P.text, wrap?: number) =>
   addText(c.scene, c.layer, x, y, s, size, color, wrap);
 
-/** Along the top: who it is, its hull, the threat, in the enemy's color from the first round; pink is for what sensors show. */
+/**
+ * Along the top: who it is (and in variant B, against another player, a hunch about it), its hull, the threat,
+ * in the enemy's color from the first round; pink is for what sensors show.
+ */
 function drawContact(c: Ctx) {
   const { v } = c;
   const e = v.enemy;
   const hull = e.hullClass ? HULLS[e.hullClass] : null;
   const contact = { pilot: e.pilot ? pilotTag(e.pilot) : F.unknownPilot, hull: hull ? hull.name.toUpperCase() : F.unknownHull };
-  label(c, 24, 16, fill(F.contact, contact), 16, P.enemy);
+  const named = label(c, 24, 16, fill(F.contact, contact), 16, P.enemy);
+  if (c.host.ominous) {
+    // Smaller, on the contact line's baseline, after a gap.
+    const line = label(c, named.x + named.width + 12, 0, F.ominous, 12, P.enemy);
+    line.setY(named.y + named.height - line.height);
+  }
   // Their hull is sensor information: static over the bar and its number until the sensors show it.
   const theirs = AREA.theirHull;
   label(c, theirs.x + 4, theirs.y + 6, F.hull, 13, P.dim);
