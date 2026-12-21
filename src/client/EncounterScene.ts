@@ -26,6 +26,7 @@ import { Choreography } from './choreography';
 import { devGhost } from './devGhost';
 import { Draft } from './draft';
 import { EnemyShip } from './enemyShip';
+import { listenKeys } from './fightKeys';
 import {
   AREA,
   BAND_Y,
@@ -180,12 +181,30 @@ export class EncounterScene extends Phaser.Scene {
       pinned: () => this.guided?.pinned ?? null,
     });
     this.timer = new RoundTimer(this);
-    const onKey = (ev: KeyboardEvent) => this.onKey(ev);
+    listenKeys(this, this.focus, {
+      helpOpen: () => this.scene.isActive('help'),
+      inspecting: () => this.inspecting,
+      watching: () => this.watch,
+      guide: (key) => this.guided?.key(key, this.inspecting) ?? false,
+      unlock: () => sfx.unlock(),
+      focusing: () => this.details.followFocus(),
+      render: () => this.render(),
+      acts: {
+        mute: () => this.toggleMute(),
+        palette: () => this.nextPalette(),
+        inspect: () => this.toggleInspector(),
+        help: () => this.openHelp(),
+        pick: (i) => this.toggleCard(i),
+        commit: () => this.primary(),
+        disengage: () => this.toggleDisengage(),
+        redraw: () => this.useRedraw(),
+        thrust: (dir) => this.setThrust(dir),
+        brace: () => this.toggleBrace(),
+      },
+    });
     const unlock = () => sfx.unlock();
-    window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', unlock);
     this.events.once('shutdown', () => {
-      window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', unlock);
       this.live?.leave(); // a live fight left before its end: the server disengages the ship
       this.live = null;
@@ -549,73 +568,6 @@ export class EncounterScene extends Phaser.Scene {
     this.sky.draw(this.time.now);
     this.render();
     this.combat.banner(`PALETTE · ${name.toUpperCase()}`);
-  }
-
-  private onKey(ev: KeyboardEvent) {
-    // Keys typed into a page control (the dev panel's number boxes, say) are not game input.
-    if (ev.target instanceof HTMLElement && ev.target.closest('input, textarea, select, button')) return;
-    if (this.scene.isActive('help')) return; // the how-to-play panel is open over the fight
-    sfx.unlock();
-    const k = ev.key;
-    if ([' ', 'Tab', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) ev.preventDefault();
-    if (ev.repeat) return;
-    if (k.toLowerCase() === 'm') return this.toggleMute();
-    if (k.toLowerCase() === 'p' && import.meta.env.DEV) return this.nextPalette();
-    if (k.toLowerCase() === 'i' || (k === 'Escape' && this.inspecting)) return this.toggleInspector();
-    if (k.toLowerCase() === 'h') return this.openHelp();
-    if (this.guided?.key(k, this.inspecting)) return;
-    if (this.watch) return;
-    if (/^[1-9]$/.test(k)) return this.toggleCard(Number(k) - 1);
-    switch (k.toLowerCase()) {
-      case ' ':
-        return this.primary();
-      case 'enter':
-        return this.focus.current?.act();
-      case 'd':
-        return this.toggleDisengage();
-      case 'r':
-        return this.useRedraw();
-      case 'q':
-        return this.setThrust(-1);
-      case 'e':
-        return this.setThrust(1);
-      case 'b':
-        return this.toggleBrace();
-      case 'tab':
-        return this.moveFocus(ev.shiftKey ? -1 : 1);
-      case 'arrowright':
-        return this.focusToward(1, 0);
-      case 'arrowleft':
-        return this.focusToward(-1, 0);
-      case 'arrowup':
-        return this.focusToward(0, -1);
-      case 'arrowdown':
-        return this.focusToward(0, 1);
-    }
-  }
-
-  /** Tab: the next focusable in order, round to the first. */
-  private moveFocus(d: number) {
-    this.focus.byKey = true;
-    this.details.followFocus();
-    const next = this.focus.step(d);
-    if (!next) return;
-    this.focus.id = next.id;
-    this.render();
-  }
-
-  /** An arrow: the nearest focusable wholly past the focused one's edge that way; with nothing focused, your first card. */
-  private focusToward(dx: number, dy: number) {
-    this.focus.byKey = true;
-    this.details.followFocus();
-    const items = this.focus.items;
-    if (!this.focus.current) {
-      if (items.length) this.focus.id = (items.find((f) => f.id.startsWith('card:')) ?? items[0]).id;
-    } else {
-      const best = this.focus.nearest(dx, dy);
-      if (best) this.focus.id = best.id;
-    }
-    this.render();
   }
 
   // ── Drawing ───────────────────────────────────────────────────────
