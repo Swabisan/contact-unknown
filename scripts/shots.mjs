@@ -10,323 +10,23 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
 import { createServer } from 'vite';
 import { Bidi, startFirefox, stopFirefox } from './firefox.mjs';
+import { options } from './shots-options.mjs';
+import { FRAME_MS, VIEWPORT, hideDevTab, installClock, probe } from './shots-in-page.mjs';
 
 // Tooling numbers, not gameplay, so they stay here and out of tuning.ts.
-const FRAME_MS = 1000 / 60; // one frame of the game clock
-const VIEWPORT = { width: 1280, height: 720 }; // the game's size (src/client/main.ts), one pixel per pixel
 const TURN_LIMIT_MS = 120_000; // game time to wait for the next turn before giving up
 /** Spaces the title and ship screens may take before a run starts: START, the tutorial offer's Space, LAUNCH, and spare. */
 const MENU_KEYS = 5;
-/** The ship screen's classes, picked with its number keys 1 to 5 (--ship). */
-const SHIP_CLASSES = 5;
 /** Game time to wait for a menu screen to close after a Space: one that stays (the title's offer) gets another. */
 const MENU_WAIT_MS = 2000;
 const BOOT_LIMIT_MS = 30_000; // real time for the game to boot and a scene to load its files
-/**
- * Game time from a turn to its shot. Long enough for the reveal banner (UI_TIMING.bannerMs, from the
- * start of a resolution) to fade before your prompt is shot; short of watch mode's pause
- * (UI_TIMING.watchPauseMs), after which the AI commits and the turn moves on.
- */
-const SETTLE_MS = 800;
 const MAX_TURNS = 60; // with --turns end: an encounter still going by then is stuck
 /** With --seats 2, game time to wait for the next turn: the jump, the queue and the other seat run in real time while the page's clock runs on. */
 const LIVE_LIMIT_MS = 1_800_000;
-/**
- * The screens that ?screen= opens with sample data (src/client/sampleScreens.ts): the screens between
- * fights, and the guided first fight at a step (--query step=N).
- */
-const SCREENS = ['title', 'first', 'ship', 'loot', 'jump', 'extract', 'destroyed', 'tutorial', 'hyperspace'];
-
-/** WebDriver's codes for keys that aren't one character (WebDriver, "Keyboard actions"). */
-const KEY_CODES = {
-  Space: ' ',
-  Enter: '\uE007',
-  Tab: '\uE004',
-  Escape: '\uE00C',
-  Backspace: '\uE003',
-  ArrowLeft: '\uE012',
-  ArrowUp: '\uE013',
-  ArrowRight: '\uE014',
-  ArrowDown: '\uE015',
-};
-
-const USAGE = `npm run shots -- [options]
-
-  --seed N        seeds the game's Math.random (default 1). The same seed gives the same pictures.
-  --turns LIST    turns to shoot, and "end" for the result screen (default 1): --turns 1,3,end
-  --watch         AI against AI (?watch). Without it the script plays your side: at each of
-                  your prompts it presses --keys, then Space, so by default you commit nothing.
-  --keys LIST     your play, pressed at every prompt before Space, comma- or space-separated:
-                  one character (1, q, i) or ${Object.keys(KEY_CODES).join(', ')}.
-                  --keys 1,2 plays your first two cards each turn, when you can pay for them.
-                  A key that toggles (I, the inspector) flips every turn.
-  --ship N        on the ship screen, pick class N (1 to 5, its number keys) before launching;
-                  without it, the run launches in the class the screen picks first
-  --clean         hide the dev server's DEV tab, for pictures that go on a store page
-  --screen NAME   a screen between fights instead of a fight: title, first, ship, loot, jump, extract or destroyed,
-                  with its sample data (?screen=NAME); one shot, screen-NAME.png. Or tutorial: the guided
-                  first fight at the step --query step=N gives (from 0), once that step shows. Or hyperspace:
-                  the jump to a live fight, arriving at its ETA (--query interdict=1: torn open 4 s in);
-                  --settle picks the moment
-  --query Q       more URL parameters: --query palette=greybox
-  --settle MS     game time from reaching a turn (and pressing --keys) to its shot (default ${SETTLE_MS})
-  --during LIST   also shoot each turn in --turns this many milliseconds of game time after your commit
-                  (Space), while the round resolves on screen: --during 300,1500 adds
-                  seed-N-turn-T-at-300.png and seed-N-turn-T-at-1500.png
-  --out DIR       where the PNGs go, from the checkout's root (default shots, which git ignores)
-  --port N        serve on this port instead of the checkout's own (if npm run dev holds it)
-  --seats 2       a live fight: a live server in this command, and two players (seeds N and N+1) who
-                  join its queue and meet; each seat plays --keys and is shot at --turns, as
-                  seat-1-seed-N-turn-T.png and seat-2-...; with end, also the screen its run goes on to
-                  (seat-1-seed-N-after.png). Its pictures can differ from run to run: the server runs in real time.`;
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
-
-const OPTIONS = {
-  seed: { type: 'string', default: '1' },
-  turns: { type: 'string', default: '1' },
-  watch: { type: 'boolean', default: false },
-  screen: { type: 'string' },
-  keys: { type: 'string', default: '' },
-  ship: { type: 'string' },
-  clean: { type: 'boolean', default: false },
-  query: { type: 'string', default: '' },
-  settle: { type: 'string', default: String(SETTLE_MS) },
-  during: { type: 'string', default: '' },
-  out: { type: 'string', default: 'shots' },
-  port: { type: 'string' },
-  seats: { type: 'string', default: '1' },
-  help: { type: 'boolean', short: 'h', default: false },
-};
-
-function options() {
-  const fail = (msg) => {
-    console.error(`${msg}\n\n${USAGE}`);
-    process.exit(2);
-  };
-  let values;
-  try {
-    ({ values } = parseArgs({ options: OPTIONS }));
-  } catch (err) {
-    fail(err.message);
-  }
-  if (values.help) {
-    console.log(USAGE);
-    process.exit(0);
-  }
-  const whole = (name, text, min) => {
-    const n = Number(text);
-    if (!Number.isInteger(n) || n < min) fail(`--${name} wants a whole number from ${min}, not "${text}".`);
-    return n;
-  };
-  const list = (text) => text.split(/[\s,]+/).filter(Boolean);
-
-  const turns = new Set();
-  let end = false;
-  for (const t of list(values.turns)) {
-    if (t === 'end') end = true;
-    else turns.add(whole('turns', t, 1));
-  }
-  if (turns.size === 0 && !end) fail('--turns names no turn.');
-  const keys = list(values.keys).map((k) => {
-    if ([...k].length === 1) return k;
-    if (k in KEY_CODES) return KEY_CODES[k];
-    return fail(`--keys: "${k}" is not one character or a key named here.`);
-  });
-  if (keys.includes(' ')) fail('--keys: leave Space out; the script presses it after your keys to commit.');
-  if (values.watch && keys.length) fail('--keys plays your side, and in --watch the AI plays it.');
-  if (values.screen !== undefined && !SCREENS.includes(values.screen)) fail(`--screen wants one of ${SCREENS.join(', ')}.`);
-  if (values.screen !== undefined && (values.watch || keys.length)) fail('--screen opens a screen between fights; --watch and --keys play a fight.');
-  const ship = values.ship === undefined ? undefined : whole('ship', values.ship, 1);
-  if (ship > SHIP_CLASSES) fail(`--ship wants 1 to ${SHIP_CLASSES}, the ship screen's number keys.`);
-  if (ship !== undefined && (values.watch || values.screen !== undefined)) fail('--ship picks the class a run launches in: not with --watch or --screen.');
-  const during = [...new Set(list(values.during).map((ms) => whole('during', ms, 1)))].sort((a, b) => a - b);
-  if (during.length && (values.watch || values.screen !== undefined)) fail('--during shoots after your commit, so it plays your side: not with --watch or --screen.');
-  const seats = whole('seats', values.seats, 1);
-  if (seats > 2) fail('--seats wants 1 or 2.');
-  if (seats > 1 && (values.watch || values.screen !== undefined)) fail('--seats 2 plays a live fight from both seats: not with --watch or --screen.');
-  return {
-    seed: whole('seed', values.seed, 0),
-    turns: [...turns].sort((a, b) => a - b),
-    end,
-    watch: values.watch,
-    screen: values.screen,
-    keys,
-    ship,
-    clean: values.clean,
-    query: values.query,
-    settle: Math.max(FRAME_MS, whole('settle', values.settle, 0)),
-    during,
-    out: resolve(root, values.out),
-    port: values.port === undefined ? undefined : whole('port', values.port, 1),
-    seats,
-  };
-}
-
-// ── In the page ──────────────────────────────────────────────────────
-// These run in Firefox, not Node: they are sent as source text, so they use nothing from here.
-
-/**
- * Installed before the page's own scripts. Seeds Math.random (mulberry32, as src/rules/rng.ts)
- * and puts the page on a game clock that window.__shots drives one frame at a time. Timers and
- * animation frames wait for the clock, so nothing moves while the script isn't running it. It
- * holds still, too, until the game has booted and while a scene is loading files, which take
- * real time.
- */
-function installClock(seed, frameMs, bootLimitMs) {
-  let s = seed >>> 0;
-  Math.random = () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), s | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-
-  const realRaf = window.requestAnimationFrame.bind(window);
-  const realSetTimeout = window.setTimeout.bind(window);
-  const realNow = performance.now.bind(performance);
-  let now = 0;
-  let nextId = 1;
-  const frames = new Map(); // requestAnimationFrame callbacks, for the next frame
-  const timers = new Map(); // setTimeout and setInterval, by id
-  const addTimer = (fn, ms, args, repeat) => {
-    const wait = Math.max(0, Number(ms) || 0);
-    timers.set(nextId, { at: now + wait, every: repeat ? Math.max(frameMs, wait) : 0, fn, args });
-    return nextId++;
-  };
-  window.setTimeout = (fn, ms, ...args) => addTimer(fn, ms, args, false);
-  window.setInterval = (fn, ms, ...args) => addTimer(fn, ms, args, true);
-  window.clearTimeout = window.clearInterval = (id) => void timers.delete(id);
-  window.requestAnimationFrame = (cb) => {
-    frames.set(nextId, cb);
-    return nextId++;
-  };
-  window.cancelAnimationFrame = (id) => void frames.delete(id);
-  performance.now = () => now;
-  const epoch = Date.UTC(2026, 11, 14); // any fixed date will do
-  Date.now = () => epoch + Math.floor(now);
-
-  const call = (fn, args) => {
-    try {
-      if (typeof fn === 'function') fn(...args);
-    } catch (err) {
-      reportError(err);
-    }
-  };
-  /** One frame: the timers now due, in the order they fall due, then the animation frame callbacks. */
-  const frame = () => {
-    now += frameMs;
-    const due = [...timers].filter(([, t]) => t.at <= now).sort(([a, x], [b, y]) => x.at - y.at || a - b);
-    for (const [id, t] of due) {
-      if (!timers.has(id)) continue; // cleared by one that ran before it
-      if (t.every) t.at += t.every;
-      else timers.delete(id);
-      call(t.fn, t.args);
-    }
-    const ready = [...frames.values()];
-    frames.clear();
-    for (const cb of ready) call(cb, [now]);
-  };
-  /** Real time is still passing for the page: the game hasn't booted, or a scene is loading files. */
-  const busy = () => {
-    const game = window.__game;
-    if (!game?.isRunning) return true;
-    return game.scene.scenes.some((scene) => scene.sys.load?.isLoading());
-  };
-
-  // Each frame is its own task, so promises settle between frames as they would in a browser.
-  const channel = new MessageChannel();
-  let goal = null;
-  let busySince = null;
-  const tick = () => {
-    if (!goal) return;
-    if (busy()) {
-      busySince ??= realNow();
-      if (realNow() - busySince < bootLimitMs) return void realSetTimeout(tick, 10);
-      const g = goal;
-      goal = null;
-      const what = window.__game?.isRunning ? 'a scene is still loading its files' : 'the game has not booted (no window.__game)';
-      return g.reject(new Error(`after ${bootLimitMs / 1000} s, ${what}`));
-    }
-    busySince = null;
-    let result;
-    try {
-      result = goal.check();
-    } catch (err) {
-      const g = goal;
-      goal = null;
-      return g.reject(err);
-    }
-    if (result !== undefined) {
-      const g = goal;
-      goal = null;
-      return g.resolve(result);
-    }
-    frame();
-    channel.port2.postMessage(0);
-  };
-  channel.port1.onmessage = tick;
-  const run = (check) =>
-    new Promise((resolve, reject) => {
-      if (goal) return reject(new Error('the game clock is already running'));
-      goal = { check, resolve, reject };
-      tick();
-    });
-
-  window.__shots = {
-    /** Run the clock until `test()` gives a value (checked before each frame), or 'timeout' after `limitMs`. */
-    until: (test, limitMs) => {
-      let end = null;
-      return run(() => {
-        end ??= now + limitMs;
-        const r = test();
-        if (r !== null && r !== undefined && r !== false) return r;
-        if (now >= end) return 'timeout';
-      });
-    },
-    /** Run the clock for `ms`. */
-    advance: (ms) => {
-      let end = null;
-      return run(() => {
-        end ??= now + ms - 1e-6;
-        if (now >= end) return now;
-      });
-    },
-    /** Wait for the browser to paint what the last frame drew. */
-    paint: () => new Promise((r) => realRaf(() => realRaf(() => r(now)))),
-  };
-}
-
-/** Hides the dev server's DEV tab (src/dev/DevPanel.ts), for pictures that go on a store page. */
-function hideDevTab() {
-  addEventListener('DOMContentLoaded', () => {
-    const style = document.createElement('style');
-    style.textContent = '#dev-tab { display: none !important; }';
-    document.head.append(style);
-  });
-}
-
-/**
- * Where the encounter screen is: 'turn' when turn `turn` is waiting for commits (for your
- * commit, outside watch mode), 'over' when the result is up, 'title' or 'ship' while the game
- * waits on its title or ship screen for a run to start, else null. It reads the scenes through the dev hook in
- * src/client/main.ts; if the scenes' fields change, change this.
- */
-function probe(turn, watch) {
-  if (window.__game?.scene?.isActive?.('title')) return 'title';
-  if (window.__game?.scene?.isActive?.('ship')) return 'ship';
-  const scene = window.__game?.scene?.getScene?.('encounter');
-  const view = scene?.view;
-  if (!view) return null;
-  if (view.result) return scene.resultReady ? 'over' : null;
-  if (view.turn === turn && view.phase === 'commit' && (watch || scene.pending)) return 'turn';
-  return null;
-}
-
-// ── The run ──────────────────────────────────────────────────────────
 
 /**
  * With --seats 2: a live server for both seats, in this process. Its HTTP side answers nothing (the
@@ -397,7 +97,7 @@ async function main() {
     });
     if (live) await attachLive(vite, live);
     const url = new URL(vite.resolvedUrls.local[0]);
-    for (const [k, v] of new URLSearchParams(o.query)) url.searchParams.set(k, v);
+    for (const [k, v] of o.query) url.searchParams.set(k, v);
     if (o.watch) url.searchParams.set('watch', '');
     if (o.screen) url.searchParams.set('screen', o.screen);
     console.log(`${url.href}, seed ${o.seed}${o.seats > 1 ? `, and ${o.seed + 1} in seat 2; live server at ${process.env.VITE_GHOSTS_URL}` : ''}`);
@@ -423,7 +123,7 @@ async function main() {
     const pages = contextIds.map((context, i) => {
       const at = new URL(url);
       if (i === 1) at.hostname = 'localhost';
-      return pageIn(bidi, context, o, o.seats > 1 ? `seat-${i + 1}-` : '', at);
+      return pageIn(bidi, context, o, o.seats > 1 ? `seat-${i + 1}` : '', at);
     });
     for (const page of pages) await bidi.send('browsingContext.navigate', { context: page.context, url: page.url.href, wait: 'complete' });
 
@@ -436,7 +136,12 @@ async function main() {
       const at = await page.inPage(`(limit) => window.__shots.until(${ready}, limit)`, TURN_LIMIT_MS);
       if (at === 'timeout') throw new Error(`the ${o.screen} screen did not open in ${TURN_LIMIT_MS / 1000} s of game time`);
       await page.settle();
-      await page.shoot(o.screen);
+      if (o.keys.length || o.point) {
+        // Past the screen's input delay, so the keys reach it; then it settles again.
+        await page.input(o.keys);
+        await page.settle();
+      }
+      await page.shoot();
       return;
     }
 
@@ -447,10 +152,21 @@ async function main() {
 }
 
 /**
- * The page in one browsing context: run a function in it, press keys in it, let it settle, and
- * shoot it, its pictures' names starting with `prefix`.
+ * A picture's file name: the page it shows (the seat, watch mode, the screen, the --query parameters,
+ * the seed) and the moment in it (a turn, a time after the commit, the end), so pictures of two
+ * different pages never share a name.
  */
-function pageIn(bidi, context, o, prefix, url) {
+function pictureName(o, seat, moment) {
+  const query = [...o.query].map(([k, v]) => (v ? `${k}-${v}` : k)).join('-').replace(/[^a-z0-9]+/gi, '-');
+  const parts = [seat, o.watch && 'watch', o.screen && `screen-${o.screen}`, query, `seed-${o.seed}`, moment];
+  return `${parts.filter(Boolean).join('-')}.png`;
+}
+
+/**
+ * The page in one browsing context: run a function in it, press keys in it, let it settle, and
+ * shoot it, its pictures' names starting with `seat` in a live fight.
+ */
+function pageIn(bidi, context, o, seat, url) {
   const inPage = async (fn, ...args) => {
     const r = await bidi
       .send('script.callFunction', {
@@ -474,17 +190,26 @@ function pageIn(bidi, context, o, prefix, url) {
     ]);
     await bidi.send('input.performActions', { context, actions: [{ type: 'key', id: 'keyboard', actions }] });
   };
+  /** Your input: press `keys`, then move the pointer to --point, by way of the corner so it always arrives there anew. */
+  const input = async (keys) => {
+    await press(keys);
+    if (!o.point) return;
+    const actions = [
+      { type: 'pointerMove', x: 0, y: 0 },
+      { type: 'pointerMove', ...o.point },
+    ];
+    await bidi.send('input.performActions', { context, actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions }] });
+  };
   const settle = () => inPage(`(ms) => window.__shots.advance(ms)`, o.settle);
-  const shoot = async (name) => {
+  /** Shoot the page as it is now; `moment` names a fight's turn or end, and a screen has none. */
+  const shoot = async (moment) => {
     await inPage(`() => window.__shots.paint()`);
     const { data } = await bidi.send('browsingContext.captureScreenshot', { context, origin: 'viewport' });
-    // --query goes in a screen's name, so a step or a palette doesn't overwrite another's picture.
-    const query = o.query ? `-${o.query.replace(/[^a-z0-9]+/gi, '-')}` : '';
-    const file = join(o.out, prefix + (o.screen ? `screen-${o.screen}${query}-seed-${o.seed}.png` : `${o.watch ? 'watch-' : ''}seed-${o.seed}-${name}.png`));
+    const file = join(o.out, pictureName(o, seat, moment));
     await writeFile(file, Buffer.from(data, 'base64'));
     console.log(relative(process.cwd(), file));
   };
-  return { context, url, inPage, press, settle, shoot };
+  return { context, url, inPage, press, input, settle, shoot };
 }
 
 /**
@@ -493,7 +218,7 @@ function pageIn(bidi, context, o, prefix, url) {
  * In a live fight (--seats 2), the end is followed on to the screen the run goes to next.
  */
 async function playFight(page, o) {
-  const { inPage, press, settle, shoot } = page;
+  const { inPage, press, input, settle, shoot } = page;
   // A live fight waits on the other seat and the server, in real time, while this page's clock runs on.
   const limit = o.seats > 1 ? LIVE_LIMIT_MS : TURN_LIMIT_MS;
   const last = o.end ? MAX_TURNS : o.turns.at(-1);
@@ -531,7 +256,7 @@ async function playFight(page, o) {
       }
       return;
     }
-    await press(o.keys);
+    await input([...o.keys, ...(o.keysAt.get(turn) ?? [])]);
     await settle();
     if (o.turns.includes(turn)) await shoot(`turn-${turn}`);
     if (!o.watch) await press([' ']);

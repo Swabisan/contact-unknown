@@ -3,19 +3,22 @@ import { basename, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { configDefaults } from 'vitest/config';
-import { applyEdits } from './src/dev/tuningSource.ts';
+
+/** A module that writes the dev panel's edits into a file's source. */
+type SourceEditor = { applyEdits: (src: string, edits: unknown[]) => string };
 
 /**
- * Dev server only: the dev panel posts its changed numbers here, and they are
- * written into src/data/tuning.ts. Vite then reloads the page with the new file.
+ * Dev server only: the dev panel posts its edits to `route` as JSON, and `editor`'s applyEdits writes
+ * them into `file`. Vite then reloads the page with the new file. The dev server loads the editor
+ * itself, so the config imports nothing from src/ and saving a file never restarts the server.
  */
-function saveTuning(): Plugin {
+function saveEdits(route: string, file: string, editor: string): Plugin {
   return {
-    name: 'save-tuning',
+    name: `save-${basename(file, '.ts')}`,
     apply: 'serve',
     configureServer(server) {
-      const file = resolve(server.config.root, 'src/data/tuning.ts');
-      server.middlewares.use('/__dev/tuning', (req, res) => {
+      const path = resolve(server.config.root, file);
+      server.middlewares.use(route, (req, res) => {
         const reply = (status: number, body: object) => {
           res.statusCode = status;
           res.setHeader('Content-Type', 'application/json');
@@ -27,10 +30,11 @@ function saveTuning(): Plugin {
         }
         let body = '';
         req.on('data', (chunk) => (body += chunk));
-        req.on('end', () => {
+        req.on('end', async () => {
           try {
-            const { edits } = JSON.parse(body) as { edits: { path: string; value: number }[] };
-            writeFileSync(file, applyEdits(readFileSync(file, 'utf8'), edits));
+            const { edits } = JSON.parse(body) as { edits: unknown[] };
+            const { applyEdits } = (await server.ssrLoadModule(editor)) as SourceEditor;
+            writeFileSync(path, applyEdits(readFileSync(path, 'utf8'), edits));
             reply(200, { saved: edits.length });
           } catch (err) {
             reply(400, { error: (err as Error).message });
@@ -58,7 +62,10 @@ function devPort(): { port?: number; strictPort?: boolean } {
 export default defineConfig(({ isSsrBuild }) => ({
   // Relative asset paths, so the build works from an itch.io subfolder.
   base: './',
-  plugins: [saveTuning()],
+  plugins: [
+    saveEdits('/__dev/tuning', 'src/data/tuning.ts', '/src/dev/tuningSource.ts'),
+    saveEdits('/__dev/text', 'src/data/text.ts', '/src/dev/textSource.ts'),
+  ],
   // Slice worktrees live in .worktrees/ (slices/README.md): main's dev server and tests leave them alone.
   // Only this checkout's own .worktrees/: a worktree's path runs through main's, and a glob would ignore every file in it.
   server: { ...devPort(), watch: { ignored: [(path: string) => path.startsWith(resolve(root, '.worktrees') + sep)] } },

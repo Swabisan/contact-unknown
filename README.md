@@ -18,7 +18,7 @@ npm run dev
 Open http://localhost:5173. New to the game? Press **T** on the title for the tutorial.
 
 - Add `?watch` to the URL to watch two AI ships fight.
-- Press `` ` `` (backtick) to open the tuning panel and change any number live.
+- Press `` ` `` (backtick) to open the dev panel: change any number or any sentence live, and save it back to its file.
 
 ## How to play
 
@@ -62,7 +62,7 @@ Mouse, touch and keyboard all work.
 | `npm run package` | Zip the build for itch.io into `release/` |
 | `npm run wiki` | Regenerate [WIKI.md](WIKI.md) after changing tuning |
 
-There are also balance and art tools: `roster`, `runs`, `weapons`, `economy`, `shots` and `sound-lab`. [scripts/README.md](scripts/README.md) covers each one.
+There are also balance and art tools: `roster`, `runs`, `weapons`, `economy`, `shots` and `sound-lab`, and `same-code`, which proves a change touched only comments. [scripts/README.md](scripts/README.md) covers each one.
 
 ## Ghost server (optional)
 

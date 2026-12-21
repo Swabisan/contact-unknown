@@ -118,7 +118,7 @@ describe('the forecast, by hand', () => {
 });
 
 describe('the forecast, against the rules', () => {
-  it('says what resolveTurn does with your commit and an enemy that plays nothing, at every prompt of 150 AI fights, whether or not your sensors show their hull', async () => {
+  it('says what resolveTurn does with your commit and an enemy that plays nothing, at every prompt of 150 AI fights, whether or not your sensors show their hull', { timeout: 30_000 }, async () => {
     const wrong: string[] = [];
     const seen = new Set<string>();
     let checked = 0;

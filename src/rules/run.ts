@@ -164,15 +164,16 @@ export function ghostContact(n: number, ghost: GhostBuild, rng: Rng): GhostConta
 }
 
 /**
- * The next encounter: you on side 0 at the run's hull, against the run's ghost (sometimes) or an NPC.
- * A loot pick still owed lapses. Run it with rngFrom(encounter.rng) and hand its result to applyResult.
+ * The next encounter: you on side 0 at the run's hull, against the run's ghost or an NPC. The ghost
+ * comes from GHOSTS.from with chance GHOSTS.share, or for sure with `meetGhost`. A loot pick still owed
+ * lapses. Run it with rngFrom(encounter.rng) and hand its result to applyResult.
  */
-export function nextEncounter(run: Run): { run: Run; encounter: Encounter; contact: Contact } {
+export function nextEncounter(run: Run, { meetGhost = false } = {}): { run: Run; encounter: Encounter; contact: Contact } {
   if (run.status !== 'jump') throw new Error(`cannot start an encounter while the run is ${run.status}`);
   const { rng, state } = stream(run);
   const n = run.encounter + 1;
   // Roll only when a ghost could come, so a run without one draws the same stream.
-  const ghost = run.ghost && n >= GHOSTS.from && rng() < GHOSTS.share ? run.ghost : null;
+  const ghost = run.ghost && (meetGhost || (n >= GHOSTS.from && rng() < GHOSTS.share)) ? run.ghost : null;
   const contact: Contact = ghost ? ghostContact(n, ghost, rng) : rollContact(n, rng);
   const seed = Math.floor(rng() * 2 ** 32);
   const you: Combatant = {

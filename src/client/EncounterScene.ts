@@ -31,6 +31,7 @@ import { drawDeckLine, drawMiniCard } from './cardFace';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
 import { CardTable } from './cardTable';
 import { Choreography } from './choreography';
+import { devGhost } from './devGhost';
 import { Draft } from './draft';
 import { EnemyShip } from './enemyShip';
 import {
@@ -267,9 +268,10 @@ export class EncounterScene extends Phaser.Scene {
       e = newEncounter([npc, them], roll);
     } else {
       if (this.run?.status !== 'jump') this.run = newRun(loadBanked(), seed);
-      // A stored player's build, fetched ahead of time, which the run may meet.
-      const offer = ghosts.offer();
-      const next = nextEncounter(withGhost(this.run, offer));
+      // A stored player's build, fetched ahead of time, which the run may meet; under ?ghost, one its first fight meets for sure.
+      const sure = import.meta.env.DEV && this.run.encounter === 0 ? devGhost() : null;
+      const offer = sure ?? ghosts.offer();
+      const next = nextEncounter(withGhost(this.run, offer), { meetGhost: sure !== null });
       if (offer && next.contact.pilot.kind === 'ghost') ghosts.met(offer);
       this.run = next.run;
       e = next.encounter;

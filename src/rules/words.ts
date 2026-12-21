@@ -1,6 +1,7 @@
 /** Fills the slots in text.ts's sentences, joins lists and picks "a" or "an", in the text file's words. */
 import { TEXT } from '../data/text';
 import { CARDS, type CardId } from '../data/tuning';
+import { SLOT } from './slots';
 
 /** A value for a slot: a number, or words. */
 export type SlotValue = string | number;
@@ -19,7 +20,7 @@ type Values<T extends string> = [Slots<T>] extends [never] ? [values?: Record<st
  * values.name is 1. Throws on a slot it has no value for, rather than show it raw.
  */
 export function fill<T extends string>(template: T, ...[values]: Values<T>): string {
-  return template.replace(/\{(s:)?(\w+)\}/g, (_, plural: string | undefined, key: string) => {
+  return template.replace(SLOT, (_, plural: string | undefined, key: string) => {
     const v = values?.[key];
     if (v === undefined) throw new Error(`No value for {${key}} in "${template}"`);
     return plural ? (Number(v) === 1 ? '' : 's') : String(v);
