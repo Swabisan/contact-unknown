@@ -25,6 +25,20 @@ Live players arrive with their run's hull and a human's play, so they are often 
 
 ## Hand-back
 
+### Review round 3 (2026-12-21)
+You saw the line fill its window "with generous room to spare ... another 30% before filling its space". The fixed 20 was the room in the worst case only. This round replaces round 1's call 1 (a fixed window of 20).
+
+#### What changed
+- **The window is the room the line has**, from where it starts to 12 px short of their hull's block (`ominousRoom` in fightLayout.ts), counted in characters each time the screen draws. Their side measures a character's width from the font itself, with a row of digits, then empties the line for the cue to type into. Beside "UNKNOWN · CORVETTE" that's 34 characters, beside "UNKNOWN · INTERDICTOR" 30, and beside the longest contact line a player can show, 18 (a 15-character callsign with UNKNOWN HULL).
+- **So most lines no longer scroll** before Close names the pilot: all eight are 33 characters or fewer. Beside an Interdictor, "Nice ship. Shame about the pilot." scrolls three steps. When Close names a callsign mid-line, the contact line grows, and the line shows the end of what it has typed that fits.
+- `OMINOUS.chars` is gone; `ominousRoom` replaces it.
+
+#### Evidence
+- `npm run typecheck` and `npm test` (43 files, 437 tests) pass.
+- tests/fightLayout.test.ts: the room holds as many characters as end a gap short of their hull, and one more would cross that; it is at least 33 beside an unidentified Corvette and at least 18 beside the longest contact line. tests/ominous.test.ts: a render with less room shows the end that fits.
+- `npm run shots -- --seats 2 --seed 7 --turns 1 --query ominous --settle 9000 --out shots/room-9000` (I looked at both): "This is as far as you go." and "I've been waiting for you." whole beside "UNKNOWN · CORVETTE", ending well clear of the HULL label; in round 2's pictures the second was scrolled to "een waiting for you.".
+- `npm run shots:set -- --compare HEAD` against 5cda90e: "All 373 pictures match the base's." Variant A still moves no pixel.
+
 ### Review round 2 (2026-12-21)
 You set the pace to 0.2 s a character ("around the sweet spot"), asked for the line to come from a list of the enemy's challenges and insults, and then for full text rather than placeholders. This round replaces round 1's 0.5 s pace and its single line.
 
