@@ -12,6 +12,7 @@ status: draft
 - **Their hand's mini cards:** the dashed band box sits tight against the kind glyph; give it 2–3 px.
 - **The loot screen, first visit after the tutorial:** point at the pick once, as the tutorial does, so a new player knows the cards are the choice.
 - **The DEV badge** (bottom left, `npm run dev` only) covers the first letters of every screen's footer ("DEVF fight on" on the jump screen). Move it clear of the footers.
+- **The loot screen's cards don't react to the pointer** (no lift, no hover), while the ship screen's deck and the fight's hand do. Possibly deliberate: ask the owner before changing it.
 - **Unused sentences** in text.ts since slice 20 (`TEXT.destroyed.newBuild`, `build`, `fromStash` and any others nothing reads) are removed, with a test that every sentence in TEXT is read somewhere, if it isn't noisy.
 
 ## Pointers

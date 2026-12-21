@@ -10,8 +10,8 @@ Slices 23 and 34 moved most of the fight screen into modules, each time checked 
 
 ## Done when
 - **First, the check as tooling:**
-  - `npm run shots:set` runs a fixed set of screenshot commands in parallel (each with its own `--out` folder and port), and with `-- --compare <base>` names any picture whose hash differs from the base's. The set: slices 23's and 34's commands, live-timer shots included. scripts/README.md documents it.
-  - The shots tool can point: a `--point x,y` option (or pointer moves in `--keys`), so hover states (band labels, card lift, card details) can be in the set.
+  - `npm run shots:set` runs a fixed set of screenshot commands in parallel (each with its own `--out` folder and port), and with `-- --compare <base>` names any picture whose hash differs from the base's. The set: slices 23's and 34's commands, live-timer shots included, and hover states through the shots tool's `--point x,y` (slice 32): band labels, a card's lift, card details by pointer. scripts/README.md documents it.
+  - Each move also passes `npm run same-code` where it claims to move code unchanged (slice 32): a file moved whole compares equal under its new name only by hand, so say in Hand-back how you checked.
 - **Then the split**, one move per commit, the set byte-identical before and after each:
   - the card details (`cardSpot`, `coverSpot`, `detailSpot`, `showDetails`, `drawDetails`, `play`, `stage`);
   - their side of the viewport (`drawViewport`'s HUD, deck list, hand and energy, and `threat`);
@@ -29,4 +29,5 @@ Slices 23 and 34 moved most of the fight screen into modules, each time checked 
 
 ## Pointers
 - Slice 34's Hand-back: its shot set (41 commands), how to run it in parallel, and what hover needs checked by hand.
+- The shots tool's modules since slice 32: scripts/shots.mjs, shots-options.mjs (its options) and shots-in-page.mjs (what it runs in the page); `--point`, `--keys-at`, keys on `--screen`.
 - slices 23 and 34 for the pattern: src/client/cardTable.ts, choreography.ts, roundTimer.ts (a clock of pure functions and a module that only draws).
