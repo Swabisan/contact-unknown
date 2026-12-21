@@ -284,6 +284,14 @@ describe("the fight screen's words", () => {
     expect(braced).toContain(fill(S.landingTake, { damage: 4, hull: 4 - TUNING.brace.shield }));
   });
 
+  it('leaves the instruction out of a short line, and keeps the round and its warnings', () => {
+    const v = landing(4);
+    const o = { watch: false, inRun: true, draft: EMPTY_COMMIT, forecast: asItStands(v) };
+    const warn = fill(S.landing, { damage: 4 });
+    expect(statusText(v, o)).toBe(fill(S.turn, { turn: 1, landing: warn, waste: '' }));
+    expect(statusText(v, { ...o, short: true })).toBe(fill(S.turnShort, { turn: 1, landing: warn, waste: '' }));
+  });
+
   it('says a drafted disengage leaves first, at its toll', () => {
     const v = view();
     const draft = commit({ disengage: true });

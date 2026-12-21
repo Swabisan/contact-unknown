@@ -68,8 +68,10 @@ export function drawYourPanel(scene: Phaser.Scene, layer: Phaser.GameObjects.Con
   drawEnergy(c, spend);
   const deck = { label: fill(F.deck, { deck: v.me.deckCount, discard: v.me.discardCount }), state: s.inspecting ? 'on' : 'idle' } as const;
   button(c, 'btn:deck', 744, top + 5, 192, deck, () => host.acts.inspect(), 26, 12);
-  const status = statusText(v, { watch: s.watch, inRun: !!s.run, draft: s.prompt ? s.draft.commit() : null, forecast: s.forecast, timedOut: s.timedOut });
-  label(c, 24, top + 34, status, 13, P.bright, 910);
+  const said = { watch: s.watch, inRun: !!s.run, draft: s.prompt ? s.draft.commit() : null, forecast: s.forecast, timedOut: s.timedOut };
+  const status = label(c, 24, top + 34, statusText(v, said), 13, P.bright, 910);
+  // One line fits between the deck button and the cards: when the warnings push it to a second, the instruction goes.
+  if (status.height > 20) status.setText(statusText(v, { ...said, short: true }));
   const inHand = host.hand(spend);
   if (s.prompt && inHand === 0) label(c, HAND.x, top + HAND.top + 60, F.noCards, 15, P.dim);
   drawRunAndWarning(c);

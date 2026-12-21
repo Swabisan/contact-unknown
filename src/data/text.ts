@@ -310,6 +310,8 @@ export const TEXT = {
     /** The status line, over your hand. */
     status: {
       turn: 'ROUND {turn} · Play every action your energy covers, then Space.{landing}{waste}',
+      /** The same without the instruction, when the warnings leave no room for it on the line. */
+      turnShort: 'ROUND {turn} ·{landing}{waste}',
       landing: '  {damage} damage lands this round.',
       /** The same, when your draft stops or blocks some of it: {hull} is what reaches your hull. */
       landingTake: '  {damage} damage lands, you take {hull}.',
