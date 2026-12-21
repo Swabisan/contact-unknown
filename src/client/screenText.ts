@@ -222,9 +222,9 @@ export function resolvingText(): string {
   return fill(F.status.resolving, { steps: joinCommas(steps) });
 }
 
-/** The jump screen's note on the next encounter: the encounters where tougher enemies join (RUN.tiers). */
-export function nextNoteText(): string {
-  return fill(TEXT.jump.nextNote, { tiers: joinAnd(RUN.tiers.slice(1).map((t) => String(t.from))) });
+/** The jump screen's note on encounter `next`: whether tougher enemies join there (a later tier of RUN.tiers starts at it). */
+export function nextNoteText(next: number): string {
+  return RUN.tiers.slice(1).some((t) => t.from === next) ? TEXT.jump.nextTier : TEXT.jump.nextNote;
 }
 
 /** What destroyed you, for the destroyed screen. */

@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
-import { CARDS, CARD_ORDER, HULLS, PERSONAS, RANGE_NAMES, TUNING, type RangeIndex } from '../src/data/tuning';
+import { CARDS, CARD_ORDER, HULLS, PERSONAS, RANGE_NAMES, RUN, TUNING, type RangeIndex } from '../src/data/tuning';
 import { getAt, setAt } from '../src/dev/tunables';
 import { bestRange, damageAt, flightOf } from '../src/rules/cards';
 import { aCard, capital, fill, joinAnd, joinCommas } from '../src/rules/words';
@@ -22,6 +22,7 @@ import {
   heldText,
   kindRows,
   lootText,
+  nextNoteText,
   outcomeText,
   plateTexts,
   RESOLVE_STEPS,
@@ -225,6 +226,12 @@ describe('the run between fights', () => {
     expect(outcomeText({ kind: 'kill', hullLost: 7, paid: 1300, lost: 0 })).toBe(fill(J.outcomes.kill, { paid: '1,300' }) + fill(J.cost, { hull: 7 }));
     expect(outcomeText({ kind: 'enemyRan', hullLost: 0, paid: 0, lost: 0 })).toBe(J.outcomes.enemyRan + J.unhurt);
     expect(outcomeText({ kind: 'youRan', hullLost: 2, paid: 0, lost: 0 })).toBe(J.outcomes.youRan + fill(J.cost, { hull: 2 }));
+  });
+
+  it('says tougher enemies join only when the next encounter starts a tier', () => {
+    const starts = RUN.tiers.slice(1).map((t) => t.from);
+    for (const n of starts) expect(nextNoteText(n)).toBe(J.nextTier);
+    for (let n = 2; n <= Math.max(...starts) + 3; n++) if (!starts.includes(n)) expect(nextNoteText(n)).toBe(J.nextNote);
   });
 
   it('says what you did with the loot', () => {
