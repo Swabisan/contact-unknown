@@ -5,7 +5,6 @@
  */
 import { TEXT } from '../data/text';
 import { PVP, UI_TIMING } from '../data/tuning';
-import { OMINOUS } from './fightLayout';
 import type { Sfx } from './sfx';
 
 /** Whether variant B is on: PVP.ominous, unless the page's query (`search`) has ?ominous (on) or ?ominous=0 (off). */
@@ -44,8 +43,9 @@ export class Ominous {
   private from: number | null = null;
   /** Which of TEXT.fight.ominous this fight's line is, drawn when the fight turns out to be against a player. */
   private pick = 0;
-  /** The line on screen, as the latest render drew it. */
+  /** The line on screen, as the latest render drew it, and how many characters fit it. */
   private line: Line | null = null;
+  private room = 1;
 
   /** `rand` draws each fight's line: Math.random in the game, since the fight's own random stream is the rules'. */
   constructor(
@@ -85,15 +85,16 @@ export class Ominous {
     return starting;
   }
 
-  /** A render drew the line afresh at `now`: the cue writes its words into this one from now on. */
-  place(line: Line, now: number) {
+  /** A render drew the line afresh at `now`, `room` characters wide: the cue writes its words into this one from now on. */
+  place(line: Line, room: number, now: number) {
     this.line = line;
+    this.room = room;
     this.write(now);
   }
 
   private write(now: number) {
     if (!this.line || this.from === null) return;
-    const words = typedLine(TEXT.fight.ominous[this.pick] ?? '', OMINOUS.chars, now - this.from);
+    const words = typedLine(TEXT.fight.ominous[this.pick] ?? '', this.room, now - this.from);
     if (words !== this.line.text) this.line.setText(words);
   }
 }

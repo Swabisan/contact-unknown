@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
 import { PVP, UI_TIMING } from '../src/data/tuning';
-import { OMINOUS } from '../src/client/fightLayout';
 import { Ominous, ominousOn, typedLine, type Line } from '../src/client/ominous';
 
 const { startMs, charMs, holdMs } = UI_TIMING.ominous;
@@ -19,7 +18,7 @@ function lineAt(rand: number, ms: number): string {
   const { cue, line } = make(true, () => rand);
   cue.player(0);
   cue.update(startMs);
-  cue.place(line, startMs + ms);
+  cue.place(line, 20, startMs + ms);
   return line.text;
 }
 
@@ -69,10 +68,13 @@ describe('variant B, the ominous cue', () => {
     expect(cue.started).toBe(true);
     expect(played).toEqual(['ominous']);
     // Each render hands it the line it drew, which it writes in at once, then each frame as the words move on.
-    cue.place(line, 1000 + startMs + 2 * charMs);
-    expect(line.text).toBe(typedLine(TEXT.fight.ominous[0], OMINOUS.chars, 2 * charMs));
+    cue.place(line, 20, 1000 + startMs + 2 * charMs);
+    expect(line.text).toBe(typedLine(TEXT.fight.ominous[0], 20, 2 * charMs));
     expect(cue.update(1000 + startMs + 3 * charMs)).toBe(false);
-    expect(line.text).toBe(typedLine(TEXT.fight.ominous[0], OMINOUS.chars, 3 * charMs));
+    expect(line.text).toBe(typedLine(TEXT.fight.ominous[0], 20, 3 * charMs));
+    // A render whose contact line grew (Close named the pilot) gives it less room: it shows the end that fits.
+    cue.place(line, 3, 1000 + startMs + 3 * charMs);
+    expect(line.text).toBe(typedLine(TEXT.fight.ominous[0], 3, 3 * charMs));
     // The fight goes on: the sting doesn't come back, even if the fight is told again.
     cue.player(99999);
     cue.update(999999);
@@ -85,7 +87,7 @@ describe('variant B, the ominous cue', () => {
     expect(lines.length).toBeGreaterThan(1);
     const longest = Math.max(...lines.map((l) => l.length));
     const whole = (k: number) => lineAt((k + 0.5) / lines.length, (longest - 1) * charMs);
-    lines.forEach((l, k) => expect(whole(k), l).toBe(l.slice(Math.max(0, l.length - OMINOUS.chars))));
+    lines.forEach((l, k) => expect(whole(k), l).toBe(l.slice(Math.max(0, l.length - 20))));
     expect(lineAt(0.999999, 0)).toBe(lines[lines.length - 1][0]);
   });
 

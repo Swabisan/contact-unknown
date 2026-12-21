@@ -241,7 +241,8 @@ export const TEXT = {
     /**
      * Beside the contact line, with PVP.ominous on, in a fight against another player only (never a ghost or an NPC):
      * the enemy's challenge or insult, one drawn at random for each such fight. Each types in a character at a time
-     * through a window of 20 characters (OMINOUS in fightLayout.ts), scrolling on once it fills, so it may run longer.
+     * through the room left before their hull (`ominousRoom` in fightLayout.ts), scrolling on once it fills it: about
+     * 34 characters beside an unidentified pilot on a Corvette, 30 on an Interdictor, 18 beside the longest callsign.
      */
     ominous: [
       'Going somewhere?',

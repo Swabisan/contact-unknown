@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AREA, BAND_Y, CONTACT, CX, OMINOUS, PANEL, SHOT, shotLine, shotPlace, THEIR_HAND, theirHandArea, VIEW } from '../src/client/fightLayout';
+import { AREA, BAND_Y, CONTACT, CX, OMINOUS, ominousRoom, PANEL, SHOT, shotLine, shotPlace, THEIR_HAND, theirHandArea, VIEW } from '../src/client/fightLayout';
 import { TEXT } from '../src/data/text';
 import { HULLS } from '../src/data/tuning';
 import { fill } from '../src/rules/words';
@@ -49,14 +49,25 @@ describe('the areas the fight draws and the tutorial lights', () => {
 });
 
 describe('the ominous line beside the contact', () => {
-  it('fits its window of characters before their hull label, beside the longest contact line a player can show', () => {
-    const F = TEXT.fight;
-    const charW = (size: number) => size * 0.6021;
+  const F = TEXT.fight;
+  const charW = (size: number) => size * 0.6021;
+  /** How many characters of the line fit beside a contact line of `chars` characters. */
+  const roomBeside = (chars: number) => ominousRoom(CONTACT.x + chars * charW(CONTACT.size) + OMINOUS.gap, charW(OMINOUS.size));
+
+  it('shows as many characters as fit before their hull, a gap short of it', () => {
+    for (const x of [300, 400, 500]) {
+      const room = ominousRoom(x, charW(OMINOUS.size));
+      expect(x + room * charW(OMINOUS.size)).toBeLessThanOrEqual(AREA.theirHull.x - OMINOUS.gap);
+      expect(x + (room + 1) * charW(OMINOUS.size)).toBeGreaterThan(AREA.theirHull.x - OMINOUS.gap);
+    }
+  });
+
+  it('has about 34 characters beside an unidentified pilot, and 18 or more beside the longest contact line a player can show', () => {
     const callsigns = TEXT.callsign.first.flatMap((first) => TEXT.callsign.second.map((second) => fill(TEXT.callsign.format, { first, second })));
     const pilots = [...callsigns.map((c) => c.toUpperCase()), TEXT.pilot.humanTag, F.unknownPilot];
     const hulls = [...Object.values(HULLS).map((h) => h.name.toUpperCase()), F.unknownHull];
     const longest = Math.max(...pilots.flatMap((pilot) => hulls.map((hull) => fill(F.contact, { pilot, hull }).length)));
-    const end = CONTACT.x + longest * charW(CONTACT.size) + OMINOUS.gap + OMINOUS.chars * charW(OMINOUS.size);
-    expect(end).toBeLessThanOrEqual(AREA.theirHull.x + 4); // their HULL label's x
+    expect(roomBeside(fill(F.contact, { pilot: F.unknownPilot, hull: 'CORVETTE' }).length)).toBeGreaterThanOrEqual(33);
+    expect(roomBeside(longest)).toBeGreaterThanOrEqual(18);
   });
 });

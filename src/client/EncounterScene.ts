@@ -637,7 +637,7 @@ export class EncounterScene extends Phaser.Scene {
     this.bands.draw(this.layer, v.range);
     drawTheirSide(this, this.layer, v, this.fc ?? asItStands(v), {
       static: this.sensorStatic,
-      ominous: this.ominous.started ? (line) => this.ominous.place(line, this.time.now) : null,
+      ominous: this.ominous.started ? (line, room) => this.ominous.place(line, room, this.time.now) : null,
       spot: (id, area, card) => {
         if (!this.inspecting) this.details.spot(id, area, card, other(v.side));
       },
