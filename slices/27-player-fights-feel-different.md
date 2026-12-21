@@ -1,5 +1,9 @@
 ---
-status: draft
+status: building
+branch: slice/27-player-fights-feel-different
+worktree: .worktrees/27-player-fights-feel-different
+port: 5200
+started: 2026-12-21
 ---
 # A fight against another player can feel like a boss fight, and a playtest says whether it should
 
