@@ -8,20 +8,14 @@ import * as Phaser from 'phaser';
 import { captainFor } from '../ai/captain';
 import { thinking } from '../ai/thinking';
 import { TEXT } from '../data/text';
-import { CARDS, HULLS, TUNING, UI_TIMING, type CardId } from '../data/tuning';
+import { HULLS, TUNING, UI_TIMING, type CardId } from '../data/tuning';
 import { runEncounter, type Controller, type Step } from '../rules/driver';
 import { commitCost, newEncounter, rollNpc, type Combatant } from '../rules/encounter';
 import { asItStands, forecast, type Forecast } from '../rules/forecast';
 import { mulberry32, rngFrom } from '../rules/rng';
 import { lostEnd, remoteEnd } from '../rules/pvp';
 import { applyEnd, applyResult, newRun, nextEncounter, startLive, withGhost, type Run, type RunOutcome } from '../rules/run';
-import {
-  other,
-  type Encounter,
-  type GameEvent,
-  type NamedCard,
-  type PlayerView,
-} from '../rules/types';
+import { other, type Encounter, type GameEvent, type PlayerView } from '../rules/types';
 import { fill } from '../rules/words';
 import { loadBanked } from './bankedStore';
 import { BandLabels } from './bandLabels';
@@ -39,12 +33,12 @@ import {
   FIGHT_SKY,
   GRID_BOTTOM,
   HORIZON,
-  LOG,
   PANEL,
   RAIL_SPREAD,
   VIEW,
   halfWidth,
 } from './fightLayout';
+import { drawLog } from './fightLog';
 import { FightMusic, underThreat } from './fightMusic';
 import { afterFight } from './flow';
 import { drawFocusRing, FocusList } from './focus';
@@ -55,7 +49,7 @@ import { HAND } from './handLayout';
 import { drawInspector } from './inspector';
 import { LocalController, type Pending } from './LocalController';
 import { wave } from './motion';
-import { cyclePalette, hex, mix, P, paletteName } from './palette';
+import { cyclePalette, hex, mix, P } from './palette';
 import type { RemoteFight } from './pvp';
 import { bothCommitted, newRoundClock, promptOpened, ranOut, roundIsUp, RoundTimer, serverTimer, type RoundClock } from './roundTimer';
 import { heldText, resultText, statusText } from './screenText';
@@ -693,7 +687,7 @@ export class EncounterScene extends Phaser.Scene {
     this.ship.place(v);
     this.placeShots(v);
     this.drawPlayer(v);
-    this.drawLog(v);
+    drawLog(this, this.layer, v, { spot: (id, r, card, owner, focus) => this.details.spot(id, r, card, owner, { focus }) });
     if (v.result && this.resultReady) this.drawResult(v);
     if (this.inspecting) {
       drawInspector(this, this.overlay, v, {
@@ -825,67 +819,6 @@ export class EncounterScene extends Phaser.Scene {
       const commit = this.button('btn:primary', 738, by, 198, this.draft.disengaging ? F.commitDisengage : F.commit, 'main', () => this.primary(), 44, 15, left);
       this.timer.drain(this.layer, commit);
     }
-  }
-
-  private drawLog(v: PlayerView) {
-    this.rect(LOG.x, LOG.y, LOG.w, LOG.h, hex(P.panel), hex(P.edge));
-    this.label(968, 17, F.log, 15, P.bright);
-    const sound = sfx.muted ? TEXT.keys.off : TEXT.keys.on;
-    const keys = `${import.meta.env.DEV ? `P ${paletteName()}   ` : ''}${fill(F.logKeys, { sound })}`;
-    const keyLine = this.label(0, 18, keys, 12, P.dim);
-    keyLine.setX(LOG.x + LOG.w - 12 - keyLine.width);
-    let y = LOG.y + LOG.h - 10;
-    // Each line's place in its turn, so a name keeps its focus id while the log grows.
-    const nth = v.log.map((l, i) => v.log.slice(0, i).filter((o) => o.turn === l.turn).length);
-    for (let i = v.log.length - 1; i >= 0; i--) {
-      const line = v.log[i];
-      const who = line.actor === null ? '' : line.actor === v.side ? F.logYou : F.logEnemy;
-      const color = line.actor === v.side ? P.you : line.actor === null ? P.dim : P.enemy;
-      const t = this.label(968, 0, fill(F.logLine, { turn: line.turn, who, text: line.text }), 12, color, 290);
-      y -= t.height + 3;
-      if (y < 44) {
-        t.destroy();
-        break;
-      }
-      t.setY(y);
-      this.logNames(t, line.cards, color, `log:${line.turn}:${nth[i]}`);
-    }
-  }
-
-  /** A spot and a faint underline over each card a log line names, measured in the text's own font across wraps. */
-  private logNames(t: Phaser.GameObjects.Text, named: NamedCard[], color: string, id: string) {
-    if (!named.length) return;
-    const lines = t.getWrappedText();
-    const s = t.text;
-    if (lines.join('') !== s) return; // wrapping only adds line breaks; if it changed the text, leave the names plain
-    const lineH = t.height / lines.length;
-    const where: [number, number][] = []; // each character's wrapped line and column
-    lines.forEach((l, li) => {
-      for (let c = 0; c < l.length; c++) where.push([li, c]);
-    });
-    const width = (str: string) => t.context.measureText(str).width;
-    const g = this.graphics();
-    let from = 0;
-    named.forEach(({ card, side }, k) => {
-      const name = CARDS[card].name;
-      const at = s.indexOf(name, from);
-      if (at < 0) return;
-      from = at + name.length;
-      // One piece on each wrapped line the name spans.
-      const pieces = new Map<number, [number, number]>();
-      for (let ci = at; ci < at + name.length; ci++) {
-        const [li, col] = where[ci];
-        const p = pieces.get(li);
-        pieces.set(li, p ? [p[0], col] : [col, col]);
-      }
-      [...pieces].forEach(([li, [a, b]], n) => {
-        const text = lines[li];
-        const r = { x: t.x + width(text.slice(0, a)), y: t.y + li * lineH, w: width(text.slice(a, b + 1).trimEnd()), h: lineH };
-        g.lineStyle(1, hex(color), 0.45);
-        g.lineBetween(r.x, r.y + r.h - 1, r.x + r.w, r.y + r.h - 1);
-        this.details.spot(`${id}:${k}`, r, card, side, { focus: n === 0 });
-      });
-    });
   }
 
   /** The result box: how the fight ended and what it did to the run, with CONTINUE to the screens that follow. */
