@@ -43,7 +43,7 @@ How it works: Thrust, Brace and Disengage compare the forecast with the ability 
 **Words for the owner.** You asked me to draft the placeholders. Old → new, all in src/data/text.ts:
 - `effects.redraw`: '[write: a short label, as for the other verbs: your hand goes and you draw a new one, at once]' → 'draws a new hand at once'
 - `effects.escape`: '[write: a short label, as for the other verbs: you leave the fight before anything else resolves, escaping every shot in flight]' → 'leaves the fight, escaping every shot in flight'
-- `abilities.about.thrust`: '[write: what Thrust does: the range moves {bands} band{s:bands}, in or out, this round]{dodge}' → 'Move {bands} range band{s:bands}, in or out.{dodge}'
+- `abilities.about.in` and `abilities.about.out` (one shared `thrust` sentence before your note): '[write: what Thrust does: the range moves {bands} band{s:bands}, in or out, this round]{dodge}' → 'Move {bands} range band{s:bands} in.{dodge}' and 'Move {bands} range band{s:bands} out.{dodge}'
 - `abilities.about.dodge`: ' [write: moving dodges the {count} hardest kinetic shot{s:count} landing on you, unless Tackle holds you]' → ' Moving dodges the {count} hardest kinetic shot{s:count} landing on you, unless Tackle holds you.' (shown only while moves dodge kinetic shots)
 - `abilities.about.brace`: '[write: what Brace does: a shield of {shield} on your ship against what lands this round]' → 'Block {shield} damage this round.' (as Deflector's card text says it)
 - `abilities.about.redraw`: '[write: what Redraw does: once a round, for {cost} energy, your hand goes at once and you draw {hand} new cards; the actions you picked go with it]' → 'Once a round, discard your hand and draw {hand} new cards. Pick your actions again.'
