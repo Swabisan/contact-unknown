@@ -28,7 +28,7 @@ export interface TheirSideHost {
   /** The patches of static over what your sensors can't show yet. */
   static: SensorStatic;
   /**
-   * Variant B's line beside the contact (PVP.ominous, in a fight against another player), once it has started:
+   * The enemy's line beside the contact, in a fight against another player, once it has started:
    * it takes the line drawn empty, and how many characters fit it, to type its words in.
    */
   ominous: ((line: Phaser.GameObjects.Text, room: number) => void) | null;
@@ -58,7 +58,7 @@ const label = (c: Ctx, x: number, y: number, s: string, size: number, color: str
   addText(c.scene, c.layer, x, y, s, size, color, wrap);
 
 /**
- * Along the top: who it is (and in variant B, against another player, a hunch about it typed in), its hull, the threat,
+ * Along the top: who it is (and against another player, their challenge typed in), its hull, the threat,
  * in the enemy's color from the first round; pink is for what sensors show.
  */
 function drawContact(c: Ctx) {

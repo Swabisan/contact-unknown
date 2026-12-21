@@ -1,17 +1,11 @@
 /**
- * Variant B of the playtest (PVP.ominous): a fight against another player plays a sting and types the enemy's
- * challenge or insult beside the contact, like dialogue, a beat after the fight first shows. Every other
- * fight gets neither, ghosts included, since only another player interdicts the jump. No Phaser, so tests run it.
+ * The ominous cue: a fight against another player plays a sting and types the enemy's challenge or insult
+ * beside the contact, like dialogue, a beat after the fight first shows. Every other fight gets neither,
+ * ghosts included, since only another player interdicts the jump. No Phaser, so tests run it.
  */
 import { TEXT } from '../data/text';
-import { PVP, UI_TIMING } from '../data/tuning';
+import { UI_TIMING } from '../data/tuning';
 import type { Sfx } from './sfx';
-
-/** Whether variant B is on: PVP.ominous, unless the page's query (`search`) has ?ominous (on) or ?ominous=0 (off). */
-export function ominousOn(search: string): boolean {
-  const asked = new URLSearchParams(search).get('ominous');
-  return asked === null ? PVP.ominous : asked !== '0';
-}
 
 /**
  * What a line shows `ms` after it starts, through a window `chars` wide: typed in a character every
@@ -35,7 +29,7 @@ export interface Line {
   setText(words: string): unknown;
 }
 
-/** Variant B in one fight: when its sting plays, and its line typing in, scrolling and going. */
+/** The ominous cue in one fight: when its sting plays, and its line typing in, scrolling and going. */
 export class Ominous {
   /** When the sting and the line are due, in the screen's ms; null while none are coming. */
   private due: number | null = null;
@@ -50,7 +44,6 @@ export class Ominous {
   /** `rand` draws each fight's line: Math.random in the game, since the fight's own random stream is the rules'. */
   constructor(
     private readonly sfx: Pick<Sfx, 'play'>,
-    private readonly on: boolean,
     private readonly rand: () => number = Math.random,
   ) {}
 
@@ -66,9 +59,9 @@ export class Ominous {
     this.line = null;
   }
 
-  /** The fight against another player first shows at `now`: with the variant on, the sting and a line drawn from the list come a beat later, once. */
+  /** The fight against another player first shows at `now`: the sting and a line drawn from the list come a beat later, once. */
   player(now: number) {
-    if (!this.on || this.due !== null || this.from !== null) return;
+    if (this.due !== null || this.from !== null) return;
     this.due = now + UI_TIMING.ominous.startMs;
     this.pick = Math.floor(this.rand() * TEXT.fight.ominous.length);
   }

@@ -38,7 +38,7 @@ import { ghosts } from './ghosts';
 import { GuidedFight } from './guidedFight';
 import { drawInspector } from './inspector';
 import { LocalController, type Pending } from './LocalController';
-import { Ominous, ominousOn } from './ominous';
+import { Ominous } from './ominous';
 import { cyclePalette, P } from './palette';
 import type { RemoteFight } from './pvp';
 import { drawResultBox } from './resultBox';
@@ -109,8 +109,8 @@ export class EncounterScene extends Phaser.Scene {
   private outcome: RunOutcome | null = null; // what the fight just ended did to the run
   /** The bridge as a fight opens, the battle song once it heats up. */
   private readonly music = new FightMusic(sfx);
-  /** Variant B's sting and typed line, in a fight against another player; under `npm run dev`, ?ominous or ?ominous=0 picks the variant. */
-  private readonly ominous = new Ominous(sfx, ominousOn(import.meta.env.DEV ? location.search : ''));
+  /** The sting and the enemy's typed line, in a fight against another player. */
+  private readonly ominous = new Ominous(sfx);
   private lastHit: CardId | null = null; // the card whose hit last took your hull this fight: what destroyed you, if you were
   private resultBox: Rect | null = null; // where the result box is, set by each render that draws it
   private tutorial: TutorialData | null = null;
