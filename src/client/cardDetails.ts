@@ -10,9 +10,10 @@ import { EMPTY_COMMIT } from '../rules/encounter';
 import { asItStands, type Forecast } from '../rules/forecast';
 import type { Commit, PlayerView, Side } from '../rules/types';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
-import { cardPlay, dockY, heading, isYours, shownSpot, type DetailMode, type Hidden, type Spot } from './cardSpots';
+import { cardPlay, dockY, heading, isYours, shownSpot, type DetailMode, type Spot } from './cardSpots';
 import type { EnemyShip } from './enemyShip';
-import { BAND_Y, CANOPY, CX, DETAILS, LAUNCHER, LOG, SHIP_AT, VIEW, halfWidth, shotLine, shotPlace } from './fightLayout';
+import { BAND_Y, CANOPY, CX, DETAILS, LAUNCHER, LOG, SENSORS, SHIP_AT, VIEW, halfWidth, shotLine, shotPlace } from './fightLayout';
+import { hiddenPanels } from './fightPanels';
 import type { FocusList } from './focus';
 import type { Rect } from './geometry';
 import { drawShotMark } from './marks';
@@ -28,8 +29,6 @@ type Container = Phaser.GameObjects.Container;
 const DEPTH = { projection: 2.7, panel: 4.5 };
 /** The panel's width, inset in the log column. */
 const PANEL_W = LOG.w - 2 * DETAILS.inset;
-/** Where the sensors' line is written on the viewport, for a projection that changes what it says. */
-const SENSORS: Rect = { x: 24, y: 40, w: 420, h: 16 };
 
 /** What the details need of the fight screen, read as they are drawn. */
 export interface DetailsHost {
@@ -44,8 +43,6 @@ export interface DetailsHost {
   faceOffUp(): boolean;
   /** A tutorial step's card, whose details stay up wherever the pointer is. */
   pinned(): CardId | null;
-  /** Panels behind sensor static. */
-  hidden(): readonly Hidden[];
 }
 
 export class CardDetails {
@@ -169,7 +166,7 @@ export class CardDetails {
         return shotPlace(mine, line, lanes(mine, line), flight);
       },
       marks: marks.map((m) => ({ mine: m.mine, at: { x: m.x + 8 * m.scale, y: m.y }, scale: m.scale, shot: m.shot })),
-      hidden: [...this.host.hidden()],
+      hidden: hiddenPanels(v.enemy),
       sensors: SENSORS,
       ghostShip: (into, x, y, s) => {
         const ghost = scene.add.container(x, y).setScale(s).setAlpha(0.35);

@@ -27,9 +27,6 @@ export interface Spot extends Rect {
 /** Whichever moved last picks the card whose details show; null: a commit or redraw hid them until one moves. */
 export type DetailMode = 'hover' | 'focus' | null;
 
-/** A panel behind sensor static, and the reveal level that shows it. */
-export type Hidden = Rect & { level: number };
-
 /** The ids of your hand's spots: `card:` and the card's index in your hand. */
 const HAND_ID = 'card:';
 

@@ -81,6 +81,24 @@ export const DETAILS = { top: 34, inset: 6 };
 /** Their hand along the viewport's bottom: its label, then a row of mini cards `w` × `h`, one every `step`. */
 export const THEIR_HAND = { label: { x: 24, y: 368 }, x: 70, y: 354, w: 116, h: 46, step: 122 };
 
+/** Their hand's row of cards, `count` of them. */
+export function theirHandRow(count: number): Rect {
+  return { x: THEIR_HAND.x, y: THEIR_HAND.y, w: count * THEIR_HAND.step - (THEIR_HAND.step - THEIR_HAND.w), h: THEIR_HAND.h };
+}
+
+/** Their energy pips, right of their hand, under their label. */
+export const THEIR_ENERGY: Rect = { x: 690, y: 370, w: 100, h: 22 };
+
+/** The sensors' line under the contact's name: your reveal level and what it shows. */
+export const SENSORS: Rect = { x: 24, y: 40, w: 420, h: 16 };
+
+/** Where static hides their hull, deck list and energy until your sensors show them; their hand's is `theirHandRow`. */
+export const SENSOR_SCREENS = {
+  hull: { x: AREA.theirHull.x + 46, y: AREA.theirHull.y + 4, w: 208, h: 18 },
+  deckList: { x: AREA.theirDeck.x + 8, y: AREA.theirDeck.y + 26, w: AREA.theirDeck.w - 16, h: AREA.theirDeck.h - 36 },
+  energy: THEIR_ENERGY,
+} satisfies Record<string, Rect>;
+
 /** Their hand's area with `count` cards in it (room for one at least): the label and the row. */
 export function theirHandArea(count: number): Rect {
   const left = THEIR_HAND.label.x - 4;

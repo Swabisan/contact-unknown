@@ -8,8 +8,7 @@ import * as Phaser from 'phaser';
 import { captainFor } from '../ai/captain';
 import { thinking } from '../ai/thinking';
 import { TEXT } from '../data/text';
-import { CARDS, HULLS, RANGE_NAMES, TUNING, UI_TIMING, type CardId } from '../data/tuning';
-import { pilotTag } from '../rules/describe';
+import { CARDS, HULLS, TUNING, UI_TIMING, type CardId } from '../data/tuning';
 import { runEncounter, type Controller, type Step } from '../rules/driver';
 import { commitCost, newEncounter, rollNpc, type Combatant } from '../rules/encounter';
 import { asItStands, forecast, type Forecast } from '../rules/forecast';
@@ -27,8 +26,7 @@ import { fill } from '../rules/words';
 import { loadBanked } from './bankedStore';
 import { BandLabels } from './bandLabels';
 import { CardDetails } from './cardDetails';
-import { inHand, type Hidden } from './cardSpots';
-import { drawDeckLine, drawMiniCard } from './cardFace';
+import { inHand } from './cardSpots';
 import { CardTable } from './cardTable';
 import { Choreography } from './choreography';
 import { devGhost } from './devGhost';
@@ -44,7 +42,6 @@ import {
   LOG,
   PANEL,
   RAIL_SPREAD,
-  THEIR_HAND,
   VIEW,
   halfWidth,
 } from './fightLayout';
@@ -55,18 +52,18 @@ import type { Rect } from './geometry';
 import { ghosts } from './ghosts';
 import { GuidedFight } from './guidedFight';
 import { HAND } from './handLayout';
-import { bandBox } from './icons';
 import { drawInspector } from './inspector';
 import { LocalController, type Pending } from './LocalController';
 import { wave } from './motion';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
 import type { RemoteFight } from './pvp';
 import { bothCommitted, newRoundClock, promptOpened, ranOut, roundIsUp, RoundTimer, serverTimer, type RoundClock } from './roundTimer';
-import { deckLines, heldText, resultText, revealsText, staticCaption, statusText } from './screenText';
+import { heldText, resultText, statusText } from './screenText';
 import { SensorStatic } from './sensorStatic';
 import { sfx } from './sfx';
 import { ShotsInFlight } from './shotsInFlight';
 import { Starfield } from './starfield';
+import { drawTheirSide } from './theirSide';
 import { scriptedEnemy, tutorialAt } from './tutorialFight';
 import type { Action } from './tutorialGuide';
 import { addBar, addGraphics, addRect, addText, drawButton, energyPips, type ButtonState, type Next, type PipState } from './ui';
@@ -120,7 +117,6 @@ export class EncounterScene extends Phaser.Scene {
   private inspecting = false; // the deck inspector is open
   /** What Tab, the arrows and Enter reach, and which of it has the focus. */
   private readonly focus = new FocusList();
-  private hidden: Hidden[] = []; // panels behind sensor static and the reveal level that shows each, set by each render
   private details!: CardDetails; // a card's details while it is pointed at or focused
   private encounterId = 0;
   private readonly watch = new URLSearchParams(location.search).has('watch');
@@ -188,7 +184,6 @@ export class EncounterScene extends Phaser.Scene {
       inspecting: () => this.inspecting,
       faceOffUp: () => this.table.faceOffUp,
       pinned: () => this.guided?.pinned ?? null,
-      hidden: () => this.hidden,
     });
     this.timer = new RoundTimer(this);
     const onKey = (ev: KeyboardEvent) => this.onKey(ev);
@@ -684,7 +679,6 @@ export class EncounterScene extends Phaser.Scene {
     this.overlay.removeAll(true);
     this.focus.clear();
     this.details.clear();
-    this.hidden = [];
     this.sensorStatic.clear();
     this.timer.clear();
     this.bands.clear();
@@ -712,10 +706,8 @@ export class EncounterScene extends Phaser.Scene {
     this.drawGuide(v);
   }
 
-  /** The view out of the cockpit: perspective grid, range bands, HUD and what the sensors reveal. */
+  /** The view out of the cockpit: perspective grid, range bands and their labels, and their side. */
   private drawViewport(v: PlayerView) {
-    const e = v.enemy;
-    const them = P.enemy;
     this.rect(VIEW.x, VIEW.y, VIEW.w, VIEW.h, hex(P.space), hex(P.edge), 1, 0); // the frame only: the backdrop is space
     const g = this.graphics();
 
@@ -740,83 +732,12 @@ export class EncounterScene extends Phaser.Scene {
     });
     this.bands.draw(this.layer, v.range);
 
-    // HUD: who it is, its hull, the threat, in the enemy's color from the first round; pink is for what sensors show.
-    const hull = e.hullClass ? HULLS[e.hullClass] : null;
-    const contact = { pilot: e.pilot ? pilotTag(e.pilot) : F.unknownPilot, hull: hull ? hull.name.toUpperCase() : F.unknownHull };
-    this.label(24, 16, fill(F.contact, contact), 16, them);
-    // Their hull is sensor information: static over the bar and its number until the sensors show it.
-    const theirs = AREA.theirHull;
-    this.label(theirs.x + 4, theirs.y + 6, F.hull, 13, P.dim);
-    if (e.hp !== null && e.maxHp !== null) {
-      this.bar(theirs.x + 46, theirs.y + 6, 150, 14, e.hp, e.maxHp, them);
-      this.label(theirs.x + 202, theirs.y + 5, fill(F.hp, { hp: e.hp, max: e.maxHp }), 13);
-    } else {
-      const screen = { x: theirs.x + 46, y: theirs.y + 4, w: 208, h: 18 };
-      this.sensorStatic.add(this.layer, screen, staticCaption(TUNING.reveal.hull));
-      this.hidden.push({ ...screen, level: TUNING.reveal.hull });
-    }
-    this.threat(e.threat, this.fc?.threat ?? e.threat, them);
-    const seen = revealsText(0, v.revealLevel);
-    this.label(24, 40, fill(F.sensors, { level: v.revealLevel, max: TUNING.reveal.max, band: RANGE_NAMES[v.range], seen }), 12, P.intel);
-    const held = heldText(e.tackle, TEXT.tackle.their);
-    if (held) this.label(AREA.onThem.x + 4, AREA.onThem.y + 4, fill(F.onThem, { tackle: held }), 12, P.you, AREA.onThem.w - 6);
-
-    // Their deck list, left: framed in intel pink once the sensors show it. Their cards fire from the
-    // band your draft would leave, as yours do: the band the forecast gives, marked when it moved.
-    const fire = this.fc ?? asItStands(v);
-    const moved = fire.why !== null;
-    const deck = AREA.theirDeck;
-    this.rect(deck.x, deck.y, deck.w, deck.h, hex(P.space), e.deckList ? mix(P.space, P.intel, 0.45) : hex(P.grid), 1, 0.85);
-    this.label(deck.x + 8, deck.y + 6, F.deckList, 12, e.deckList ? P.intel : P.dim);
-    const foe = other(v.side);
-    if (e.deckList) {
-      deckLines(e.deckList).forEach(({ id, line }, i) => {
-        const cy = deck.y + 34 + i * 19;
-        drawDeckLine(this, this.layer, id, line, deck.x + 8, cy, deck.w - 16, fire.range, moved);
-        if (!this.inspecting) this.details.spot(`list:${i}`, { x: deck.x + 4, y: cy - 9, w: deck.w - 8, h: 18 }, id, foe);
-      });
-    } else {
-      const screen = { x: deck.x + 8, y: deck.y + 26, w: deck.w - 16, h: deck.h - 36 };
-      this.sensorStatic.add(this.layer, screen, staticCaption(TUNING.reveal.deckList));
-      this.hidden.push({ ...screen, level: TUNING.reveal.deckList });
-    }
-
-    // Their hand and energy, along the bottom.
-    const hand = THEIR_HAND;
-    this.label(hand.label.x, hand.label.y, F.hand, 12, e.hand ? P.intel : P.dim);
-    for (let i = 0; i < e.handCount; i++) {
-      const card = { x: hand.x + i * hand.step, y: hand.y, w: hand.w, h: hand.h };
-      if (e.hand) {
-        drawMiniCard(this, this.layer, e.hand[i], card.x, card.y, card.w, card.h, fire.range, moved);
-        if (!this.inspecting) this.details.spot(`them:${i}`, card, e.hand[i], foe);
-      } else this.sensorStatic.add(this.layer, card, i === 0 ? staticCaption(TUNING.reveal.hand) : undefined);
-    }
-    if (!e.hand && e.handCount)
-      this.hidden.push({ x: hand.x, y: hand.y, w: e.handCount * hand.step - (hand.step - hand.w), h: hand.h, level: TUNING.reveal.hand });
-    this.label(690, 352, F.energy, 12, e.energy === null ? P.dim : P.intel);
-    if (e.energy === null) this.hidden.push({ x: 690, y: 370, w: 100, h: 22, level: TUNING.reveal.energy });
-    if (e.energy === null) this.sensorStatic.add(this.layer, { x: 690, y: 370, w: 100, h: 22 });
-    else this.pips(690, 372, Array.from({ length: TUNING.energyMax }, (_, i) => (i < e.energy! ? 'full' : 'empty')), 6, them);
-  }
-
-  /** The threat number, top right: '?' until their hand shows; when your draft changes it, "now → projected" in a dashed box. */
-  private threat(now: number | null, then: number | null, color: string) {
-    const { x: left, y: top } = AREA.threat;
-    if (now === null || then === null || then === now) {
-      this.label(left + 8, top + 8, F.threat, 13, P.dim);
-      this.label(left + 68, top + 4, now === null ? F.unknownThreat : String(now), 20, now === null ? P.dim : color);
-      return;
-    }
-    const was = this.label(0, top + 8, String(now), 14, P.dim);
-    const arrow = this.label(0, top + 7, F.threatTo, 14, P.dim);
-    const is = this.label(0, top + 4, String(then), 20, color);
-    const width = was.width + 6 + arrow.width + 10 + is.width + 4;
-    const x = Math.min(left + 68, VIEW.x + VIEW.w - 12 - width);
-    this.label(x - 60, top + 8, F.threat, 13, P.dim);
-    was.setX(x);
-    arrow.setX(x + was.width + 6);
-    is.setX(arrow.x + arrow.width + 10);
-    bandBox(this.graphics(), is.x - 5, is.y - 1, is.width + 10, is.height + 2, hex(P.bright), { dashed: true, radius: 3 });
+    drawTheirSide(this, this.layer, v, this.fc ?? asItStands(v), {
+      static: this.sensorStatic,
+      spot: (id, area, card) => {
+        if (!this.inspecting) this.details.spot(id, area, card, other(v.side));
+      },
+    });
   }
 
   /** The shots in flight, lit for the counters each ship holds and marked with what your draft does to them. */
