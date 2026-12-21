@@ -2,28 +2,56 @@
  * Picking one card, for the loot and stash screens: a few cards as panels side by side, or a whole
  * deck as a list beside the picked card's panel. Picking a card again, Enter or Space takes it.
  */
+import type * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
-import { CARDS, type CardId } from '../data/tuning';
+import { CARDS, UI_TIMING, type CardId } from '../data/tuning';
 import { countCards } from '../rules/view';
 import { fill } from '../rules/words';
 import { cardGlyph, kindColor } from './cardList';
 import { cardPanelHeight, drawCardPanel } from './cardPanel';
+import { cardHeight, HAND, hoverArea } from './handLayout';
+import { approach } from './motion';
 import { hex, mix, P } from './palette';
-import { Screen } from './ui';
+import { addGraphics, Screen } from './ui';
 
-/** The widest a panel in a row gets, and the gap between panels. */
-const ROW = { maxW: 300, gap: 20 };
+/** The widest a panel in a row gets, the gap between panels, and how bright a lifted panel's edge grows (an alpha of P.bright). */
+const ROW = { maxW: 300, gap: 20, edge: 0.6 };
 /** The deck list: its width, the tallest a line gets, the gap before the panel, and the panel's width. */
 const LIST = { w: 440, maxRowH: 36, gap: 28, panelW: 360 };
+
+/** A panel in a row: what moves as it lifts, and its edge, which brightens as it does. */
+interface RowPanel {
+  box: Phaser.GameObjects.Container;
+  edge: Phaser.GameObjects.Graphics;
+}
 
 export abstract class PickScreen<D extends object> extends Screen<D> {
   /** The index of the card picked, among the cards on show. */
   protected picked: number | null = null;
   private choices: CardId[] = [];
   private take: ((id: CardId) => void) | null = null;
+  /** The panels of the row drawn this render. */
+  private row: RowPanel[] = [];
+  /** How far each panel in the row has lifted, 0 → 1, kept across redraws so a lift carries on. */
+  private lifts: number[] = [];
+  /** The panel in the row under the pointer, or null. */
+  private hovered: number | null = null;
 
   protected reset() {
     this.picked = null;
+    this.lifts = [];
+  }
+
+  /** A redraw makes the row's pointer areas afresh, so none is under the pointer until it moves. */
+  render() {
+    this.row = [];
+    this.hovered = null;
+    super.render();
+  }
+
+  update() {
+    super.update();
+    this.liftRow(this.game.loop.delta);
   }
 
   /** Each card as a panel side by side across `area`, all as tall as the tallest; `take` gets the card taken. Returns their bottom. */
@@ -36,10 +64,38 @@ export abstract class PickScreen<D extends object> extends Screen<D> {
     const h = Math.max(0, ...cards.map((id) => cardPanelHeight(this, id, w)));
     cards.forEach((id, i) => {
       const x = left + i * (w + ROW.gap);
-      this.panel(id, i, x, area.y, w, h, tag, note(id));
-      this.clickable(this.rect(x, area.y, w, h, 0, undefined, 1, 0.001), `card:${i}`, () => this.choose(i));
+      const box = this.add.container(0, 0);
+      this.layer.add(box);
+      const height = this.panel(id, i, x, area.y, w, h, tag, note(id), box);
+      const edge = addGraphics(this, box).lineStyle(1.5, hex(P.bright)).strokeRect(x, area.y, w, height);
+      this.row.push({ box, edge });
+      // The pointer area covers the panel at rest and lifted, and stays put, so a lifting panel never slides out from under the pointer.
+      const at = hoverArea({ x: x + w / 2, y: area.y + h / 2 }, w, h, HAND.lift);
+      const spot = this.rect(at.x, at.y, at.w, at.h, 0, undefined, 1, 0.001);
+      this.clickable(spot, `card:${i}`, () => this.choose(i));
+      spot.on('pointerover', () => (this.hovered = i));
+      spot.on('pointerout', () => {
+        if (this.hovered === i) this.hovered = null;
+      });
     });
+    this.liftRow(0);
     return area.y + h;
+  }
+
+  /** Eases each panel in the row toward its height, as a card in your hand lifts: the one pointed at, or with none, the focused one. */
+  private liftRow(delta: number) {
+    const up = this.hovered ?? this.focusedCard();
+    this.lifts = this.row.map((_, i) => approach(this.lifts[i] ?? 0, i === up ? 1 : 0, delta / UI_TIMING.cards.liftMs));
+    this.row.forEach((panel, i) => {
+      panel.box.y = -cardHeight(0, this.lifts[i]);
+      panel.edge.setAlpha(ROW.edge * this.lifts[i]);
+    });
+  }
+
+  /** The index of the card the keyboard focus is on, or null. */
+  private focusedCard(): number | null {
+    const m = /^card:(\d+)$/.exec(this.focus.id ?? '');
+    return m ? Number(m[1]) : null;
   }
 
   /** A deck as a list of its different cards in `area`, with the picked card's panel beside it; `take` gets the card taken. */
@@ -74,17 +130,14 @@ export abstract class PickScreen<D extends object> extends Screen<D> {
     else this.label(px, area.y + 6, TEXT.picker.pickOne, 14, P.dim, LIST.panelW);
   }
 
-  /** One card's panel: the picked one in your color, outlined, with `tag` in its header. */
-  private panel(id: CardId, i: number, x: number, y: number, w: number, minH: number, tag: string, note: string) {
+  /** One card's panel, into `into`: the picked one in your color, outlined, with `tag` in its header. Returns its height. */
+  private panel(id: CardId, i: number, x: number, y: number, w: number, minH: number, tag: string, note: string, into = this.layer): number {
     const picked = this.picked === i;
     const key = i < 9 ? fill(TEXT.picker.key, { key: i + 1 }) : '';
     const header = `${key}${picked ? fill(TEXT.picker.tagged, { tag, note }) : note}`.toUpperCase();
-    const h = drawCardPanel(this, this.layer, { card: id, x, y, w, header, tone: picked ? P.you : P.dim, range: null, minH });
-    if (picked) {
-      const g = this.graphics();
-      g.lineStyle(2, hex(P.you));
-      g.strokeRect(x - 3, y - 3, w + 6, h + 6);
-    }
+    const h = drawCardPanel(this, into, { card: id, x, y, w, header, tone: picked ? P.you : P.dim, range: null, minH });
+    if (picked) addGraphics(this, into).lineStyle(2, hex(P.you)).strokeRect(x - 3, y - 3, w + 6, h + 6);
+    return h;
   }
 
   /** The card picked, or null. */
