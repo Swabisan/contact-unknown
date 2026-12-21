@@ -1,8 +1,10 @@
 /**
  * The fight screen: the cockpit viewport on top, your ship below, the log on the right. It draws only
  * what your PlayerView holds, and animates from the driver's events, never by comparing views.
- * It runs the fight, takes your input and draws each render; what lives between renders has its own
- * module (enemyShip, shotsInFlight, cardTable, choreography, guidedFight). ?watch plays AI against AI.
+ * It runs the fight, wires the driver (or a live fight's server) to the screen, and does what your keys
+ * and buttons ask. Each render it hands the view to the modules that draw it (viewportGrid, theirSide,
+ * yourPanel, fightLog, resultBox, inspector, cardDetails); what lives between renders has its own module
+ * too (enemyShip, shotsInFlight, cardTable, choreography, guidedFight). ?watch plays AI against AI.
  */
 import * as Phaser from 'phaser';
 import { captainFor } from '../ai/captain';
