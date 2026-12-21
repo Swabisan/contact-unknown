@@ -477,8 +477,8 @@ export const TEXT = {
     lock: '+{amount} damage on each weapon this round',
     free: 'breaks the Tackle on its own ship',
     /** The abilities' verbs: Redraw and Disengage. */
-    redraw: '[write: a short label, as for the other verbs: your hand goes and you draw a new one, at once]',
-    escape: '[write: a short label, as for the other verbs: you leave the fight before anything else resolves, escaping every shot in flight]',
+    redraw: 'draws a new hand at once',
+    escape: 'leaves the fight, escaping every shot in flight',
   },
   /** What a card that stops shots stops, by kind. */
   stopped: { missile: 'missile', kinetic: 'kinetic shot', energy: 'energy shot' },
@@ -488,12 +488,12 @@ export const TEXT = {
     names: { out: 'Thrust out', in: 'Thrust in', brace: 'Brace', redraw: 'Redraw', disengage: 'Disengage' },
     about: {
       /** {bands}: how far a Thrust moves the range. {dodge}: the next sentence while moves dodge kinetic shots, else nothing. */
-      thrust: '[write: what Thrust does: the range moves {bands} band{s:bands}, in or out, this round]{dodge}',
-      dodge: ' [write: moving dodges the {count} hardest kinetic shot{s:count} landing on you, unless Tackle holds you]',
+      thrust: 'Move {bands} range band{s:bands}, in or out.{dodge}',
+      dodge: ' Moving dodges the {count} hardest kinetic shot{s:count} landing on you, unless Tackle holds you.',
       /** {shield}: the shield Brace raises. */
-      brace: '[write: what Brace does: a shield of {shield} on your ship against what lands this round]',
+      brace: 'Block {shield} damage this round.',
       /** {cost}: its energy. {hand}: the cards you draw. */
-      redraw: '[write: what Redraw does: once a round, for {cost} energy, your hand goes at once and you draw {hand} new cards; the actions you picked go with it]',
+      redraw: 'Once a round, discard your hand and draw {hand} new cards. Pick your actions again.',
     },
   },
 
@@ -514,11 +514,11 @@ export const TEXT = {
     nextTurn: 'NEXT ROUND',
     nothingToSee: '{effect}: nothing more to see here',
     /** Disengage, under the Close line. {toll}: the hull it costs here. */
-    leave: '[write: you pay {toll} hull and leave the fight]',
+    leave: 'you leave the fight for {toll} hull',
     /** Disengage, over the first: the shots in flight at you, each ringed on the grid. */
-    escape: '[write: you escape these {count} shot{s:count} in flight]',
+    escape: 'you escape {count} shot{s:count} in flight',
     /** Redraw, over your hand. {cost}: its energy; {hand}: the cards you draw. */
-    redraw: '[write: for {cost} energy your hand goes, and the actions you picked with it]',
+    redraw: 'you draw a new hand for {cost} energy',
   },
 
   /** What any Tackle does to the ship it holds, besides its own effect, while moves dodge kinetic shots. */
