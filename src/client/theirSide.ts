@@ -12,7 +12,7 @@ import type { Forecast } from '../rules/forecast';
 import type { PlayerView } from '../rules/types';
 import { fill } from '../rules/words';
 import { drawDeckLine, drawMiniCard } from './cardFace';
-import { AREA, SENSORS, SENSOR_SCREENS, THEIR_ENERGY, THEIR_HAND, VIEW } from './fightLayout';
+import { AREA, CONTACT, OMINOUS, SENSORS, SENSOR_SCREENS, THEIR_ENERGY, THEIR_HAND, VIEW } from './fightLayout';
 import { pipStates, threatShift } from './fightPanels';
 import type { Rect } from './geometry';
 import { bandBox } from './icons';
@@ -27,8 +27,8 @@ const F = TEXT.fight;
 export interface TheirSideHost {
   /** The patches of static over what your sensors can't show yet. */
   static: SensorStatic;
-  /** Variant B's line shows beside the contact (PVP.ominous, in a fight against another player). */
-  ominous: boolean;
+  /** Variant B's line beside the contact (PVP.ominous, in a fight against another player), once it has started: it takes the line drawn, to type its words in. */
+  ominous: ((line: Phaser.GameObjects.Text) => void) | null;
   /** One of their cards, shown here: it shows its details on hover, and focus reaches it. */
   spot(id: string, area: Rect, card: CardId): void;
 }
@@ -55,7 +55,7 @@ const label = (c: Ctx, x: number, y: number, s: string, size: number, color: str
   addText(c.scene, c.layer, x, y, s, size, color, wrap);
 
 /**
- * Along the top: who it is (and in variant B, against another player, a hunch about it), its hull, the threat,
+ * Along the top: who it is (and in variant B, against another player, a hunch about it typed in), its hull, the threat,
  * in the enemy's color from the first round; pink is for what sensors show.
  */
 function drawContact(c: Ctx) {
@@ -63,11 +63,12 @@ function drawContact(c: Ctx) {
   const e = v.enemy;
   const hull = e.hullClass ? HULLS[e.hullClass] : null;
   const contact = { pilot: e.pilot ? pilotTag(e.pilot) : F.unknownPilot, hull: hull ? hull.name.toUpperCase() : F.unknownHull };
-  const named = label(c, 24, 16, fill(F.contact, contact), 16, P.enemy);
+  const named = label(c, CONTACT.x, CONTACT.y, fill(F.contact, contact), CONTACT.size, P.enemy);
   if (c.host.ominous) {
-    // Smaller, on the contact line's baseline, after a gap.
-    const line = label(c, named.x + named.width + 12, 0, F.ominous, 12, P.enemy);
+    // Smaller, on the contact line's baseline, after a gap; set whole to measure it, then the cue writes what shows.
+    const line = label(c, named.x + named.width + OMINOUS.gap, 0, F.ominous, OMINOUS.size, P.enemy);
     line.setY(named.y + named.height - line.height);
+    c.host.ominous(line);
   }
   // Their hull is sensor information: static over the bar and its number until the sensors show it.
   const theirs = AREA.theirHull;

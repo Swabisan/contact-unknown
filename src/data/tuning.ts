@@ -370,8 +370,8 @@ export const PVP = {
   turnMs: 30000, // the round timer: a ship whose player hasn't committed by then commits the actions they had picked
   stepMs: 20000, // the server waits at most this long for a screen to play a step before going on
   connectMs: 3000, // the client gives up joining the queue after this long, and plays on without the server
-  // Variant B of the playtest: a fight against another player plays a sting and shows a line beside the contact,
-  // a beat after it opens (UI_TIMING.ominousMs). False is variant A: nothing but the interdiction. Under
+  // Variant B of the playtest: a fight against another player plays a sting and types a line beside the contact,
+  // a beat after it opens (UI_TIMING.ominous). False is variant A: nothing but the interdiction. Under
   // `npm run dev`, ?ominous turns it on and ?ominous=0 off, whatever this says.
   ominous: false,
   think: {
@@ -430,7 +430,12 @@ export const UI_TIMING = {
   watchRestartMs: 3000,
   roundWarnMs: 10000, // in a live fight, the round timer along COMMIT turns danger red with this long left
   roundPulseMs: 2400, // in a live fight, the screen's edge glows and dims this slowly while the round timer runs (once a second, with the countdown, once it turns red)
-  ominousMs: 2000, // with PVP.ominous on, a fight against another player plays its sting and shows its line this long after the fight first shows
+  // With PVP.ominous on, a fight against another player: a sting, and a line beside the contact typed in like dialogue.
+  ominous: {
+    startMs: 2000, // the sting plays and the line starts this long after the fight first shows
+    charMs: 500, // a character types in this often; once the line fills its room it scrolls on, and at the end it scrolls out at the same pace
+    holdMs: 10000, // the line's last character holds this long before it scrolls out
+  },
   effectGapMs: 140, // between one effect of a resolving turn and the next
   moveMs: 450, // the enemy silhouette and the shots in flight sliding along the grid
   flashMs: 380, // a hit, shield or interception flash

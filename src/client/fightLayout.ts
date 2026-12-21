@@ -89,6 +89,15 @@ export function theirHandRow(count: number): Rect {
 /** Their energy pips, right of their hand, under their label. */
 export const THEIR_ENERGY: Rect = { x: 690, y: 370, w: 100, h: 22 };
 
+/** The contact line, top left of the viewport: who they are and their hull class, `size` px. */
+export const CONTACT = { x: 24, y: 16, size: 16 };
+
+/**
+ * The ominous line after the contact line (PVP.ominous): `size` px, `gap` after it, showing at most `chars`
+ * characters at once, which fit before their hull's label beside the longest contact line.
+ */
+export const OMINOUS = { size: 12, gap: 12, chars: 20 };
+
 /** The sensors' line under the contact's name: your reveal level and what it shows. */
 export const SENSORS: Rect = { x: 24, y: 40, w: 420, h: 16 };
 

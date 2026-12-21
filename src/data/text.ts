@@ -240,8 +240,8 @@ export const TEXT = {
     unknownHull: 'UNKNOWN HULL',
     /**
      * Beside the contact line, with PVP.ominous on, in a fight against another player only (never a ghost or an NPC):
-     * a hunch that something is off about this ship, without saying who flies it. About 20 characters fit beside
-     * the longest contact line (a callsign named at Close, on an Interdictor), 30 before Close names the pilot.
+     * a hunch that something is off about this ship, without saying who flies it. It types in a character at a time
+     * through a window of 20 characters (OMINOUS in fightLayout.ts), scrolling on once it fills, so it may run longer.
      */
     ominous: 'I have a bad feeling...',
     hull: 'HULL',
