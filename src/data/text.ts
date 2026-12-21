@@ -38,20 +38,20 @@ export const TEXT = {
     callsignNote: 'When a run ends, your ship and deck fly on under this name, and other players may meet them.',
     /** The button that rolls another callsign: about 20 characters fit it. */
     reroll: 'NEW CALLSIGN  C',
-    /** On CALLSIGN's line, at its right end: E, or a click on the field, lets you type your own. About 45 characters. */
-    callsignEdit: '[write: E or a click types your own]',
+    /** On CALLSIGN's line, at its right end: E, or a click or tap on the field, lets you type your own. About 45 characters. */
+    callsignEdit: 'Click or press E to type your own',
     /** Under your callsign while you type it, in place of callsignNote: one line, about 60 characters. */
-    callsignTyping: '[write: Enter keeps what you typed, Esc puts the old callsign back]',
+    callsignTyping: 'Enter keeps it · Esc puts the old one back',
     /** Under your callsign while you type it, when what you typed can't be kept: one line each, about 60 characters. */
     callsignRefused: {
       /** Enter with nothing typed. */
-      empty: '[write: refused: nothing typed]',
+      empty: 'Type a callsign first.',
       /** A key past the length cap. {max}: the most characters a callsign holds. */
-      long: '[write: refused: a callsign holds at most {max} characters]',
+      long: 'Keep it to {max} characters.',
       /** A key that is no letter, digit or space. */
-      chars: '[write: refused: only letters, digits and spaces]',
+      chars: 'Letters, numbers and spaces only.',
       /** What you typed holds a blocked word (src/data/blockedWords.ts). */
-      word: '[write: refused: it holds a word other players must not see]',
+      word: "You can't use that word. Pick another.",
     },
     /** The button that opens the guided first fight, and its key in the footer, after `footer`. */
     tutorial: 'TUTORIAL  T',
