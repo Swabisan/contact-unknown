@@ -84,6 +84,16 @@ describe('drafting a commit', () => {
     expect(d.warning).toBe(F.refused[v.disengage.blocked!]);
   });
 
+  it('refuses a Redraw while a disengage is drafted, as the off REDRAW button does', () => {
+    const d = new Draft();
+    const v = view([], TUNING.redraw.cost);
+    d.toggleDisengage(v);
+    expect(d.disengaging).toBe(true);
+    expect(d.refusesRedraw(v)).toBe(true);
+    d.toggleDisengage(v);
+    expect(d.refusesRedraw(v)).toBe(false);
+  });
+
   it('refuses a Redraw once used or too dear, saying which', () => {
     const d = new Draft();
     expect(d.refusesRedraw(view([], TUNING.redraw.cost))).toBe(false);

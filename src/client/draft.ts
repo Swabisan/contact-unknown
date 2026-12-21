@@ -72,6 +72,7 @@ export class Draft {
 
   /** Whether a Redraw now is refused: used this turn already, or too dear. If it is, the warning says why. */
   refusesRedraw(v: PlayerView): boolean {
+    if (this.disengaging) return true; // a disengage drops the rest of the commit: REDRAW is off, and R does nothing
     const why = redrawRefused(v);
     if (why) this.warning = why;
     return !!why;
