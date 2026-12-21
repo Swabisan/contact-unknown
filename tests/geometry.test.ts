@@ -1,11 +1,24 @@
-/** Shapes the screens share (src/client/geometry.ts): what a dim covers round the spots it leaves lit. */
+/** Shapes the screens share (src/client/geometry.ts): what a pointer is over, and what a dim covers round the spots it leaves lit. */
 import { describe, expect, it } from 'vitest';
-import { outside, type Rect } from '../src/client/geometry';
+import { contains, outside, type Rect } from '../src/client/geometry';
 
 const W = 100;
 const H = 80;
 const area = (rs: Rect[]) => rs.reduce((a, r) => a + r.w * r.h, 0);
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+describe('a point in a rectangle', () => {
+  const r = { x: 10, y: 20, w: 30, h: 40 };
+
+  it('is in it inside and on each edge', () => {
+    expect(contains(r, { x: 25, y: 40 })).toBe(true);
+    for (const p of [{ x: 10, y: 20 }, { x: 40, y: 60 }, { x: 10, y: 60 }, { x: 40, y: 20 }]) expect(contains(r, p)).toBe(true);
+  });
+
+  it('is not in it a step past any edge', () => {
+    for (const p of [{ x: 9.5, y: 40 }, { x: 40.5, y: 40 }, { x: 25, y: 19.5 }, { x: 25, y: 60.5 }]) expect(contains(r, p)).toBe(false);
+  });
+});
 
 describe('the parts outside a set of spots', () => {
   it('covers the whole area with no spot', () => {

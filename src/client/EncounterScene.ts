@@ -56,7 +56,7 @@ import {
 import { FightMusic, underThreat } from './fightMusic';
 import { afterFight } from './flow';
 import { drawFocusRing, FocusList } from './focus';
-import type { Rect } from './geometry';
+import { contains, type Rect } from './geometry';
 import { ghosts } from './ghosts';
 import { GuidedFight } from './guidedFight';
 import { HAND } from './handLayout';
@@ -873,7 +873,7 @@ export class EncounterScene extends Phaser.Scene {
     if (!this.input.isOver && !p.wasTouch) return null;
     for (let i = this.spots.length - 1; i >= 0; i--) {
       const s = this.spots[i];
-      if (p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h) return s.card ? s : null;
+      if (contains(s, p)) return s.card ? s : null;
     }
     return null;
   }
