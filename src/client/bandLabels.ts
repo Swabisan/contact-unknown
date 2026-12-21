@@ -8,7 +8,7 @@ import { TEXT } from '../data/text';
 import { RANGE_NAMES, TUNING, UI_TIMING, WEAPON_KINDS, type RangeIndex } from '../data/tuning';
 import { fill } from '../rules/words';
 import { BAND_GHOST, BAND_Y, VIEW } from './fightLayout';
-import type { Point, Rect } from './geometry';
+import { contains, type Point, type Rect } from './geometry';
 import { bandIcon, kindIcon, meter, runIcon, tackleIcon } from './icons';
 import { approach } from './motion';
 import { hex, mix, P } from './palette';
@@ -40,7 +40,7 @@ export class BandLabels {
   update(delta: number, pointer: Point | null) {
     const step = ((1 - BAND_GHOST) * delta) / UI_TIMING.bandHoverMs;
     for (const d of this.details) {
-      const over = pointer !== null && pointer.x >= d.x && pointer.x <= d.x + d.w && pointer.y >= d.y && pointer.y <= d.y + d.h;
+      const over = pointer !== null && contains(d, pointer);
       this.shown[d.band] = approach(this.shown[d.band], over ? 1 : BAND_GHOST, step);
       d.row.setAlpha(this.shown[d.band]);
     }

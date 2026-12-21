@@ -20,6 +20,7 @@
     "runs": "node scripts/runs.mjs",
     "wiki": "node scripts/wiki.mjs",
     "shots": "node scripts/shots.mjs",
+    "shots:set": "node scripts/shots-set.mjs",
     "same-code": "node scripts/same-code.mjs",
     "promo": "node promo/build.mjs",
     "sound-lab": "node scripts/sound-lab.mjs",

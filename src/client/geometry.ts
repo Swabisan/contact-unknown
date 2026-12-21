@@ -12,6 +12,9 @@ export interface Rect {
   h: number;
 }
 
+/** Whether `p` lies in `r`, its edges included. */
+export const contains = (r: Rect, p: Point) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+
 /** The number t of the way from a to b. */
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
