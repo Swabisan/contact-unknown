@@ -1,11 +1,13 @@
 /**
  * Your panel, under the viewport: your ship's name and hull, your energy with what your draft spends, the
  * deck button, the status line, your hand (which the card table draws), the run, a warning, and while your
- * prompt is open the base actions' buttons and COMMIT. fightPanels.ts decides the buttons and the warning.
+ * prompt is open the abilities' buttons, each showing its details as a card does, and COMMIT.
+ * fightPanels.ts decides the buttons and the warning.
  */
 import type * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
 import { HULLS } from '../data/tuning';
+import type { Ability } from '../rules/cards';
 import { commitCost } from '../rules/encounter';
 import type { Forecast } from '../rules/forecast';
 import type { Run } from '../rules/run';
@@ -16,6 +18,7 @@ import type { FightActs } from './fightKeys';
 import { AREA, PANEL } from './fightLayout';
 import { actionButtons, pipStates, yourWarning, type ButtonLook } from './fightPanels';
 import type { FocusList } from './focus';
+import type { Rect } from './geometry';
 import { HAND } from './handLayout';
 import { hex, P } from './palette';
 import { statusText } from './screenText';
@@ -47,6 +50,8 @@ export interface PanelHost {
   hand(spend: number): number;
   /** COMMIT's button, whose background drains while a round timer runs. */
   drain(commit: Phaser.GameObjects.Rectangle): void;
+  /** An ability's button, which shows the ability's details; `focus` when the button, being off, takes none itself. */
+  ability(id: string, r: Rect, a: Ability, focus: boolean): void;
 }
 
 /** One render of your panel. */
@@ -119,15 +124,20 @@ function drawRunAndWarning(c: Ctx) {
   if (t.height > 20) t.setY(top + 238 - t.height); // two lines: clear of the cards, above the buttons
 }
 
-/** The base actions' buttons along the bottom, and COMMIT, whose background the round timer drains. */
+/** The abilities' buttons along the bottom, an off one's details showing too, and COMMIT, whose background the round timer drains. */
 function drawButtons(c: Ctx, spend: number) {
   const { acts } = c.host;
   const b = actionButtons(c.v, c.s.draft, spend);
   const y = PANEL.y + 240;
-  button(c, 'btn:out', 24, y, 118, b.out, () => acts.thrust(-1));
-  button(c, 'btn:in', 148, y, 118, b.in, () => acts.thrust(1));
-  button(c, 'btn:brace', 272, y, 118, b.brace, () => acts.brace());
-  button(c, 'btn:redraw', 396, y, 162, b.redraw, () => acts.redraw());
-  button(c, 'btn:disengage', 564, y, 168, b.disengage, () => acts.disengage());
+  const ability = (a: Ability, x: number, w: number, act: () => void) => {
+    const id = `btn:${a}`;
+    const r = button(c, id, x, y, w, b[a], act);
+    c.host.ability(id, { x: r.x, y: r.y, w: r.width, h: r.height }, a, b[a].state === 'off');
+  };
+  ability('out', 24, 118, () => acts.thrust(-1));
+  ability('in', 148, 118, () => acts.thrust(1));
+  ability('brace', 272, 118, () => acts.brace());
+  ability('redraw', 396, 162, () => acts.redraw());
+  ability('disengage', 564, 168, () => acts.disengage());
   c.host.drain(button(c, 'btn:primary', 738, y, 198, b.commit, () => acts.commit()));
 }

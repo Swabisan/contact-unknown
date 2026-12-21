@@ -259,5 +259,21 @@ export function effectIcon(g: G, e: CardEffect, x: number, y: number, size: numb
       g.lineBetween(x - h * 0.15, y + h * 0.6, x + h * 0.15, y - h * 0.6);
       return;
     }
+    case 'redraw': {
+      // An arrow coming round on itself, open at the top, its head at the open end.
+      const r = h * 0.7;
+      const end = Math.PI * 1.22;
+      g.beginPath();
+      g.arc(x, y, r, -Math.PI * 0.32, end);
+      g.strokePath();
+      const tip = { x: x + r * Math.cos(end) - h * 0.45 * Math.sin(end), y: y + r * Math.sin(end) + h * 0.45 * Math.cos(end) };
+      const out = { x: Math.cos(end) * h * 0.38, y: Math.sin(end) * h * 0.38 };
+      const at = { x: x + r * Math.cos(end), y: y + r * Math.sin(end) };
+      g.fillStyle(color, alpha);
+      g.fillTriangle(tip.x, tip.y, at.x + out.x, at.y + out.y, at.x - out.x, at.y - out.y);
+      return;
+    }
+    case 'escape':
+      return runIcon(g, x, y, size, color, alpha);
   }
 }

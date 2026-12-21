@@ -1,25 +1,28 @@
 /**
  * A card's details, wherever a card shows on the fight screen: while one is pointed at or focused, its
  * panel docks in the log column and its effect is projected on the viewport, as its owner would play it
- * now. Each render lists the spots that show details; cardSpots.ts decides which one shows, where its
- * panel docks and what the card would do, and `CardDetails` draws them.
+ * now. Your abilities' buttons show theirs the same way. Each render lists the spots that show details;
+ * cardSpots.ts decides which one shows, where its panel docks and what the card or ability would do, and
+ * `CardDetails` draws them.
  */
 import type * as Phaser from 'phaser';
 import { UI_TIMING, type CardId } from '../data/tuning';
+import type { Ability } from '../rules/cards';
 import { EMPTY_COMMIT } from '../rules/encounter';
 import { asItStands, type Forecast } from '../rules/forecast';
 import type { Commit, PlayerView, Side } from '../rules/types';
-import { cardPanelHeight, drawCardPanel } from './cardPanel';
-import { cardPlay, dockY, heading, isYours, shownSpot, type DetailMode, type Spot } from './cardSpots';
+import { cardPanelHeight, drawAbilityPanel, drawCardPanel } from './cardPanel';
+import { abilityCost, abilityPlay, cardPlay, dockY, heading, isYours, shownSpot, type DetailMode, type Spot } from './cardSpots';
 import type { EnemyShip } from './enemyShip';
-import { BAND_Y, CANOPY, CX, DETAILS, LAUNCHER, LOG, SENSORS, SHIP_AT, VIEW, halfWidth, shotLine, shotPlace } from './fightLayout';
+import { BAND_Y, CANOPY, CX, DETAILS, LAUNCHER, LOG, PANEL, SENSORS, SHIP_AT, VIEW, halfWidth, shotLine, shotPlace } from './fightLayout';
 import { hiddenPanels } from './fightPanels';
 import type { FocusList } from './focus';
 import type { Rect } from './geometry';
+import { handRow } from './handLayout';
 import { drawShotMark } from './marks';
 import { wave } from './motion';
 import { P } from './palette';
-import { drawProjection, type Stage } from './projection';
+import { drawAbilityProjection, drawProjection, type Stage } from './projection';
 import { ShipArt } from './ships';
 import type { ShotsInFlight } from './shotsInFlight';
 
@@ -79,13 +82,19 @@ export class CardDetails {
 
   /** A card on screen that shows its details on hover; `focus` also lets the arrows and Tab reach it, to read. */
   spot(id: string, r: Rect, card: CardId, owner: Side | null, o: { project?: boolean; focus?: boolean } = {}) {
-    this.spots.push({ id, ...r, card, owner, project: o.project ?? true });
+    this.spots.push({ id, ...r, card, ability: null, owner, project: o.project ?? true });
     if (o.focus ?? true) this.focus.add({ id, ...r, act: () => {} });
+  }
+
+  /** Your ability's button, which shows the ability's details on hover; `focus` lets the arrows and Tab reach it to read, where the button takes no focus itself. */
+  ability(id: string, r: Rect, ability: Ability, side: Side, o: { focus: boolean }) {
+    this.spots.push({ id, ...r, card: null, ability, owner: side, project: true });
+    if (o.focus) this.focus.add({ id, ...r, act: () => {} });
   }
 
   /** Something drawn over the screen: the cards under it show no details. */
   cover(r: Rect) {
-    this.spots.push({ id: '', ...r, card: null, owner: null, project: false });
+    this.spots.push({ id: '', ...r, card: null, ability: null, owner: null, project: false });
   }
 
   /** A commit or redraw hides the details until the pointer or the focus moves. */
@@ -112,7 +121,7 @@ export class CardDetails {
 
   /** Each frame: draws `spot`'s details again when it or the screen under them changed; the projection breathes. */
   show(now: number, spot: Spot | null) {
-    const key = spot ? `${spot.id}:${spot.card}:${this.renders}` : '';
+    const key = spot ? `${spot.id}:${spot.card ?? spot.ability}:${this.renders}` : '';
     if (key !== this.drawn) {
       this.drawn = key;
       this.panel.removeAll(true);
@@ -130,6 +139,7 @@ export class CardDetails {
 
   /** The panel, docked in the log column away from the card, and the card's projection on the viewport. */
   private draw(spot: Spot, v: PlayerView) {
+    if (spot.ability) return this.drawAbility(spot, spot.ability, v);
     const card = spot.card!;
     const yours = isYours(spot, v.side);
     const { header, tone } = heading(yours);
@@ -142,6 +152,14 @@ export class CardDetails {
       const play = cardPlay(v, spot, this.host.draft() ?? EMPTY_COMMIT, yours ?? true);
       drawProjection(this.scene, this.projection, card, yours ?? true, this.stage(v), play);
     }
+  }
+
+  /** An ability's panel, docked in the log column, and its projection on the viewport. */
+  private drawAbility(spot: Spot, a: Ability, v: PlayerView) {
+    const h = drawAbilityPanel(this.scene, this.panel, { ability: a, x: LOG.x + DETAILS.inset, y: 0, w: PANEL_W, cost: abilityCost(v, a), range: v.range });
+    this.panel.setY(dockY(spot, h));
+    if (this.host.inspecting() || this.host.faceOffUp()) return;
+    drawAbilityProjection(this.scene, this.projection, a, this.stage(v), abilityPlay(v, a, this.host.draft() ?? EMPTY_COMMIT));
   }
 
   /** Where things are on the viewport, for a projection. */
@@ -168,6 +186,7 @@ export class CardDetails {
       marks: marks.map((m) => ({ mine: m.mine, at: { x: m.x + 8 * m.scale, y: m.y }, scale: m.scale, shot: m.shot })),
       hidden: hiddenPanels(v.enemy),
       sensors: SENSORS,
+      hand: handRow(v.me.hand.length, PANEL.y),
       ghostShip: (into, x, y, s) => {
         const ghost = scene.add.container(x, y).setScale(s).setAlpha(0.35);
         ghost.add(new ShipArt(scene, v.enemy.hullClass, P.enemy).parts);

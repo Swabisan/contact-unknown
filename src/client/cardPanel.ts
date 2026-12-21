@@ -1,13 +1,17 @@
-/** A card's details as a panel: name, cost, type, full text, and in words what its icons say, all from its stats. */
+/**
+ * A card's details as a panel: name, cost, type, full text, and in words what its icons say, all from its
+ * stats. An ability's, the same way: name, cost, what it does, and its verbs.
+ */
 import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
-import { CARDS, type CardId, type RangeIndex } from '../data/tuning';
-import { bestRange, cardEffects, counterCard, counters, firesAt, flightByBand, flightOf, launchDamage } from '../rules/cards';
+import { CARDS, TUNING, type CardId, type RangeIndex } from '../data/tuning';
+import { abilityEffects, bestRange, cardEffects, counterCard, counters, firesAt, flightByBand, flightOf, launchDamage, type Ability, type CardEffect } from '../rules/cards';
 import { cardText, effectLabel, landsText, reachText, stillText, stopText } from '../rules/describe';
 import type { Why } from '../rules/forecast';
 import { capital, fill } from '../rules/words';
 import { FONT, bandBox, bandIcon, counterIcon, effectIcon, kindIcon, tackleIcon, timeBadge } from './icons';
 import { hex, mix, P } from './palette';
+import { abilityAbout } from './screenText';
 
 export interface CardPanel {
   card: CardId;
@@ -31,10 +35,38 @@ export interface CardPanel {
 const PAD = 12;
 const BANDS: RangeIndex[] = [0, 1, 2];
 
-/** Draw the panel into `into`, its top left at (x, y). Returns its height. */
-export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Container, o: CardPanel): number {
-  const c = CARDS[o.card];
-  const kind = c.kind ? P.kind[c.kind] : null;
+/** An ability's details as a panel, your own always. */
+export interface AbilityPanel {
+  ability: Ability;
+  x: number;
+  y: number;
+  w: number;
+  /** The energy it costs now. */
+  cost: number;
+  /** The band the ships are in, boxed in Disengage's tolls. */
+  range: RangeIndex;
+}
+
+/** The part of a panel every kind shares, its top left at (x, y) and `w` wide. */
+interface Frame {
+  x: number;
+  y: number;
+  w: number;
+  header: string;
+  tone: string;
+}
+
+/** What a panel draws with: words, rows led by a glyph, and its graphics. */
+interface Pen {
+  g: Phaser.GameObjects.Graphics;
+  left: number;
+  inner: number;
+  text(x: number, y: number, s: string, size: number, color: string, wrap?: number): Phaser.GameObjects.Text;
+  /** A row led by a glyph drawn at (left + 8, its middle), with words after it. Returns its height. */
+  row(y: number, glyph: (cx: number, cy: number) => void, words: string, color?: string): number;
+}
+
+function pen(scene: Phaser.Scene, into: Phaser.GameObjects.Container, o: Frame): Pen {
   const left = o.x + PAD;
   const inner = o.w - PAD * 2;
   const g = scene.add.graphics();
@@ -43,26 +75,59 @@ export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Cont
     into.add(t);
     return t;
   };
-  /** A row led by a glyph drawn at (left + 8, its middle), with words after it. Returns its height. */
   const row = (y: number, glyph: (cx: number, cy: number) => void, words: string, color = P.text) => {
     const t = text(left + 24, y, words, 13, color, inner - 24);
     glyph(left + 8, y + 8);
     return Math.max(18, t.height);
   };
+  return { g, left, inner, text, row };
+}
 
+/** The header, then the name with the cost in pips at the right. Returns where what follows starts. */
+function nameRow(p: Pen, o: Frame, name: string, cost: number): number {
   let y = o.y + PAD;
-  text(left, y, o.header, 12, o.tone);
+  p.text(p.left, y, o.header, 12, o.tone);
   y += 18;
-
-  // The name, with the cost in pips at the right.
-  const pipW = c.cost * 13;
-  const name = text(left, y, c.name, 17, P.bright, inner - pipW - 8);
-  for (let i = 0; i < c.cost; i++) {
-    g.fillStyle(hex(o.tone));
-    g.fillCircle(o.x + o.w - PAD - 5 - i * 13, y + 10, 5);
+  const pipW = cost * 13;
+  const t = p.text(p.left, y, name, 17, P.bright, p.inner - pipW - 8);
+  for (let i = 0; i < cost; i++) {
+    p.g.fillStyle(hex(o.tone));
+    p.g.fillCircle(o.x + o.w - PAD - 5 - i * 13, y + 10, 5);
   }
-  if (c.cost === 0) text(o.x + o.w - PAD - 8, y + 2, '0', 13, P.dim);
-  y += name.height + 6;
+  if (cost === 0) p.text(o.x + o.w - PAD - 8, y + 2, '0', 13, P.dim);
+  return y + t.height + 6;
+}
+
+/** The panel's frame behind what was drawn down to `y`, at least `minH` tall, with a stripe across its top in `stripe`. Returns its height. */
+function frame(scene: Phaser.Scene, into: Phaser.GameObjects.Container, p: Pen, o: Frame, y: number, stripe: string | null, minH = 0): number {
+  const h = Math.max(y + PAD - 4 - o.y, minH);
+  const box = scene.add.rectangle(o.x, o.y, o.w, h, hex(P.overlay), 0.97).setOrigin(0, 0);
+  box.setStrokeStyle(1.5, mix(P.overlay, o.tone, 0.8));
+  if (stripe) {
+    const s = scene.add.rectangle(o.x + 1, o.y + 1, o.w - 2, 3, hex(stripe)).setOrigin(0, 0);
+    into.add(s);
+    into.sendToBack(s);
+  }
+  into.add(p.g);
+  into.add(box);
+  into.sendToBack(box);
+  return h;
+}
+
+/** Rows for each of an action's verbs: its glyph, and its words. Returns their height. */
+function verbRows(p: Pen, effects: readonly CardEffect[], y: number, tone: string): number {
+  let h = 0;
+  for (const e of effects) h += p.row(y + h, (cx, cy) => effectIcon(p.g, e, cx, cy, 15, hex(tone)), capital(effectLabel(e))) + 4;
+  return h;
+}
+
+/** Draw the panel into `into`, its top left at (x, y). Returns its height. */
+export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Container, o: CardPanel): number {
+  const c = CARDS[o.card];
+  const kind = c.kind ? P.kind[c.kind] : null;
+  const p = pen(scene, into, o);
+  const { g, left, inner, text, row } = p;
+  let y = nameRow(p, o, c.name, c.cost);
 
   // The type line: a weapon's kind and type, or the card's type with its glyph.
   const stops = counters(c);
@@ -116,24 +181,26 @@ export function drawCardPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Cont
       y += draftRows(y);
       y += row(y, (cx, cy) => tackleIcon(g, cx, cy, 13, hex(P.text)), reachText(c)) + 6;
     }
-    for (const e of cardEffects(c)) {
-      y += row(y, (cx, cy) => effectIcon(g, e, cx, cy, 15, hex(o.tone)), capital(effectLabel(e))) + 4;
-    }
+    y += verbRows(p, cardEffects(c), y, o.tone);
   }
-  y += PAD - 4;
+  return frame(scene, into, p, o, y, kind, o.minH);
+}
 
-  const h = Math.max(y - o.y, o.minH ?? 0);
-  const frame = scene.add.rectangle(o.x, o.y, o.w, h, hex(P.overlay), 0.97).setOrigin(0, 0);
-  frame.setStrokeStyle(1.5, mix(P.overlay, o.tone, 0.8));
-  if (kind) {
-    const stripe = scene.add.rectangle(o.x + 1, o.y + 1, o.w - 2, 3, hex(kind)).setOrigin(0, 0);
-    into.add(stripe);
-    into.sendToBack(stripe);
+/** Draw an ability's panel into `into`, its top left at (x, y): its name and cost, what it does, Disengage's tolls, and its verbs. Returns its height. */
+export function drawAbilityPanel(scene: Phaser.Scene, into: Phaser.GameObjects.Container, o: AbilityPanel): number {
+  const f = { ...o, header: TEXT.details.yourAbility, tone: P.you };
+  const p = pen(scene, into, f);
+  let y = nameRow(p, f, TEXT.abilities.names[o.ability], o.cost);
+  const body = p.text(p.left, y, abilityAbout(o.ability), 13, P.text, p.inner);
+  y += body.height + 10;
+  if (o.ability === 'disengage') {
+    // The hull it costs at each band, where it is allowed.
+    const allowed = (r: RangeIndex) => r <= TUNING.disengage.closest;
+    const toll = (r: RangeIndex) => (allowed(r) ? fill(TEXT.fight.toll, { toll: TUNING.disengage.toll[r] }) : TEXT.details.noFire);
+    y += bandRow(scene, into, p.g, o.range, false, p.left, y, p.inner, toll, (r) => (allowed(r) ? P.text : P.off), () => false) + 8;
   }
-  into.add(g);
-  into.add(frame);
-  into.sendToBack(frame);
-  return h;
+  y += verbRows(p, abilityEffects(o.ability), y, f.tone);
+  return frame(scene, into, p, f, y, null);
 }
 
 /** How tall card `card`'s panel comes out at width `w`, measured by drawing it and taking it away. */

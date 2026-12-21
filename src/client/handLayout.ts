@@ -16,6 +16,14 @@ export const handSlot = (slot: number, panelTop: number): Point => ({
   y: panelTop + HAND.top + HAND.h / 2,
 });
 
+/** Your hand's row of `count` cards resting in a panel whose top is `panelTop`. */
+export const handRow = (count: number, panelTop: number): Rect => ({
+  x: HAND.x,
+  y: panelTop + HAND.top,
+  w: Math.max(1, count) * (HAND.w + HAND.gap) - HAND.gap,
+  h: HAND.h,
+});
+
 /**
  * How high a card stands over its slot, `raise` and `lift` each 0 → 1 of the way up: the higher of
  * the two, not their sum, so a lifted card stays clear of the status line.
