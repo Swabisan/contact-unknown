@@ -59,6 +59,7 @@ export function sampleScreen(name: string): Next | null {
   const destroyed = (): Next => {
     const data: DestroyedData = {
       cause: { card: 'lance', hullClass: 'corvette', pilot: enemy.pilot, mutual: false },
+      hullClass: 'frigate',
       streak: 3,
       encounter: encounter + 1,
       haul,

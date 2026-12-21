@@ -163,6 +163,7 @@ function destroyedScreen(run: Run, outcome: RunOutcome, end: FightEnd): Next {
   sendBuild(run);
   const data: DestroyedData = {
     cause: { card: end.lastHit, hullClass: end.enemy.hullClass, pilot: end.enemy.pilot, mutual: end.mutual },
+    hullClass: run.build.hullClass,
     streak: run.streak,
     encounter: run.encounter,
     haul: outcome.lost,

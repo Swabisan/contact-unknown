@@ -505,6 +505,13 @@ export const UI_TIMING = {
     awayMs: 380, // the face-off clearing: your cards to your discard pile, theirs back into their ship
   },
   // The guided first fight's steps (src/client/TutorialOverlay.ts).
+  // The wreck of your ship on the destroyed screen (src/client/wreck.ts).
+  wreck: {
+    splitMs: 5000, // the two halves drifting apart, slowing to a stop
+    swayMs: 11000, // one slow sway of each half once they have parted
+    emberMs: 900, // one flicker of an ember along the break; each ember runs a little faster or slower
+    sparkMs: 2600, // a spark's flight out of the break, until it fades
+  },
   tutorial: {
     fadeMs: 220, // a step's dim and sentence fading in after the fight has played on screen
     nudgeMs: 260, // the sentence's box shaking when you try something the step doesn't ask for

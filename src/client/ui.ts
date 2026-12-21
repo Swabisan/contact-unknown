@@ -168,7 +168,8 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
   protected layer!: Container;
   /** What Tab, the arrows and Enter reach, and which of it has the focus. */
   protected readonly focus = new FocusList();
-  private openedAt = 0;
+  /** When the screen opened, on the game loop's clock. */
+  protected openedAt = 0;
   private stars: Starfield | null = null;
   private ships: { body: Container; art: ShipArt; y: number; scale: number }[] = [];
   /** The how-to-play overlay floats over a screen; it draws no sky of its own. */
