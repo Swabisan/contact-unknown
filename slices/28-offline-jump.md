@@ -12,7 +12,7 @@ With a live server, each fight opens through the hyperspace jump; without one, t
 - With no server configured (or one that is down), FIGHT ON and the ship screen's launch play the hyperspace jump with a short ETA (a tuning number, a few seconds), and it always arrives: no queue, no interdiction.
 - Its countdown says the arrival is near, honestly: it counts the short ETA.
 - The jump still can't be skipped with a server up. Offline it may be, with Space, since no wait tells anything there: the builder's call, written down.
-- `npm run shots` play mode still reaches the fights (its menu steps may need the jump). Slice 23's screenshot set of fights stays byte-identical.
+- `npm run shots` play mode still reaches the fights (its menu steps may need the jump). `npm run shots:set -- --compare main` shows the fights themselves unchanged; Hand-back lists any picture that differs and why.
 
 ## Pointers
 - src/client/HyperspaceScene.ts and hyperspace.ts (`JumpClock`, `etaMs`), src/client/flow.ts (where a jump starts), scripts/shots.mjs (play mode's menu steps).
