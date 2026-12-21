@@ -361,7 +361,7 @@ export function abilityAbout(a: Ability): string {
     case 'out':
     case 'in': {
       const dodge = TUNING.moveDodge ? fill(A.dodge, { count: TUNING.moveDodge }) : '';
-      return fill(A.thrust, { bands: TUNING.thrust.move, dodge });
+      return fill(A[a], { bands: TUNING.thrust.move, dodge });
     }
     case 'brace':
       return fill(A.brace, { shield: TUNING.brace.shield });

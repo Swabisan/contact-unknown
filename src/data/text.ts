@@ -487,13 +487,14 @@ export const TEXT = {
   abilities: {
     names: { out: 'Thrust out', in: 'Thrust in', brace: 'Brace', redraw: 'Redraw', disengage: 'Disengage' },
     about: {
-      /** {bands}: how far a Thrust moves the range. {dodge}: the next sentence while moves dodge kinetic shots, else nothing. */
-      thrust: 'Move {bands} range band{s:bands}, in or out.{dodge}',
+      /** Thrust in and out. {bands}: how far a Thrust moves the range. {dodge}: the next sentence while moves dodge kinetic shots, else nothing. */
+      in: 'Move {bands} range band{s:bands} in.{dodge}',
+      out: 'Move {bands} range band{s:bands} out.{dodge}',
       dodge: ' Moving dodges the {count} hardest kinetic shot{s:count} landing on you, unless Tackle holds you.',
       /** {shield}: the shield Brace raises. */
       brace: 'Block {shield} damage this round.',
       /** {cost}: its energy. {hand}: the cards you draw. */
-      redraw: 'Once a round, discard your hand and draw {hand} new cards. Pick your actions again.',
+      redraw: 'Once a round, discard your hand and draw {hand} new cards.\nPick your actions again.',
     },
   },
 
