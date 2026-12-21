@@ -25,6 +25,32 @@ Live players arrive with their run's hull and a human's play, so they are often 
 
 ## Hand-back
 
+### Review round 2 (2026-12-21)
+You set the pace to 0.2 s a character ("around the sweet spot"), asked for the line to come from a list of the enemy's challenges and insults, and then for full text rather than placeholders. This round replaces round 1's 0.5 s pace and its single line.
+
+#### What changed
+- **The pace:** `UI_TIMING.ominous.charMs` is 200.
+- **The list:** `TEXT.fight.ominous` is now a list, and each fight against another player draws one at random, with `Math.random` rather than the fight's or the run's random stream, so the draw changes nothing else in the fight or the run. The dev panel's WORDS tab edits each line (`TEXT.fight.ominous.0` and on); an edit shows from the line's next frame.
+- **The lines**, drafted in your voice for you to review, the enemy speaking to you:
+  - Going somewhere?
+  - Wrong jump, pilot.
+  - I've been waiting for you.
+  - This is as far as you go.
+  - You should have stayed docked.
+  - Nice ship. Shame about the pilot.
+  - I'll make this quick.
+  - Nobody's coming for you.
+  
+  Three play on the interdiction (the first two, and "This is as far as you go."). None uses the glossary's retired words; tests/terms.test.ts checks. I took out your "I have a bad feeling...", since it's the player's voice rather than the enemy's: add it back to the list if you want it in the draw.
+- **How long it stays:** the longest, "Nice ship. Shame about the pilot." (33 characters), types in over 6.4 s, scrolls 13 steps of those, holds 10 s and scrolls out in 3.8 s: gone about 22 s into the fight. The shortest, "Going somewhere?", is gone about 18 s in.
+- Their side now draws the line empty, a line high, and the cue writes in what shows, since there is no one sentence to measure.
+
+#### Evidence
+- `npm run typecheck` and `npm test` (43 files, 436 tests) pass.
+- `tests/ominous.test.ts` draws every line in the list in turn and checks each one types in whole, scrolled to its last 20 characters where it is longer.
+- `npm run shots -- --seats 2 --seed 7 --turns 1 --query ominous --settle S --out shots/taunt-S`, for S = 4500 and 9000 (I looked at each): the two seats drew different lines, seat 1 typing "This is as far as y", seat 2 scrolled to "een waiting for you." and holding; each on the contact line's baseline, clear of the HULL label.
+- `npm run shots:set -- --compare HEAD` against b2cc783: "All 373 pictures match the base's." Variant A still moves no pixel.
+
 ### Review round (2026-12-21)
 You wrote the line, "I have a bad feeling..." (4a5d025), and asked for it to type in like dialogue: a character every 0.5 s, scrolling on once it reaches its most characters, holding 10 s, then scrolling out of view. This round replaces the first round's call 4 (the line stays all fight) and its room limit. The first round's record follows under its own heading.
 
