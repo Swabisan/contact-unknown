@@ -14,6 +14,7 @@ The project's tools. An npm script in `package.json` runs each one; none of them
 | `npm run wiki` | `wiki.mjs` → `wiki-page.ts` | Write WIKI.md from tuning.ts |
 | `npm run same-code` | `same-code.mjs` → `same-code-tree.ts` | Prove a change touched only comments |
 | `npm run shots` | `shots.mjs`, `shots-options.mjs`, `shots-in-page.mjs`, `firefox.mjs` | Screenshots of a seeded encounter at chosen turns |
+| `npm run shots:set` | `shots-set.mjs`, `shots-set-commands.mjs` | Prove a change moved no pixel: a fixed set of screenshots, compared with a commit's |
 | `npm run sound-lab` | `sound-lab.mjs` → `sound-lab-game.ts`, `sound-lab.html` | Build the sound lab, a page for designing the sound effects |
 | `npm run slice:list`, `slice:start`, `slice:merge` | `slice.mjs` | The slice protocol's git steps |
 | none (a Claude Code hook) | `slice-worktrees.py` | Make and remove slice worktrees for sandboxed sessions |
@@ -28,7 +29,7 @@ A script that uses the game's code comes as a pair: a short `.mjs` runner and a 
 The rest stand alone:
 
 - `package-itch.mjs`, `slice.mjs` and `progression-mc.mjs` are plain Node. `progression-mc.mjs` uses nothing from `src/`.
-- `shots.mjs` is plain Node too. It starts Vite's dev server, which serves the game, and drives Firefox. Its command line is `shots-options.mjs`, and what it runs inside the page is `shots-in-page.mjs`.
+- `shots.mjs` is plain Node too. It starts Vite's dev server, which serves the game, and drives Firefox. Its command line is `shots-options.mjs`, and what it runs inside the page is `shots-in-page.mjs`. `shots-set.mjs` runs it many times over, as child processes.
 - `sound-lab.mjs` bundles game code into a page with Vite's `build`, not `runnerImport`: the page runs in a browser, not in Node.
 - The ghost server isn't a script but a program of its own, in `src/server/`: Vite builds it into one file (`vite build --ssr`), and Node runs that ([The ghost server](#the-ghost-server)).
 - `slice-worktrees.py` and its test need only the system Python and its standard library.
@@ -237,6 +238,18 @@ Its options and their checks are `scripts/shots-options.mjs`, and what it runs i
 **How it reads the screen.** Under `npm run dev` only, `src/client/main.ts` puts the Phaser game on `window.__game`. The script's `probe` reads the `encounter` scene's `view` (turn, phase, result), `pending` (your prompt is up) and `resultReady`; with `--screen tutorial` it waits on the scene's `tutorialReady`, set once the step asked for shows. If the scene changes those, change `probe`. The release build has no `__game`.
 
 **Firefox.** It runs `firefox`, or the path in the `FIREFOX` environment variable, with a throwaway HOME and profile in `$TMPDIR`, removed afterwards. `MOZ_DISABLE_CONTENT_SANDBOX=1` is set because Firefox's own sandbox can't start inside Claude Code's. The script drives Firefox over WebDriver BiDi with Node's built-in WebSocket, so it needs no npm dependency. It prints the page's errors. Ctrl-C stops Firefox and the dev server.
+
+## The screenshot set
+
+`npm run shots:set -- [--compare <commit>] [--jobs N] [--list]`
+
+Proves a change moved no pixel. It runs a fixed set of shots commands, about fifty, and hashes every picture they take. With `--compare`, it also runs the set on a commit and names every picture whose hash differs from the commit's, so a refactor proves itself with one command: `npm run shots:set -- --compare main` on a slice's branch, or `--compare HEAD` before committing a move. It exits 1 when a picture differs or a command fails.
+
+- **The set** is `shots-set-commands.mjs`, each command named for the folder its pictures go to (`--list` prints them as `npm run shots` commands). Between them they show fights at the prompts and partway through each round (`--during`), the inspector, watch mode, the greybox palette, keyboard focus, each base action, the pointer on a band label, a hand card, their deck list, their hand, a log name, the inspector and the tutorial, a live fight's round timer, the screens between fights, the tutorial every fifth step, and the hyperspace jump. A picture that comes out differently from run to run (live PvP with `--seats 2`) doesn't belong in it.
+- **Running it.** Each command runs `npm run shots` with its own `--out` folder and a free `--port`, `--jobs` at a time: by default a third of the machine's cores, at most 8, which takes about 75 s for the set. The first command runs alone, since it fills Vite's cache of prebundled dependencies, which commands started together would race to write. A command that fails prints the end of its output. Expect page errors about `localhost:8787` in that output when no ghost server runs: the dev build looks for one.
+- **The pictures** go to `shots/set/now/<command>/`, emptied first, with `hashes.txt` (`sha256sum`'s format) beside them.
+- **The base.** `--compare` takes anything git names a commit by. It exports the commit's files with `git archive` to a temporary folder, with a copy of this checkout's `node_modules` (Vite's cache left out) and the files under `src/` that git ignores (the battle music), and runs the set with the commit's own shots tool. Its pictures and hashes stay in `shots/set/<hash>/`, so the next compare against the same commit only runs the working tree, unless the set has changed since. The working tree's pictures are compared with them: each picture that differs, or that only one run has, is named.
+- **What it can't see**: sound, and anything that happens between two of its moments. The pictures don't show a hover's fade, only its end. A slice that changes the screen will see pictures differ: the set proves sameness, nothing more.
 
 ## Sound lab
 
