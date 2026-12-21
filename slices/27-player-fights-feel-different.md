@@ -25,6 +25,31 @@ Live players arrive with their run's hull and a human's play, so they are often 
 
 ## Hand-back
 
+### Review round 4 (2026-12-21)
+You dropped the A/B test ("that was bad instructions, treat this slice as a normal feature, ominous always") and asked for more lines. This round replaces the Done-when's two variants, the switch and query of the first round, and its Running the playtest section, which no longer apply.
+
+#### What changed
+- **The cue always plays in a fight against another player**, and never in any other: NPCs and ghosts arrive at the ETA and never get it. `PVP.ominous`, the `?ominous` query and `ominousOn` are gone; nothing in src/, tests/ or CLAUDE.md mentions a variant now.
+- **Eight more lines**, drafted in your voice for you to review, making sixteen. The new ones:
+  - This sector is mine.
+  - Last jump you'll ever make.
+  - Lost, little ship?
+  - Nothing personal.
+  - Don't bother calling for help.
+  - Hold still. This won't take long.
+  - Pray your hull holds.
+  - Smile for my targeting computer.
+
+  The longest of all sixteen is still 33 characters, so each shows whole beside an unidentified Corvette. tests/terms.test.ts passes them.
+
+#### How to see it
+Two terminals in this worktree: `npm run server`, then `npm run dev` (port 5200). Open `http://localhost:5200` and `http://127.0.0.1:5200` (separate saves and callsigns), start a run in each and let both jump. After the interdiction, 2 s into the fight, the sting plays and the enemy's line types in beside the contact. `?live` (an NPC fought as a live fight, no server needed) and `?ghost` (a ghost in the first fight) show neither.
+
+#### Evidence
+- `npm run typecheck` and `npm test` (43 files, 436 tests: the variant test is gone) pass.
+- `npm run shots -- --seats 2 --seed 9 --turns 1 --settle 9000 --out shots/always`, with no query (I looked at both): seat 1 shows "This is as far as you go.", seat 2 one of the new lines, "Nothing personal.", each beside "UNKNOWN · CORVETTE".
+- `npm run shots:set -- --compare HEAD` against 95f3227: "All 373 pictures match the base's." The set holds no fight against another player, so nothing in it moved.
+
 ### Review round 3 (2026-12-21)
 You saw the line fill its window "with generous room to spare ... another 30% before filling its space". The fixed 20 was the room in the worst case only. This round replaces round 1's call 1 (a fixed window of 20).
 
@@ -132,7 +157,8 @@ To check that B stays quiet elsewhere: `http://localhost:5200/?ominous&live` (an
 - `npm run shots:set -- --compare HEAD`, run on the working tree against this branch's base (f5000de): "All 373 pictures match the base's." Variant A moved no pixel.
 
 ## For main
-- **SPEC, Hidden pilot:** add that a playtest switch, `PVP.ominous` (off), gives a fight against another player a sting and a line beside the contact 2 s in, building on the interdiction; ghosts and NPCs never get it. Once the playtest settles it, record which variant stays.
+- **SPEC, Hidden pilot:** add that a fight against another player, after the interdiction, plays a sting 2 s in and types one of the enemy's challenges or insults beside the contact (`TEXT.fight.ominous`, one drawn each fight); ghosts and NPCs never get it. The interdiction and this cue are the two tells of a human.
+- **The slice's title and Done-when** still speak of a playtest and two variants. The owner dropped the A/B test (2026-12-21); record that when merging, or retitle the slice.
 - **The sound lab artifact** needs a rebuild and update after merge: a new sound, `ominous`.
 - **Noticed, not shot (inference):** at reveal level 4 (Close and an Active Scan), the sensors row reads "Sensors 4/4 at Close: hull class, deck list and hull, hand and pilot, stored energy.", 84 characters, which at 7.2 px each ends near x 629: past `SENSORS.w` (420) and into "On them" (x 556) when Tackle holds them.
-- **If the line needs more room** than 20 characters, it needs a row of its own. That means moving the sensors row and the deck list down about 16 px, which moves the tutorial's lit areas and most of the screenshot set: a slice of its own.
+- **If a line ever needs more room** than the contact line leaves (18 characters at worst, 34 beside an unidentified Corvette), scrolling covers it today; a row of its own would mean moving the sensors row and the deck list down about 16 px, which moves the tutorial's lit areas and most of the screenshot set: a slice of its own.
