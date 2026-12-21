@@ -243,7 +243,7 @@ export const TEXT = {
      * a hunch that something is off about this ship, without saying who flies it. About 20 characters fit beside
      * the longest contact line (a callsign named at Close, on an Interdictor), 30 before Close names the pilot.
      */
-    ominous: '[write: a hunch about this ship]',
+    ominous: 'I have a bad feeling...',
     hull: 'HULL',
     hp: '{hp}/{max}',
     threat: 'THREAT',
