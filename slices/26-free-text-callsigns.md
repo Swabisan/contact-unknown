@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/26-free-text-callsigns
 worktree: .worktrees/26-free-text-callsigns
 port: 5199
 started: 2026-12-21
+merged: 2026-12-21
 ---
 # Players write their own callsign, and the server keeps the ghost pool clean
 
