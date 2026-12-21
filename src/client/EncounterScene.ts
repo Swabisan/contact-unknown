@@ -11,7 +11,7 @@ import { TEXT } from '../data/text';
 import { CARDS, HULLS, RANGE_NAMES, TUNING, UI_TIMING, type CardId } from '../data/tuning';
 import { pilotTag } from '../rules/describe';
 import { runEncounter, type Controller, type Step } from '../rules/driver';
-import { EMPTY_COMMIT, commitCost, newEncounter, rollNpc, type Combatant } from '../rules/encounter';
+import { commitCost, newEncounter, rollNpc, type Combatant } from '../rules/encounter';
 import { asItStands, forecast, type Forecast } from '../rules/forecast';
 import { mulberry32, rngFrom } from '../rules/rng';
 import { lostEnd, remoteEnd } from '../rules/pvp';
@@ -22,13 +22,13 @@ import {
   type GameEvent,
   type NamedCard,
   type PlayerView,
-  type Side,
 } from '../rules/types';
 import { fill } from '../rules/words';
 import { loadBanked } from './bankedStore';
 import { BandLabels } from './bandLabels';
+import { CardDetails } from './cardDetails';
+import { inHand, type Hidden } from './cardSpots';
 import { drawDeckLine, drawMiniCard } from './cardFace';
-import { cardPanelHeight, drawCardPanel } from './cardPanel';
 import { CardTable } from './cardTable';
 import { Choreography } from './choreography';
 import { devGhost } from './devGhost';
@@ -37,42 +37,34 @@ import { EnemyShip } from './enemyShip';
 import {
   AREA,
   BAND_Y,
-  CANOPY,
   CX,
   FIGHT_SKY,
   GRID_BOTTOM,
   HORIZON,
-  LAUNCHER,
   LOG,
   PANEL,
   RAIL_SPREAD,
-  SHIP_AT,
   THEIR_HAND,
   VIEW,
   halfWidth,
-  shotLine,
-  shotPlace,
 } from './fightLayout';
 import { FightMusic, underThreat } from './fightMusic';
 import { afterFight } from './flow';
 import { drawFocusRing, FocusList } from './focus';
-import { contains, type Rect } from './geometry';
+import type { Rect } from './geometry';
 import { ghosts } from './ghosts';
 import { GuidedFight } from './guidedFight';
 import { HAND } from './handLayout';
 import { bandBox } from './icons';
 import { drawInspector } from './inspector';
 import { LocalController, type Pending } from './LocalController';
-import { drawShotMark } from './marks';
 import { wave } from './motion';
 import { cyclePalette, hex, mix, P, paletteName } from './palette';
-import { drawProjection, type Play, type Stage } from './projection';
 import type { RemoteFight } from './pvp';
 import { bothCommitted, newRoundClock, promptOpened, ranOut, roundIsUp, RoundTimer, serverTimer, type RoundClock } from './roundTimer';
 import { deckLines, heldText, resultText, revealsText, staticCaption, statusText } from './screenText';
 import { SensorStatic } from './sensorStatic';
 import { sfx } from './sfx';
-import { ShipArt } from './ships';
 import { ShotsInFlight } from './shotsInFlight';
 import { Starfield } from './starfield';
 import { scriptedEnemy, tutorialAt } from './tutorialFight';
@@ -85,18 +77,6 @@ const F = TEXT.fight;
 
 /** Under `npm run dev`, ?live fights the run's contact as a live fight with no server: the round timer, and its commits on a person's time. */
 const DEV_LIVE = import.meta.env.DEV && new URLSearchParams(location.search).has('live');
-
-/**
- * A card on screen whose details show while it is pointed at or focused. `owner` is the ship that holds
- * it, if known; a null `card` is something drawn over the screen, hiding the cards under it.
- */
-interface Spot extends Rect {
-  id: string;
-  card: CardId | null;
-  owner: Side | null;
-  /** Whether its effect is projected on the viewport: not from the inspector, which covers it. */
-  project: boolean;
-}
 
 /** The tutorial in place of a run's fight: where Esc and finishing go, and under `npm run dev` the step to open at. */
 export interface TutorialData {
@@ -140,14 +120,8 @@ export class EncounterScene extends Phaser.Scene {
   private inspecting = false; // the deck inspector is open
   /** What Tab, the arrows and Enter reach, and which of it has the focus. */
   private readonly focus = new FocusList();
-  private spots: Spot[] = []; // the cards on screen that show their details, set by each render
-  private hidden: (Rect & { level: number })[] = []; // panels behind sensor static and the reveal level that shows each, set by each render
-  /** Whichever moved last picks the card whose details show; a commit or redraw hides them until one moves. */
-  private detailMode: 'hover' | 'focus' | null = null;
-  private detailKey = ''; // the spot and render the details were drawn for
-  private renders = 0;
-  private details!: Phaser.GameObjects.Container; // the card detail panel, docked in the log column
-  private projection!: Phaser.GameObjects.Container; // the card's effect, on the viewport
+  private hidden: Hidden[] = []; // panels behind sensor static and the reveal level that shows each, set by each render
+  private details!: CardDetails; // a card's details while it is pointed at or focused
   private encounterId = 0;
   private readonly watch = new URLSearchParams(location.search).has('watch');
   private run: Run | null = null; // the run this fight belongs to; none in ?watch
@@ -203,15 +177,20 @@ export class EncounterScene extends Phaser.Scene {
       view: () => this.view,
       inspecting: () => this.inspecting,
       origin: () => this.ship.at,
-      spot: (id, area, card, owner, focus) => this.cardSpot(id, area, card, owner, { focus }),
+      spot: (id, area, card, owner, focus) => this.details.spot(id, area, card, owner, { focus }),
       pickArea: (i, area) => this.clickable(this.rect(area.x, area.y, area.w, area.h, 0, undefined, 1, 0), `card:${i}`, () => this.toggleCard(i)),
     });
     this.overlay = this.add.container(0, 0).setDepth(4);
-    this.projection = this.add.container(0, 0).setDepth(2.7);
-    this.details = this.add.container(0, 0).setDepth(4.5);
+    this.details = new CardDetails(this, this.focus, this.ship, this.shots, {
+      view: () => this.view,
+      forecast: () => this.fc,
+      draft: () => (this.pending ? this.draft.commit() : null),
+      inspecting: () => this.inspecting,
+      faceOffUp: () => this.table.faceOffUp,
+      pinned: () => this.guided?.pinned ?? null,
+      hidden: () => this.hidden,
+    });
     this.timer = new RoundTimer(this);
-    this.input.on('pointermove', () => (this.detailMode = 'hover'));
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => p.wasTouch && (this.detailMode = 'hover'));
     const onKey = (ev: KeyboardEvent) => this.onKey(ev);
     const unlock = () => sfx.unlock();
     window.addEventListener('keydown', onKey);
@@ -234,7 +213,7 @@ export class EncounterScene extends Phaser.Scene {
     this.view = null;
     this.resultReady = false;
     this.outcome = null;
-    this.detailMode = null;
+    this.details.hide();
     this.lastHit = null;
     this.music.start();
     this.draft.reset();
@@ -451,26 +430,18 @@ export class EncounterScene extends Phaser.Scene {
       view: v,
       forecast: this.fc ?? asItStands(v),
       stops: this.focus.items,
-      spots: this.spots,
+      spots: this.details.list,
       picked: this.draft.picked,
       shots: this.shots.list,
       inspecting: this.inspecting,
       result: this.resultBox,
-      panelHeight: (card) => cardPanelHeight(this, card, LOG.w - 12),
+      panelHeight: (card) => this.details.panelHeight(card),
     });
   }
 
   /** What this turn would do with your draft if the enemy holds still, or the turn as it stands with no prompt open. */
   private projected(v: PlayerView): Forecast {
     return this.pending ? forecast(v, this.draft.commit()) : asItStands(v);
-  }
-
-  /** The forecast without the card and with it, for its projection: yours added to (or taken from) your draft, theirs played alone. */
-  private play(spot: Spot, v: PlayerView, mine: boolean): Play {
-    const draft = this.pending ? this.draft.commit() : EMPTY_COMMIT;
-    const i = spot.id.startsWith('card:') ? Number(spot.id.slice('card:'.length)) : -1;
-    if (mine && draft.cards.includes(i)) return { base: forecast(v, { ...draft, cards: draft.cards.filter((c) => c !== i) }), with: forecast(v, draft) };
-    return { base: forecast(v, draft), with: forecast(v, draft, mine ? { mine: [spot.card!] } : { theirs: [spot.card!] }) };
   }
 
   // ── Player actions (mouse and keyboard both land here) ────────────
@@ -525,7 +496,7 @@ export class EncounterScene extends Phaser.Scene {
       return;
     }
     this.pending = null;
-    this.detailMode = null;
+    this.details.hide();
     sfx.play('redraw');
     p.resolve({ redraw: true });
   }
@@ -544,7 +515,7 @@ export class EncounterScene extends Phaser.Scene {
   /** Commit the draft: its cards go to the face-off, and the prompt closes. */
   private commitDraft(p: Pending) {
     this.pending = null;
-    this.detailMode = null;
+    this.details.hide();
     sfx.play('commit');
     const commit = this.draft.commit();
     this.table.send(commit);
@@ -637,7 +608,7 @@ export class EncounterScene extends Phaser.Scene {
   /** Tab: the next focusable in order, round to the first. */
   private moveFocus(d: number) {
     this.focus.byKey = true;
-    this.detailMode = 'focus';
+    this.details.followFocus();
     const next = this.focus.step(d);
     if (!next) return;
     this.focus.id = next.id;
@@ -647,7 +618,7 @@ export class EncounterScene extends Phaser.Scene {
   /** An arrow: the nearest focusable wholly past the focused one's edge that way; with nothing focused, your first card. */
   private focusToward(dx: number, dy: number) {
     this.focus.byKey = true;
-    this.detailMode = 'focus';
+    this.details.followFocus();
     const items = this.focus.items;
     if (!this.focus.current) {
       if (items.length) this.focus.id = (items.find((f) => f.id.startsWith('card:')) ?? items[0]).id;
@@ -667,10 +638,10 @@ export class EncounterScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     const now = this.time.now;
     this.bands.update(delta, this.input.isOver && !this.inspecting ? this.input.activePointer : null);
-    const spot = this.detailSpot();
-    this.guided?.hover(spot && spot.owner === this.view?.side && spot.id.startsWith('card:') ? spot.card : null);
+    const spot = this.details.current();
+    this.guided?.hover(spot && spot.owner === this.view?.side && inHand(spot.id) ? spot.card : null);
     this.guided?.update(now);
-    this.showDetails(now, spot);
+    this.details.show(now, spot);
     const ringed = this.pending && this.focus.byKey && !this.watch ? this.focus.id : null;
     this.table.lift(delta, spot ? spot.id : ringed);
     this.sky.draw(now);
@@ -712,9 +683,8 @@ export class EncounterScene extends Phaser.Scene {
     this.layer.removeAll(true);
     this.overlay.removeAll(true);
     this.focus.clear();
-    this.spots = [];
+    this.details.clear();
     this.hidden = [];
-    this.renders++;
     this.sensorStatic.clear();
     this.timer.clear();
     this.bands.clear();
@@ -733,8 +703,8 @@ export class EncounterScene extends Phaser.Scene {
     if (v.result && this.resultReady) this.drawResult(v);
     if (this.inspecting) {
       drawInspector(this, this.overlay, v, {
-        cover: (r) => this.coverSpot(r),
-        spot: (id, r, card) => this.cardSpot(id, r, card, v.side, { project: false }),
+        cover: (r) => this.details.cover(r),
+        spot: (id, r, card) => this.details.spot(id, r, card, v.side, { project: false }),
         close: () => this.toggleInspector(),
       });
     }
@@ -803,7 +773,7 @@ export class EncounterScene extends Phaser.Scene {
       deckLines(e.deckList).forEach(({ id, line }, i) => {
         const cy = deck.y + 34 + i * 19;
         drawDeckLine(this, this.layer, id, line, deck.x + 8, cy, deck.w - 16, fire.range, moved);
-        if (!this.inspecting) this.cardSpot(`list:${i}`, { x: deck.x + 4, y: cy - 9, w: deck.w - 8, h: 18 }, id, foe);
+        if (!this.inspecting) this.details.spot(`list:${i}`, { x: deck.x + 4, y: cy - 9, w: deck.w - 8, h: 18 }, id, foe);
       });
     } else {
       const screen = { x: deck.x + 8, y: deck.y + 26, w: deck.w - 16, h: deck.h - 36 };
@@ -818,7 +788,7 @@ export class EncounterScene extends Phaser.Scene {
       const card = { x: hand.x + i * hand.step, y: hand.y, w: hand.w, h: hand.h };
       if (e.hand) {
         drawMiniCard(this, this.layer, e.hand[i], card.x, card.y, card.w, card.h, fire.range, moved);
-        if (!this.inspecting) this.cardSpot(`them:${i}`, card, e.hand[i], foe);
+        if (!this.inspecting) this.details.spot(`them:${i}`, card, e.hand[i], foe);
       } else this.sensorStatic.add(this.layer, card, i === 0 ? staticCaption(TUNING.reveal.hand) : undefined);
     }
     if (!e.hand && e.handCount)
@@ -847,98 +817,6 @@ export class EncounterScene extends Phaser.Scene {
     arrow.setX(x + was.width + 6);
     is.setX(arrow.x + arrow.width + 10);
     bandBox(this.graphics(), is.x - 5, is.y - 1, is.width + 10, is.height + 2, hex(P.bright), { dashed: true, radius: 3 });
-  }
-
-  // ── Card details ──────────────────────────────────────────────────
-
-  /** A card on screen that shows its details on hover; `focus` also lets the arrows and Tab reach it, to read. */
-  private cardSpot(id: string, r: Rect, card: CardId, owner: Side | null, o: { project?: boolean; focus?: boolean } = {}) {
-    this.spots.push({ id, ...r, card, owner, project: o.project ?? true });
-    if (o.focus ?? true) this.focus.add({ id, ...r, act: () => {} });
-  }
-
-  /** Something drawn over the screen: the cards under it show no details. */
-  private coverSpot(r: Rect) {
-    this.spots.push({ id: '', ...r, card: null, owner: null, project: false });
-  }
-
-  /** The card whose details show: the topmost spot under the pointer, or the focused one; null for none. */
-  private detailSpot(): Spot | null {
-    // A tutorial step can keep a card's details up, wherever the pointer is.
-    const pin = this.guided?.pinned;
-    if (pin) return this.spots.find((s) => s.card === pin && s.id.startsWith('card:')) ?? null;
-    if (this.detailMode === 'focus') return this.focus.byKey ? (this.spots.find((s) => s.card && s.id === this.focus.id) ?? null) : null;
-    if (this.detailMode !== 'hover') return null;
-    const p = this.input.activePointer;
-    if (!this.input.isOver && !p.wasTouch) return null;
-    for (let i = this.spots.length - 1; i >= 0; i--) {
-      const s = this.spots[i];
-      if (contains(s, p)) return s.card ? s : null;
-    }
-    return null;
-  }
-
-  /** Each frame: draw the details again when the card or the screen under them changed; the projection breathes. */
-  private showDetails(now: number, spot: Spot | null) {
-    const key = spot ? `${spot.id}:${spot.card}:${this.renders}` : '';
-    if (key !== this.detailKey) {
-      this.detailKey = key;
-      this.details.removeAll(true);
-      this.projection.removeAll(true);
-      if (spot && this.view) this.drawDetails(spot, this.view);
-    }
-    if (key) this.projection.setAlpha(0.7 + 0.3 * wave(now, UI_TIMING.ambient.projectionMs));
-  }
-
-  /** The detail panel, docked in the log column away from the card, and the card's projection on the viewport. */
-  private drawDetails(spot: Spot, v: PlayerView) {
-    const card = spot.card!;
-    const yours = spot.owner === null ? null : spot.owner === v.side;
-    const header = yours === null ? TEXT.details.card : yours ? TEXT.details.yourCard : TEXT.details.theirCard;
-    const tone = yours === null ? P.dim : yours ? P.you : P.enemy;
-    // Like its projection, the panel shows the card as your draft would launch it. The inspector's cards
-    // aren't in your draft's reach, and its table boxes the band the ships are in, so theirs do too.
-    const { range, lock, why } = spot.project ? (this.fc ?? asItStands(v)) : asItStands(v);
-    const h = drawCardPanel(this, this.details, { card, x: LOG.x + 6, y: 0, w: LOG.w - 12, header, tone, range, why, lock: yours ? lock : 0 });
-    const top = LOG.y + 34;
-    const under = spot.x >= LOG.x && spot.y < top + h + 6;
-    this.details.setY(under ? LOG.y + LOG.h - 6 - h : top);
-    if (spot.project && !this.inspecting && !this.table.faceOffUp) {
-      drawProjection(this, this.projection, card, yours ?? true, this.stage(v), this.play(spot, v, yours ?? true));
-    }
-  }
-
-  /** Where things are on the viewport, for a projection. */
-  private stage(v: PlayerView): Stage {
-    const bottom = VIEW.y + VIEW.h;
-    const lanes = (mine: boolean, line: number) => this.shots.list.filter((m) => m.mine === mine && shotLine(m.shot.landsIn, mine) === line).length;
-    return {
-      view: v,
-      forecast: this.fc ?? asItStands(v),
-      bounds: VIEW,
-      cx: CX,
-      shipAt: (r) => ({ x: CX, y: SHIP_AT[r].y, s: SHIP_AT[r].scale }),
-      span: this.ship.span,
-      band: (r) => ({ y: BAND_Y[r], half: halfWidth(BAND_Y[r]) }),
-      you: { x: CX, y: bottom - 6 },
-      canopy: { x: CX, y: CANOPY.y, r: CANOPY.r, from: CANOPY.from, to: CANOPY.to },
-      launcher: (kind) => ({ x: CX - LAUNCHER[kind], y: bottom - 2 }),
-      waitAt: (mine, flight) => {
-        const line = shotLine(flight, mine);
-        return shotPlace(mine, line, lanes(mine, line), flight);
-      },
-      marks: this.shots.list.map((m) => ({ mine: m.mine, at: { x: m.x + 8 * m.scale, y: m.y }, scale: m.scale, shot: m.shot })),
-      hidden: this.hidden,
-      sensors: { x: 24, y: 40, w: 420, h: 16 },
-      ghostShip: (into, x, y, s) => {
-        const ghost = this.add.container(x, y).setScale(s).setAlpha(0.35);
-        ghost.add(new ShipArt(this, v.enemy.hullClass, P.enemy).parts);
-        into.add(ghost);
-      },
-      shotMark: (into, shot, mine) => {
-        drawShotMark(this, into, shot, mine, false);
-      },
-    };
   }
 
   /** The shots in flight, lit for the counters each ship holds and marked with what your draft does to them. */
@@ -1084,7 +962,7 @@ export class EncounterScene extends Phaser.Scene {
         const r = { x: t.x + width(text.slice(0, a)), y: t.y + li * lineH, w: width(text.slice(a, b + 1).trimEnd()), h: lineH };
         g.lineStyle(1, hex(color), 0.45);
         g.lineBetween(r.x, r.y + r.h - 1, r.x + r.w, r.y + r.h - 1);
-        this.cardSpot(`${id}:${k}`, r, card, side, { focus: n === 0 });
+        this.details.spot(`${id}:${k}`, r, card, side, { focus: n === 0 });
       });
     });
   }
@@ -1117,7 +995,7 @@ export class EncounterScene extends Phaser.Scene {
     const box = this.rect(170, top, 620, y + 12 - top, hex(P.overlay), hex(tone), 2, 0.96, o2);
     o2.sendToBack(box);
     this.resultBox = { x: 170, y: top, w: 620, h: y + 12 - top };
-    this.coverSpot(this.resultBox);
+    this.details.cover(this.resultBox);
   }
 
   /** The keyboard focus ring. A card in your hand draws its own, so it lifts with the card. */

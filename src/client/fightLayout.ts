@@ -72,6 +72,12 @@ export const AREA = {
   inspector: { x: VIEW.x + 20, y: VIEW.y + 20, w: VIEW.w - 40, h: VIEW.h - 30 },
 } satisfies Record<string, Rect>;
 
+/**
+ * A card's details panel, docked in the log column: `top` below the column's top, clear of its heading, and
+ * `inset` in from its sides, or from its bottom when it docks there.
+ */
+export const DETAILS = { top: 34, inset: 6 };
+
 /** Their hand along the viewport's bottom: its label, then a row of mini cards `w` × `h`, one every `step`. */
 export const THEIR_HAND = { label: { x: 24, y: 368 }, x: 70, y: 354, w: 116, h: 46, step: 122 };
 
