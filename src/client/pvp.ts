@@ -128,7 +128,7 @@ export class PvpClient {
     this.endpoint = base ? `${base.replace(/\/+$/, '').replace(/^http/, 'ws')}/pvp` : null;
   }
 
-  /** Whether this build has a server to call. Without one, jumps go straight to the fight and nothing calls out. */
+  /** Whether this build has a server to call. Without one, every jump is the short one with no queue, and nothing calls out. */
   get on(): boolean {
     return this.endpoint !== null;
   }

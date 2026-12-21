@@ -3,7 +3,7 @@
  * extract, destroyed, hyperspace or tutorial&step=N). Choices lead through the other samples, so the
  * loop can be clicked through. ?seed=<n> rolls other decks. The release build never loads this file.
  */
-import { PVP, type CardId } from '../data/tuning';
+import { PVP, UI_TIMING, type CardId } from '../data/tuning';
 import { rollBuild, rollNpc } from '../rules/encounter';
 import { rollCallsign } from '../rules/ghost';
 import { mulberry32 } from '../rules/rng';
@@ -103,14 +103,19 @@ export function sampleScreen(name: string): Next | null {
   };
 
   // The jump to a fight, as a live server's queue runs it: the sample queue answers after `queueMs`, and the drop-out begins at once.
+  // With &offline, the short jump with no server, which has nothing to wait for.
   const hyperspace = (): Next => {
     const queueMs = 4000;
-    const interdicted = new URLSearchParams(location.search).has('interdict');
+    const query = new URLSearchParams(location.search);
+    const interdicted = query.has('interdict');
+    const offline = query.has('offline');
     const data: HyperspaceData = {
       hullClass: you.hullClass,
       deck: you.cards,
-      etaMs: PVP.waitMs,
-      wait: () => new Promise((settle) => setTimeout(() => settle({ interdicted, next: fight }), queueMs)),
+      etaMs: offline ? UI_TIMING.jump.offlineEtaMs : PVP.waitMs,
+      wait: offline
+        ? async () => ({ interdicted: false, next: fight })
+        : () => new Promise((settle) => setTimeout(() => settle({ interdicted, next: fight }), queueMs)),
     };
     return { key: 'hyperspace', data };
   };

@@ -228,7 +228,8 @@ async function playFight(page, o) {
     if (at === 'title' || at === 'ship') {
       // The game opens on its title, which on a first launch offers the tutorial (Space again
       // goes on to the run), and START opens the ship screen, where Space launches the class
-      // picked (or --ship's). Answer each as a player would, once it takes keys; the next look finds the turn.
+      // picked (or --ship's). Answer each as a player would, once it takes keys. The hyperspace jump to the
+      // fight plays out on its own; the next look finds the turn.
       if (++menuKeys > MENU_KEYS) throw new Error(`Space on the ${at} screen did not start a run`);
       await settle();
       if (at === 'ship' && o.ship) {

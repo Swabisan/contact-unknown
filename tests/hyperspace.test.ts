@@ -1,4 +1,4 @@
-/** The hyperspace jump's timeline: the stretch held while the queue runs, the countdown, and arriving or being interdicted. */
+/** The hyperspace jump's timeline: the stretch held while the queue runs, the countdown, arriving or being interdicted, and the short jump with no server. */
 import { describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
 import { PVP, UI_TIMING } from '../src/data/tuning';
@@ -77,6 +77,19 @@ describe('arriving at the ETA', () => {
   it('shows the countdown as minutes and seconds', () => {
     expect(arrivingText(12)).toBe(fill(TEXT.hyperspace.arriving, { countdown: '00:12' }));
     expect(arrivingText(75)).toBe(fill(TEXT.hyperspace.arriving, { countdown: '01:15' }));
+  });
+});
+
+describe('the short jump with no server', () => {
+  it('counts down from its short arrival, told at once, and the count runs out as it arrives', () => {
+    const clock = new JumpClock(0, J.offlineEtaMs);
+    clock.arrive(0); // nothing to wait for
+    const arrival = Math.max(J.offlineEtaMs, J.leaveMs + J.minStretchMs) + J.dropMs;
+    expect(clock.secondsLeft(0)).toBe(Math.ceil(arrival / 1000));
+    expect(clock.at(arrival - J.dropMs)).toMatchObject({ part: 'drop', p: 0 });
+    expect(clock.secondsLeft(arrival - 1)).toBe(1);
+    expect(clock.secondsLeft(arrival)).toBe(0);
+    expect(clock.at(arrival)).toEqual({ part: 'done' });
   });
 });
 

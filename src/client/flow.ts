@@ -3,7 +3,7 @@
  * or are destroyed. Each screen's data carries callbacks that return the next screen, written here from
  * the run, which passes between scenes as plain data. No Phaser, so tests walk it.
  */
-import { GHOSTS, PVP, RUN, type CardId, type HullClassId } from '../data/tuning';
+import { GHOSTS, PVP, RUN, UI_TIMING, type CardId, type HullClassId } from '../data/tuning';
 import { entryFor } from '../rules/pvp';
 import { banked, extract, newRun, shipChoices, takeLoot, type Banked, type Run, type RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
@@ -34,22 +34,25 @@ const seed = () => (Math.random() * 2 ** 32) >>> 0;
 /** A best score to show: none before the first extraction. */
 const best = (n: number) => (n > 0 ? n : null);
 
-/** The jump to the run's next fight: straight there with no live server, else the hyperspace jump over the queue. */
+/**
+ * The hyperspace jump to the run's next fight. While a live server is up, the run waits in its queue for the
+ * jump's length; with none, or one down at its last check, the jump is short and always arrives.
+ */
 function fight(run: Run): Next {
-  if (!pvp.on || pvp.up === false) return { key: 'encounter', data: { run } satisfies EncounterData };
+  const live = pvp.on && pvp.up !== false;
   const data: HyperspaceData = {
     hullClass: run.build.hullClass,
     deck: run.build.cards,
-    etaMs: PVP.waitMs,
+    etaMs: live ? PVP.waitMs : UI_TIMING.jump.offlineEtaMs,
     wait: async () => {
-      const answer = await pvp.queue(entryFor(run, loadCallsign()));
+      const answer: QueueAnswer = live ? await pvp.queue(entryFor(run, loadCallsign())) : { kind: 'offline' };
       return { interdicted: answer.kind === 'match', next: () => landing(run, answer) };
     },
   };
   return { key: 'hyperspace', data };
 }
 
-/** Where the jump lands: against another player, the run's own contact as a live fight, or with the server lost, a plain fight. */
+/** Where the jump lands: against another player, the run's own contact as a live fight, or with no server, a plain fight. */
 function landing(run: Run, answer: QueueAnswer): Next {
   const data: EncounterData = answer.kind === 'match' ? { run, remote: answer.fight } : answer.kind === 'none' ? { run, live: true } : { run };
   return { key: 'encounter', data };

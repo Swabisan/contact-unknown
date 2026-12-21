@@ -1,9 +1,9 @@
 /**
  * The jump to a fight with a live server: the hyperspace jump over the queue, landing by how the queue
- * ended, or straight to the fight when the server was down. The client is a fake here.
+ * ended, or the short jump with no queue when the server was down. The client is a fake here.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PVP, type HullClassId } from '../src/data/tuning';
+import { PVP, UI_TIMING, type HullClassId } from '../src/data/tuning';
 import { loadCallsign } from '../src/client/bankedStore';
 import type { EncounterData } from '../src/client/EncounterScene';
 import { afterFight, titleScreen } from '../src/client/flow';
@@ -109,18 +109,25 @@ describe('the jump to a fight with a live server', () => {
     }
   });
 
-  it("goes straight to a local fight with no server, or one that was down at its last check", () => {
-    fake.up = false;
-    expect(launch().key).toBe('encounter');
-    fake.on = false;
-    fake.up = null;
-    expect(launch().key).toBe('encounter');
+  it('is the short jump with no server, or one that was down at its last check: no queue, and it always arrives in a local fight', async () => {
+    // A queue joined by mistake would find this match and interdict the jump.
+    fake.answer = { kind: 'match', fight: { side: 1 } as RemoteFight } satisfies QueueAnswer;
+    for (const [on, up] of [[true, false], [false, null]] as const) {
+      Object.assign(fake, { on, up });
+      const next = launch();
+      expect(opens<HyperspaceData>(next, 'hyperspace').etaMs).toBe(UI_TIMING.jump.offlineEtaMs);
+      const { interdicted, data } = await land(next);
+      expect(interdicted).toBe(false);
+      expect(data.remote).toBeUndefined();
+      expect(data.live).toBeUndefined(); // a plain fight, with no round timer
+      expect(data.run).toMatchObject({ status: 'jump', encounter: 0 });
+    }
     expect(fake.entries).toEqual([]);
   });
 
   it("jumps through hyperspace from the jump screen too, with the run's hull and next encounter", async () => {
     fake.up = false;
-    const first = opens<EncounterData>(launch('frigate'), 'encounter').run as Run;
+    const first = (await land(launch('frigate'))).data.run as Run;
     // The fight ends with the enemy disengaging, 4 hull down; then the server is up again.
     const { run, outcome } = applyEnd({ ...first, status: 'fighting', encounter: 1 }, {
       result: { winner: 0, how: 'disengage', destroyed: [false, false], toll: [0, 2] },
