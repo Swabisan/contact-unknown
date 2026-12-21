@@ -26,7 +26,7 @@ import { devGhost } from './devGhost';
 import { Draft } from './draft';
 import { EnemyShip } from './enemyShip';
 import { listenKeys, type FightActs } from './fightKeys';
-import { BAND_Y, CX, FIGHT_SKY, GRID_BOTTOM, HORIZON, RAIL_SPREAD, VIEW, halfWidth } from './fightLayout';
+import { CX, FIGHT_SKY } from './fightLayout';
 import { drawLog } from './fightLog';
 import { FightMusic, underThreat } from './fightMusic';
 import { afterFight } from './flow';
@@ -36,8 +36,7 @@ import { ghosts } from './ghosts';
 import { GuidedFight } from './guidedFight';
 import { drawInspector } from './inspector';
 import { LocalController, type Pending } from './LocalController';
-import { wave } from './motion';
-import { cyclePalette, hex, mix, P } from './palette';
+import { cyclePalette, hex, P } from './palette';
 import type { RemoteFight } from './pvp';
 import { bothCommitted, newRoundClock, promptOpened, ranOut, roundIsUp, RoundTimer, serverTimer, type RoundClock } from './roundTimer';
 import { resultText } from './screenText';
@@ -48,7 +47,8 @@ import { Starfield } from './starfield';
 import { drawTheirSide } from './theirSide';
 import { scriptedEnemy, tutorialAt } from './tutorialFight';
 import type { Action } from './tutorialGuide';
-import { addButton, addGraphics, addRect, addText, type Next } from './ui';
+import { addButton, addRect, addText, type Next } from './ui';
+import { ViewportGrid } from './viewportGrid';
 import { wait } from './wait';
 import { drawYourPanel } from './yourPanel';
 
@@ -80,8 +80,7 @@ export interface EncounterData {
 export class EncounterScene extends Phaser.Scene {
   private sky!: Starfield; // space and its stars, under everything
   private layer!: Phaser.GameObjects.Container; // redrawn on every change
-  private ambient!: Phaser.GameObjects.Graphics; // the active band's pulse, redrawn every frame
-  private activeBand: { y: number; color: string } | null = null; // set by each render
+  private grid!: ViewportGrid; // the viewport's frame and grid, and the pulse along the band the ships are in
   private readonly sensorStatic = new SensorStatic(this); // its patches are in `layer`, set by each render
   private readonly bands = new BandLabels(this); // the range bands' labels, drawn by each render
   private ship!: EnemyShip;
@@ -161,7 +160,7 @@ export class EncounterScene extends Phaser.Scene {
     this.sky = new Starfield(this, FIGHT_SKY);
     this.sky.draw(this.time.now);
     this.layer = this.add.container(0, 0).setDepth(0);
-    this.ambient = this.add.graphics().setDepth(0.5);
+    this.grid = new ViewportGrid(this);
     this.ship = new EnemyShip(this);
     this.shots = new ShotsInFlight(this, () => this.ship.at);
     this.combat = new Choreography(this, this.ship, this.shots, this.music);
@@ -578,36 +577,12 @@ export class EncounterScene extends Phaser.Scene {
     this.sky.draw(now);
     this.combat.update(now);
     this.ship.update(now);
-    this.drawPulse(now);
+    this.grid.update(now);
     this.shots.update(now, this.view?.turn ?? -1);
     this.table.update(now);
     this.sensorStatic.update(now);
     if (this.pending && roundIsUp(this.clock, now)) this.timeUp();
     else this.timer.draw(this.clock.ends, now);
-  }
-
-  /** The active band's line breathes, and a ping runs out from the middle to the rails. */
-  private drawPulse(now: number) {
-    const g = this.ambient;
-    g.clear();
-    const band = this.activeBand;
-    if (!band) return;
-    const color = hex(band.color);
-    const hw = halfWidth(band.y);
-    const breath = wave(now, UI_TIMING.ambient.pulseMs);
-    g.lineStyle(7, color, 0.06 + 0.1 * breath);
-    g.lineBetween(CX - hw, band.y, CX + hw, band.y);
-    const p = (now % UI_TIMING.ambient.pulseMs) / UI_TIMING.ambient.pulseMs;
-    const reach = hw * Math.sin((p * Math.PI) / 2);
-    const len = 46 * (1 - p * 0.5);
-    for (const side of [-1, 1]) {
-      const head = CX + side * reach;
-      const tail = CX + side * Math.max(0, reach - len);
-      g.lineStyle(5, color, 0.22 * (1 - p));
-      g.lineBetween(tail, band.y, head, band.y);
-      g.lineStyle(2, hex(P.bright), 0.85 * (1 - p));
-      g.lineBetween(CX + side * Math.max(0, reach - len * 0.35), band.y, head, band.y);
-    }
   }
 
   private render() {
@@ -618,7 +593,7 @@ export class EncounterScene extends Phaser.Scene {
     this.sensorStatic.clear();
     this.timer.clear();
     this.bands.clear();
-    this.activeBand = null;
+    this.grid.clear();
     this.resultBox = null;
     this.cameras.main.setBackgroundColor(P.page);
     this.table.repaint();
@@ -642,32 +617,10 @@ export class EncounterScene extends Phaser.Scene {
     this.drawGuide(v);
   }
 
-  /** The view out of the cockpit: perspective grid, range bands and their labels, and their side. */
+  /** The view out of the cockpit: its grid, the range bands' labels, and their side. */
   private drawViewport(v: PlayerView) {
-    addRect(this, this.layer, VIEW.x, VIEW.y, VIEW.w, VIEW.h, hex(P.space), hex(P.edge), 1, 0); // the frame only: the backdrop is space
-    const g = addGraphics(this, this.layer);
-
-    // The grid: rails converging on the horizon, and a faint line every half band.
-    g.lineStyle(1, hex(P.grid));
-    g.lineBetween(VIEW.x + 8, HORIZON, VIEW.x + VIEW.w - 8, HORIZON);
-    for (const f of [-1, -0.5, -0.2, 0.2, 0.5, 1]) {
-      g.lineStyle(1, hex(Math.abs(f) === 1 ? P.rail : P.grid));
-      g.lineBetween(CX, HORIZON, CX + f * RAIL_SPREAD, GRID_BOTTOM);
-    }
-    for (let i = 0; i < BAND_Y.length - 1; i++) {
-      const y = (BAND_Y[i] + BAND_Y[i + 1]) / 2;
-      g.lineStyle(1, hex(P.grid));
-      g.lineBetween(CX - halfWidth(y), y, CX + halfWidth(y), y);
-    }
-    // Each band's line in the one range color, bright and pulsing where the ships are.
-    BAND_Y.forEach((y, r) => {
-      const on = r === v.range;
-      g.lineStyle(on ? 2 : 1, on ? hex(P.range) : mix(P.space, P.range, 0.35));
-      g.lineBetween(CX - halfWidth(y), y, CX + halfWidth(y), y);
-      if (on) this.activeBand = { y, color: P.range };
-    });
+    this.grid.draw(this.layer, v.range);
     this.bands.draw(this.layer, v.range);
-
     drawTheirSide(this, this.layer, v, this.fc ?? asItStands(v), {
       static: this.sensorStatic,
       spot: (id, area, card) => {
