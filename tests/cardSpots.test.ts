@@ -179,19 +179,34 @@ describe('a dodge your draft loses', () => {
   const afterburner = commit({ cards: [0] });
 
   it('is the shot your drafted move dodges and that lands once a move cancels it', () => {
-    expect(lostDodges(cardPlay(v, spot('card:1', 120, 500, 'reverse'), afterburner, true))).toEqual([0]);
+    const play = cardPlay(v, spot('card:1', 120, 500, 'reverse'), afterburner, true);
+    expect(lostDodges(play.base, play.with)).toEqual([0]);
   });
 
   it('is none for a move that dodges it itself', () => {
-    expect(lostDodges(cardPlay(v, spot('card:1', 120, 500, 'reverse'), commit(), true))).toEqual([]);
+    const play = cardPlay(v, spot('card:1', 120, 500, 'reverse'), commit(), true);
+    expect(lostDodges(play.base, play.with)).toEqual([]);
   });
 
   it('is the shot their Station Keep makes land, holding the range your Thrust would change', () => {
     const theirs = spot('them:0', 0, 300, 'stationKeep');
-    expect(lostDodges(cardPlay(v, theirs, commit({ thrust: -1 }), false))).toEqual([0]);
+    const play = cardPlay(v, theirs, commit({ thrust: -1 }), false);
+    expect(lostDodges(play.base, play.with)).toEqual([0]);
   });
 
   it('is none for a disengage, which escapes the shot', () => {
-    expect(lostDodges(abilityPlay(v, 'disengage', afterburner))).toEqual([]);
+    expect(lostDodges(forecast(v, afterburner), abilityPlay(v, 'disengage', afterburner).with)).toEqual([]);
+  });
+
+  it("is, for Thrust, the dodge of your drafted Thrust the other way, which its button replaces", () => {
+    // At Close, Thrust out dodges the shot landing now; Thrust in goes nowhere.
+    const close = encounter(2, { energy: 6 }, {});
+    close.shots = [{ from: 1, card: 'railgun', damage: 7, launched: 0, lands: 1 }];
+    const at = viewFor(close, 0);
+    const out = commit({ thrust: -1 });
+    const play = abilityPlay(at, 'in', out);
+    expect(lostDodges(forecast(at, out), play.with)).toEqual([0]);
+    // The forecast without the ability has no Thrust at all, so it has no dodge to lose.
+    expect(lostDodges(play.base, play.with)).toEqual([]);
   });
 });

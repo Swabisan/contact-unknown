@@ -138,7 +138,7 @@ export function drawProjection(scene: Phaser.Scene, into: Container, card: CardI
     return;
   }
   for (const e of effects) VERBS[e.verb](x, e as never);
-  lostDodge(x);
+  lostDodge(x, lostDodges(play.base, play.with));
 }
 
 /** Draws your ability `a`'s projection, from the forecast without it and with it (`play`), as a card's. */
@@ -152,7 +152,8 @@ export function drawAbilityProjection(scene: Phaser.Scene, into: Container, a: A
     return;
   }
   for (const e of effects) VERBS[e.verb](x, e as never);
-  lostDodge(x);
+  // From your draft as it stands, not the forecast without the ability: Thrust replaces a Thrust the other way.
+  lostDodge(x, lostDodges(st.forecast, play.with));
 }
 
 /** The ship a card acts on, and the ship that plays it; and where words about each go. */
@@ -365,11 +366,10 @@ function marksAt(x: Ctx, pick: (i: number) => boolean, atYou = x.mine): Mark[] {
 }
 
 /**
- * The shots your draft dodges by moving that land with the card or ability (lostDodges): each ringed in
- * danger red, with words at your ship. A move dodges only kinetic shots.
+ * The shots your draft dodges by moving that land with the card or ability (`lost`, by their place in
+ * the view): each ringed in danger red, with words at your ship. A move dodges only kinetic shots.
  */
-function lostDodge(x: Ctx) {
-  const lost = lostDodges(x.play);
+function lostDodge(x: Ctx, lost: number[]) {
   if (!lost.length) return;
   const hit: CardEffect = { verb: 'hit', kind: 'kinetic' };
   for (const m of marksAt(x, (i) => lost.includes(i), true)) ring(x, m, hit, P.danger);

@@ -7,7 +7,7 @@ import { TEXT } from '../data/text';
 import type { CardId } from '../data/tuning';
 import type { Ability } from '../rules/cards';
 import { EMPTY_COMMIT, commitCost } from '../rules/encounter';
-import { forecast } from '../rules/forecast';
+import { forecast, type Forecast } from '../rules/forecast';
 import type { Commit, PlayerView, Side } from '../rules/types';
 import { DETAILS, LOG } from './fightLayout';
 import { contains, type Point, type Rect } from './geometry';
@@ -127,12 +127,12 @@ export function abilityPlay(v: PlayerView, a: Ability, draft: Commit): Play {
 }
 
 /**
- * The shots landing on you that your draft dodges by moving and that land with the card or ability:
- * a move that cancels yours, or a range held where your move would change it. By their place in
- * PlayerView.incoming. A shot escaped by a disengage doesn't land, so it isn't one.
+ * The shots landing on you that a move dodges in the forecast `from` and that land in `to`: a move that
+ * cancels yours, or a range held where your move would change it. By their place in PlayerView.incoming.
+ * A shot escaped by a disengage doesn't land, so it isn't one.
  */
-export function lostDodges(play: Play): number[] {
-  return play.base.incoming.flatMap((l, i) => (l?.stop === 'move' && play.with.incoming[i]?.stop === null ? [i] : []));
+export function lostDodges(from: Forecast, to: Forecast): number[] {
+  return from.incoming.flatMap((l, i) => (l?.stop === 'move' && to.incoming[i]?.stop === null ? [i] : []));
 }
 
 /** The energy an ability costs: a Redraw's price, or the ability alone as a commit (a Web makes Thrust dearer). */
