@@ -48,21 +48,16 @@ Rerun them after changing tuning.ts.
 
 `npm run economy -- --minutes 10 --sessions 200 --show 1`
 
-A good player and a bad player each play the run loop for `--minutes` of simulated time, `--sessions` times, against the AI captains. It predates the game's run loop (`src/rules/run.ts`, slice 10), so `playSession` models one of its own from SPEC, at class hull, with no escalation:
+A good player and a bad player each play `--sessions` sessions of `--minutes` of simulated time, through the game's run loop (`playRun` in `src/ai/sim.ts`, on `src/rules/run.ts`): a new run's random build at the run's hull, each encounter's contact from `RUN.tiers`, the haul, the loot offer, extraction and the stash as the game has them. When a run is destroyed or extracts, the next starts from what it banked (the best score and the stash card), as a new run does in the game.
 
-- Hull damage and disengage tolls carry from fight to fight.
-- A win by hull damage loots one card from the enemy's deck and adds 1 to the haul.
-- A win by the enemy disengaging adds to the streak and nothing else.
-- Extracting banks the haul and stashes one card for the next run.
+The AI flies your ship, so both players fight alike: the personas take turns, session by session, and both players get the same pilot and the same run seeds, in order, on a session's seed. They differ only in their choices between fights, `PLAYERS` in `economy-sim.ts`:
 
-The two players:
+- **Good:** takes the loot card worth most (its cost plus half its damage), and extracts at streak 5, or below 60% of the run's hull once it has a haul to bank, stashing the card in its deck worth most.
+- **Bad:** takes a random loot card and never extracts.
 
-- **Good:** tries every legal commit and keeps the best score. It disengages only when this turn's hits would kill it, and extracts at streak 5, or below 60% hull once it has a haul to bank.
-- **Bad:** plays its costliest cards every turn, never moves or braces, panics at big salvos and never extracts.
+Time passes by `PACE` (seconds to commit, between fights, per new run), the same for both, so its times read as minutes of play. A fight that would end past the time limit doesn't count; a fight still going after 60 turns is a stalemate, and its run ends there.
 
-Time passes by `PACE` (seconds to commit, between fights, per new run), so its times read as minutes of play.
-
-It prints the economy's sources and sinks (built from tuning.ts), outcomes per session, when each milestone first happens, signs of running out of things to do, the cards most often left in hand, and the timeline of session `--show` for each player.
+It prints the economy's sources and sinks (built from tuning.ts, by `economy-report.ts`), outcomes per session, when each milestone first happens, signs of running out of things to do (your ship as the AI flies it), the cards most often left in hand, and the timeline of session `--show` for each player.
 
 Its two range measures count only bands set to 0, where a weapon kind can't fire. When every kind fires at every range, "no weapon fires here or one band away" counts hands with no weapon at all, and "weapons played out of range" reads 0.
 
