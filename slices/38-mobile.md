@@ -1,5 +1,9 @@
 ---
-status: draft
+status: building
+branch: slice/38-mobile
+worktree: .worktrees/38-mobile
+port: 5211
+started: 2026-12-22
 ---
 # The game plays fully on a phone
 
