@@ -65,11 +65,14 @@ export class CreditsScene extends Screen {
     close.setPosition(x0 + BOX.pad, y0 + h - BOX.pad - close.height);
     for (const obj of [title, close, ...placed.map(([o]) => o)]) this.layer.bringToTop(obj);
 
-    // Each link: its line is the click target, and Enter on it opens it too.
+    // Each link: its line is the click target, opening it as the click or tap lets go, since a phone's browser
+    // lets a page open a tab as a finger lifts, not as it lands; Enter on it opens it too.
     for (const { text, url, i } of links) {
       const hit = this.rect(text.x - 4, text.y - 2, text.width + 8, text.height + 4, hex(P.overlay), undefined, 1, 0.01);
       this.layer.bringToTop(text);
-      this.clickable(hit, `link:${i}`, () => window.open(url, '_blank', 'noopener'));
+      const open = () => window.open(url, '_blank', 'noopener');
+      this.clickable(hit, `link:${i}`, open, () => {});
+      hit.on('pointerup', () => this.takesClicks() && open());
     }
     this.focus.id ??= links.length ? `link:${links[0].i}` : null;
   }
