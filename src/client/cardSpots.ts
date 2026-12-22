@@ -88,11 +88,16 @@ export function heading(yours: boolean | null): { header: string; tone: string }
   return yours ? { header: TEXT.details.yourCard, tone: P.you } : { header: TEXT.details.theirCard, tone: P.enemy };
 }
 
-/** The forecast without the card and with it, for its projection: yours added to your `draft`, or taken out if picked; theirs played alone against it. */
+/**
+ * The forecast without the card and with it, for its projection: yours added to your `draft`, or taken
+ * out if picked, and a drafted disengage dropped, as picking a card drops it; theirs played alone against it.
+ */
 export function cardPlay(v: PlayerView, spot: Spot, draft: Commit, mine: boolean): Play {
   const i = handIndex(spot.id);
-  if (mine && draft.cards.includes(i)) return { base: forecast(v, { ...draft, cards: draft.cards.filter((c) => c !== i) }), with: forecast(v, draft) };
-  return { base: forecast(v, draft), with: forecast(v, draft, mine ? { mine: [spot.card!] } : { theirs: [spot.card!] }) };
+  if (!mine) return { base: forecast(v, draft), with: forecast(v, draft, { theirs: [spot.card!] }) };
+  if (draft.cards.includes(i)) return { base: forecast(v, { ...draft, cards: draft.cards.filter((c) => c !== i) }), with: forecast(v, draft) };
+  const rest = { ...draft, disengage: false };
+  return { base: forecast(v, rest), with: forecast(v, rest, { mine: [spot.card!] }) };
 }
 
 /** Your draft with an ability in it, as its button leaves it: Thrust or Brace takes a disengage back out; a disengage drops the rest. */

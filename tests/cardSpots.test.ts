@@ -4,7 +4,7 @@
  * its projection compares.
  */
 import { describe, expect, it } from 'vitest';
-import { TUNING } from '../src/data/tuning';
+import { CARDS, TUNING } from '../src/data/tuning';
 import { abilityCost, abilityPlay, cardPlay, dockY, handIndex, lostDodges, shownSpot, spotAt, withAbility, withoutAbility, type Picking, type Spot } from '../src/client/cardSpots';
 import { DETAILS, LOG } from '../src/client/fightLayout';
 import type { Ability } from '../src/rules/cards';
@@ -87,6 +87,19 @@ describe("a card's projection", () => {
     const draft = commit({ cards: [0] });
     expect(cardPlay(v, hand[1], draft, true)).toEqual({ base: forecast(v, draft), with: forecast(v, draft, { mine: ['railgun'] }) });
     expect(cardPlay(v, hand[0], draft, true)).toEqual({ base: forecast(v, commit()), with: forecast(v, draft) });
+  });
+
+  it('drops a drafted disengage for your card, as picking the card does, and keeps it for theirs', () => {
+    // A shot landing now: a disengage escapes it, your Deflector meets it.
+    const e = encounter(1, { hand: ['deflector'], energy: 6 }, {});
+    e.shots = [{ from: 1, card: 'railgun', damage: 7, launched: 0, lands: 1 }];
+    const landing = viewFor(e, 0);
+    const leaving = commit({ disengage: true });
+    const play = cardPlay(landing, spot('card:0', 0, 500, 'deflector'), leaving, true);
+    expect(play).toEqual({ base: forecast(landing, commit()), with: forecast(landing, commit(), { mine: ['deflector'] }) });
+    expect(play.with.shield).toBe(CARDS.deflector.shield);
+    const theirs = spot('them:0', 0, 300, 'torpedo');
+    expect(cardPlay(landing, theirs, leaving, false)).toEqual({ base: forecast(landing, leaving), with: forecast(landing, leaving, { theirs: ['torpedo'] }) });
   });
 
   it('plays their card alone against your draft', () => {
