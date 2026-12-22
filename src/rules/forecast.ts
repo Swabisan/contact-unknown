@@ -5,7 +5,7 @@
  */
 import { CARDS, type CardId, type RangeIndex } from '../data/tuning';
 import { lockOf } from './cards';
-import { EMPTY_COMMIT, applyCommits, commitCost, ownMove, resolveTurn, revealLevel } from './encounter';
+import { EMPTY_COMMIT, applyCommits, commitCost, ownMove, resolveTurn, revealLevel, type Landed } from './encounter';
 import { threatAt } from './threat';
 import { SIDES, other, type Commit, type CommitError, type Encounter, type GameEvent, type Landing, type PlayerView, type Ship, type Shot, type ShotView, type Side } from './types';
 
@@ -35,6 +35,8 @@ export interface Forecast {
   held: boolean;
   /** Your sensors' reveal level next round: at the band the maneuvers leave, with the scans and Jammers played. */
   reveal: number;
+  /** What each shot fired this turn that lands at once does as it lands: yours (`mine`) and theirs, by its card. */
+  atOnce: { mine: boolean; card: CardId; landing: Landing }[];
 }
 
 /** Cards added to the forecast's commits, whatever they cost, for a card's projection. */
@@ -81,10 +83,12 @@ export function forecast(v: PlayerView, draft: Commit, what: WhatIf = {}): Forec
 
   const played = e.lastReveal!;
   const moved = SIDES.some((s) => ownMove(played[s].thrust, played[s].cards.map((id) => CARDS[id])) !== 0);
+  const landing = (l: Landed): Landing => ({ stop: l.stop, blocked: l.blocked, hull: l.hull, pinned: l.pinned });
   const verdict = (s: Shot): Landing | null => {
     const l = landed.find((x) => x.shot === s);
-    return l ? { stop: l.stop, blocked: l.blocked, hull: l.hull, pinned: l.pinned } : null;
+    return l ? landing(l) : null;
   };
+  const inFlight = new Set([...incoming, ...outgoing]);
   return {
     range: e.range,
     why: e.range === v.range ? null : moved ? 'move' : 'pull',
@@ -97,13 +101,14 @@ export function forecast(v: PlayerView, draft: Commit, what: WhatIf = {}): Forec
     theirsRefused: event(e, 'commitRejected', foe)?.reason ?? null,
     held: e.events.some((ev) => ev.type === 'rangeHeld'),
     reveal: revealLevel(e, me),
+    atOnce: landed.filter((l) => !inFlight.has(l.shot)).map((l) => ({ mine: l.shot.from === me, card: l.shot.card, landing: landing(l) })),
   };
 }
 
 /** The turn as it stands, nothing projected: what the screen shows while no commit is being drafted. */
 export function asItStands(v: PlayerView): Forecast {
   const none = (shots: ShotView[]) => shots.map(() => null);
-  return { range: v.range, why: null, lock: 0, shield: 0, incoming: none(v.incoming), outgoing: none(v.outgoing), threat: v.enemy.threat, refused: null, theirsRefused: null, held: false, reveal: v.revealLevel };
+  return { range: v.range, why: null, lock: 0, shield: 0, incoming: none(v.incoming), outgoing: none(v.outgoing), threat: v.enemy.threat, refused: null, theirsRefused: null, held: false, reveal: v.revealLevel, atOnce: [] };
 }
 
 /** The enemy's hull in the forecast: more than any turn deals, so the true one, perhaps hidden, never enters it. */

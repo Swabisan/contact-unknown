@@ -13,7 +13,7 @@ import { mulberry32, pick, type Rng } from '../src/rules/rng';
 import { threatAt } from '../src/rules/threat';
 import type { Commit, Encounter, Landing, NpcPilot, PlayerView, Shot, TackleEffect } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
-import { commit, encounter, pinBands, pinMoveDodge } from './fixtures';
+import { ONE_BAND, commit, encounter, pinBands, pinMoveDodge } from './fixtures';
 
 /** A shot of theirs (side 1) in flight, landing on turn `lands`. */
 const incoming = (card: CardId, damage: number, lands = 1): Shot => ({ from: 1, card, damage, launched: 0, lands });
@@ -36,8 +36,8 @@ describe('the forecast, by hand', () => {
   it('with nothing drafted, projects nothing: the band, no lock or shield, every landing shot in full', () => {
     const { v, f } = setup(encounter(1, { hand: ['railgun', 'deflector'] }), [incoming('railgun', 7), incoming('torpedo', 9, 2)]);
     const reveal = TUNING.reveal.byRange[1];
-    expect(f({})).toEqual<Forecast>({ range: 1, why: null, lock: 0, shield: 0, incoming: [hit(7), null], outgoing: [], threat: null, refused: null, theirsRefused: null, held: false, reveal });
-    expect(asItStands(v)).toEqual<Forecast>({ range: 1, why: null, lock: 0, shield: 0, incoming: [null, null], outgoing: [], threat: null, refused: null, theirsRefused: null, held: false, reveal: v.revealLevel });
+    expect(f({})).toEqual<Forecast>({ range: 1, why: null, lock: 0, shield: 0, incoming: [hit(7), null], outgoing: [], threat: null, refused: null, theirsRefused: null, held: false, reveal, atOnce: [] });
+    expect(asItStands(v)).toEqual<Forecast>({ range: 1, why: null, lock: 0, shield: 0, incoming: [null, null], outgoing: [], threat: null, refused: null, theirsRefused: null, held: false, reveal: v.revealLevel, atOnce: [] });
   });
 
   it('a move dodges the hardest kinetic shot landing on you; with Evasive Roll, the Roll takes it and the move the next', () => {
@@ -140,6 +140,32 @@ describe('the forecast, by hand', () => {
   });
 });
 
+describe('the forecast of shots fired this round that land at once', () => {
+  pinBands({ ...ONE_BAND, kinetic: [1, 1, 1] });
+  pinMoveDodge();
+
+  it('says what each does as it lands, yours and theirs', () => {
+    const { f } = setup(encounter(2, { hand: ['laser'], energy: 6 }), []);
+    expect(f({ cards: [0] }, { theirs: ['laser'] }).atOnce).toEqual([
+      { mine: true, card: 'laser', landing: hit(CARDS.laser.damage!) },
+      { mine: false, card: 'laser', landing: hit(CARDS.laser.damage!) },
+    ]);
+  });
+
+  it('lists none that fly on', () => {
+    const { f } = setup(encounter(1, { hand: ['railgun'], energy: 6 }), []);
+    expect(f({ cards: [0] }).atOnce).toEqual([]);
+  });
+
+  it('a move dodges the hardest kinetic shot landing, fired this round or in flight', () => {
+    // At Medium a light shot lands on you now; Thrust in takes you to Close, where their Railgun lands at once.
+    const { f } = setup(encounter(1, { energy: 6 }), [incoming('autocannon', 2)]);
+    const said = f({ thrust: 1 }, { theirs: ['railgun'] });
+    expect(said.atOnce).toEqual([{ mine: false, card: 'railgun', landing: stopped('move') }]);
+    expect(said.incoming).toEqual([hit(2)]);
+  });
+});
+
 describe('the forecast, against the rules', () => {
   it('says what resolveTurn does with your commit and an enemy that plays nothing, at every prompt of 150 AI fights, whether or not your sensors show their hull', { timeout: 30_000 }, async () => {
     const wrong: string[] = [];
@@ -200,6 +226,7 @@ function disagreement(e: Encounter, v: PlayerView, draft: Commit, seen: Set<stri
     refused: f.refused,
     held: f.held,
     reveal: goesOn ? f.reveal : null,
+    atOnce: f.atOnce,
     incoming: f.incoming.filter((l) => l),
     outgoing: f.outgoing.filter((l) => l),
     launched: ids.filter((id) => CARDS[id].type === 'weapon' && firesAt(CARDS[id], f.range)).map((id) => `${id} ${launchDamage(CARDS[id], f.range, f.lock)} T${v.turn + flightOf(CARDS[id], f.range)}`),
@@ -211,6 +238,7 @@ function disagreement(e: Encounter, v: PlayerView, draft: Commit, seen: Set<stri
     refused: refused?.type === 'commitRejected' ? refused.reason : null,
     held: events.some((ev) => ev.type === 'rangeHeld'),
     reveal: goesOn ? revealLevel(truth, 0) : null,
+    atOnce: landed.filter((l) => !inFlight.has(l.shot)).map((l) => ({ mine: l.shot.from === 0, card: l.shot.card, landing: verdict(l) })),
     incoming: landed.filter((l) => l.shot.from === 1).map(verdict),
     outgoing: landed.filter((l) => l.shot.from === 0 && inFlight.has(l.shot)).map(verdict),
     launched: events.flatMap((ev) => (ev.type === 'launched' && ev.side === 0 ? [`${ev.card} ${ev.damage} T${ev.lands}`] : [])),

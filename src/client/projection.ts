@@ -58,8 +58,8 @@ export interface Stage {
   hand: Rect;
   /** A ghost of the enemy ship at (x, y), scale s. */
   ghostShip(into: Container, x: number, y: number, s: number): void;
-  /** A shot's mark as the grid shows it, drawn from (0, 0) of `into` rightward. */
-  shotMark(into: Container, shot: ShotView, mine: boolean): void;
+  /** A shot's mark as the grid shows it, drawn from (0, 0) of `into` rightward, with what it does as it lands if that's known. */
+  shotMark(into: Container, shot: ShotView, mine: boolean, landing: Landing | null): void;
 }
 
 /** A shot's mark on the grid: whose shot, where its icon is and its scale, and the shot. */
@@ -180,12 +180,13 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
     const shot: ShotView = { card, damage, landsIn: flight };
     const bow = e.kind === 'missile' ? 0.22 : 0;
     if (flight <= 0) {
-      // A beam: it lands the turn it fires.
+      // A beam: it lands the turn it fires, as the forecast with the card says (a move may dodge it).
       g.lineStyle(9, hex(color), 0.18);
       g.lineBetween(from.x, from.y, to.x, to.y);
       line(g, [from, to], color, false, 3);
       arrowHead(g, from, to, color);
-      mark(x, toward(from, to, 0.5), 14, 1, shot);
+      const landing = x.play.with.atOnce.find((s) => s.mine === mine && s.card === card)?.landing ?? null;
+      mark(x, toward(from, to, 0.5), 14, 1, shot, landing);
       return;
     }
     // Out to where the shot waits, then on to its target on the turn it lands.
@@ -399,11 +400,11 @@ function shift(x: Ctx, from: Point & { s: number }, to: RangeIndex, color: strin
   x.tags.add({ x: ax + 6, y: toward(a, b, 0.5).y }, e, words, color, 'right');
 }
 
-/** A ghost of a shot's mark, with its left middle at `at` (`dx` further right). */
-function mark(x: Ctx, at: Point, dx: number, scale: number, shot: ShotView) {
+/** A ghost of a shot's mark, with its left middle at `at` (`dx` further right), and what it does as it lands if that's known. */
+function mark(x: Ctx, at: Point, dx: number, scale: number, shot: ShotView, landing: Landing | null = null) {
   const c = x.scene.add.container(at.x + dx, at.y).setScale(scale).setAlpha(0.9);
   x.into.add(c);
-  x.st.shotMark(c, shot, x.mine);
+  x.st.shotMark(c, shot, x.mine, landing);
 }
 
 // ── Strokes ───────────────────────────────────────────────────────
