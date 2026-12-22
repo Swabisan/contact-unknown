@@ -12,7 +12,7 @@ import { clampRange } from '../rules/bands';
 import { abilityEffects, cardEffects, firesAt, flightOf, launchDamage, type Ability, type CardEffect } from '../rules/cards';
 import { effectLabel, stillText } from '../rules/describe';
 import type { Forecast } from '../rules/forecast';
-import type { Landing, PlayerView, ShotView, TackleEffect } from '../rules/types';
+import type { Commit, Landing, PlayerView, ShotView, TackleEffect } from '../rules/types';
 import { fill } from '../rules/words';
 import { lostDodges } from './cardSpots';
 import { redrawRefused } from './draft';
@@ -26,6 +26,8 @@ type Graphics = Phaser.GameObjects.Graphics;
 /** Where things are on the viewport, from the scene. */
 export interface Stage {
   view: PlayerView;
+  /** Your draft as it stands. */
+  draft: Commit;
   /** What your draft would do if the enemy holds still: the band every shot fires from, theirs too, and your Target Lock. */
   forecast: Forecast;
   /** The viewport: words stay inside it. */
@@ -144,7 +146,7 @@ export function drawAbilityProjection(scene: Phaser.Scene, into: Container, a: A
   const x = context(scene, into, null, true, st, play, st.view.range);
   const effects = abilityEffects(a);
   // An ability the rules would refuse does nothing: say why, at your ship. A Redraw is refused before any commit.
-  const refused = a === 'redraw' ? redrawRefused(st.view) : play.with.refused && !play.base.refused ? TEXT.rejects[play.with.refused] : '';
+  const refused = a === 'redraw' ? redrawRefused(st.view, st.draft) : play.with.refused && !play.base.refused ? TEXT.rejects[play.with.refused] : '';
   if (refused) {
     x.tags.add(x.youTag, effects[0], refused, P.off);
     return;

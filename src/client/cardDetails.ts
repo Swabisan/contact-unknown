@@ -170,6 +170,7 @@ export class CardDetails {
     const lanes = (mine: boolean, line: number) => marks.filter((m) => m.mine === mine && shotLine(m.shot.landsIn, mine) === line).length;
     return {
       view: v,
+      draft: this.host.draft() ?? EMPTY_COMMIT,
       forecast: this.host.forecast() ?? asItStands(v),
       bounds: VIEW,
       cx: CX,

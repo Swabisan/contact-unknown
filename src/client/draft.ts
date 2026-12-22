@@ -9,8 +9,9 @@ import { fill } from '../rules/words';
 
 const F = TEXT.fight;
 
-/** Why a Redraw now would be refused, in the warning's words: used this turn already, or too dear; '' if it wouldn't. */
-export function redrawRefused(v: PlayerView): string {
+/** Why a Redraw now would be refused, in the warning's words: a disengage drafted, used this turn already, or too dear; '' if it wouldn't. */
+export function redrawRefused(v: PlayerView, draft: Commit): string {
+  if (draft.disengage) return F.redrawDisengaging;
   const rr = v.me.redraw;
   if (rr.used) return F.redrawUsed;
   return v.me.energy < rr.cost ? fill(F.redrawCost, { cost: rr.cost }) : '';
@@ -73,7 +74,7 @@ export class Draft {
   /** Whether a Redraw now is refused: used this turn already, or too dear. If it is, the warning says why. */
   refusesRedraw(v: PlayerView): boolean {
     if (this.disengaging) return true; // a disengage drops the rest of the commit: REDRAW is off, and R does nothing
-    const why = redrawRefused(v);
+    const why = redrawRefused(v, this.commit());
     if (why) this.warning = why;
     return !!why;
   }

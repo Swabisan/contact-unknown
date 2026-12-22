@@ -331,6 +331,7 @@ export const TEXT = {
     },
     redrawUsed: 'You can redraw once a round.',
     redrawCost: 'A redraw costs {cost} energy.',
+    redrawDisengaging: "You can't redraw while you disengage.",
 
     /** The buttons. {web}: webCost while a Web makes Thrust dearer. {pips}: a pip for each energy it costs. */
     out: '◀ OUT{web}  Q',
