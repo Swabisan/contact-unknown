@@ -1,7 +1,7 @@
 /**
- * A card's details, wherever a card shows on the fight screen: while one is pointed at or focused, its
- * panel docks in the log column and its effect is projected on the viewport, as its owner would play it
- * now. Your abilities' buttons show theirs the same way. Each render lists the spots that show details;
+ * A card's details, wherever a card shows on the fight screen: while one is pointed at, focused or
+ * last tapped, its panel docks in the log column and its effect is projected on the viewport, as its
+ * owner would play it now. Your abilities' buttons show theirs the same way. Each render lists the spots that show details;
  * cardSpots.ts decides which one shows, where its panel docks and what the card or ability would do, and
  * `CardDetails` draws them.
  */
@@ -12,12 +12,12 @@ import { EMPTY_COMMIT } from '../rules/encounter';
 import { asItStands, type Forecast } from '../rules/forecast';
 import type { Commit, PlayerView, Side } from '../rules/types';
 import { cardPanelHeight, drawAbilityPanel, drawCardPanel } from './cardPanel';
-import { abilityCost, abilityPlay, cardPlay, dockY, heading, isYours, shownSpot, type DetailMode, type Spot } from './cardSpots';
+import { abilityCost, abilityPlay, cardPlay, dockY, heading, isYours, shownSpot, spotAt, type DetailMode, type Spot } from './cardSpots';
 import type { EnemyShip } from './enemyShip';
 import { BAND_Y, CANOPY, CX, DETAILS, LAUNCHER, LOG, PANEL, SENSORS, SHIP_AT, VIEW, halfWidth, shotLine, shotPlace } from './fightLayout';
 import { hiddenPanels } from './fightPanels';
 import type { FocusList } from './focus';
-import type { Rect } from './geometry';
+import type { Point, Rect } from './geometry';
 import { handRow } from './handLayout';
 import { drawShotMark } from './marks';
 import { wave } from './motion';
@@ -51,6 +51,7 @@ export interface DetailsHost {
 export class CardDetails {
   private spots: Spot[] = []; // set by each render
   private mode: DetailMode = null;
+  private tapped: string | null = null; // the spot a finger last touched, while the mode is 'tap'
   private drawn = ''; // the spot and render the details were drawn for
   private renders = 0;
   private readonly projection: Container; // the card's effect, on the viewport
@@ -65,8 +66,8 @@ export class CardDetails {
   ) {
     this.projection = scene.add.container(0, 0).setDepth(DEPTH.projection);
     this.panel = scene.add.container(0, 0).setDepth(DEPTH.panel);
-    scene.input.on('pointermove', () => (this.mode = 'hover'));
-    scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => p.wasTouch && (this.mode = 'hover'));
+    scene.input.on('pointermove', (p: Phaser.Input.Pointer) => (p.wasTouch ? this.tap(p) : (this.mode = 'hover')));
+    scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => p.wasTouch && this.tap(p));
   }
 
   /** The spots this render lists, for the tutorial to point at. */
@@ -107,15 +108,21 @@ export class CardDetails {
     this.mode = 'focus';
   }
 
-  /** The card whose details show now: the topmost spot under the pointer, or the focused one; null for none. */
+  /** A finger touched the screen at `p`: the card under it shows its details until the next touch; none if it is on no card. */
+  private tap(p: Point) {
+    this.mode = 'tap';
+    this.tapped = spotAt(this.spots, p)?.id ?? null;
+  }
+
+  /** The card whose details show now: the topmost spot under the mouse, the focused one, or the one last tapped; null for none. */
   current(): Spot | null {
     const { input } = this.scene;
-    const p = input.activePointer;
     return shownSpot(this.spots, {
       pinned: this.host.pinned(),
       mode: this.mode,
       focused: this.focus.byKey ? this.focus.id : null,
-      pointer: input.isOver || p.wasTouch ? p : null,
+      pointer: input.isOver ? input.activePointer : null,
+      tapped: this.tapped,
     });
   }
 

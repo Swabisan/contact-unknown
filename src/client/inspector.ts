@@ -1,6 +1,7 @@
 /**
- * The deck inspector, drawn over the fight's viewport (I opens and closes it): your whole deck,
- * your hand, your draw pile and your discard, and a key to the icons.
+ * The deck inspector, drawn over the fight's viewport (I opens and closes it, and so does a click or
+ * tap anywhere on it but a card): your whole deck, your hand, your draw pile and your discard, and a
+ * key to the icons.
  */
 import type * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
@@ -12,7 +13,7 @@ import { countCards } from '../rules/view';
 import { fill } from '../rules/words';
 import { cardGlyph, kindColor } from './cardList';
 import { AREA, INSPECTOR, VIEW } from './fightLayout';
-import type { Rect } from './geometry';
+import { contains, type Rect } from './geometry';
 import { bandIcon, counterIcon, kindIcon, meter, runIcon, tackleIcon, timeBadge } from './icons';
 import { hex, P } from './palette';
 import { addGraphics, addRect, addText } from './ui';
@@ -39,8 +40,16 @@ export function drawInspector(scene: Phaser.Scene, into: Container, v: PlayerVie
   const area = AREA.inspector;
   const box = addRect(scene, into, area.x, area.y, area.w, area.h, hex(P.overlay), hex(P.you), 2, 0.97);
   host.cover({ x: box.x, y: box.y, w: box.width, h: box.height });
+  // A click or tap on a card listed here reads it, as a finger can't point at one without touching it.
+  const listed: Rect[] = [];
+  const spot = (id: string, r: Rect, card: CardId) => {
+    listed.push(r);
+    host.spot(id, r, card);
+  };
   box.setInteractive({ useHandCursor: true });
-  box.on('pointerdown', () => queueMicrotask(() => host.close()));
+  box.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    if (!listed.some((r) => contains(r, p))) queueMicrotask(() => host.close());
+  });
   const x0 = VIEW.x + 40;
   const right = VIEW.x + VIEW.w - 40;
   const I = F.inspector;
@@ -69,7 +78,7 @@ export function drawInspector(scene: Phaser.Scene, into: Container, v: PlayerVie
   deck.forEach(({ card, count }, j) => {
     const c = CARDS[card];
     const cy = rowY(j);
-    host.spot(`deck:${j}`, { x: x0 - 4, y: cy - rowH / 2, w: INSPECTOR.deckW - 12, h: rowH }, card);
+    spot(`deck:${j}`, { x: x0 - 4, y: cy - rowH / 2, w: INSPECTOR.deckW - 12, h: rowH }, card);
     addText(scene, into, x0, cy, fill(TEXT.count, { count, card: c.name }), 13, kindColor(card) ?? P.text).setOrigin(0, 0.5);
     cardGlyph(g, card, x0 + INSPECTOR.glyph, cy, P.you);
     if (c.type === 'weapon') {
@@ -103,7 +112,7 @@ export function drawInspector(scene: Phaser.Scene, into: Container, v: PlayerVie
     if (!cards.length) addText(scene, into, x, rowY(0), I.empty, 12, P.dim).setOrigin(0, 0.5);
     cards.forEach(({ card, count }, j) => {
       const cy = rowY(j);
-      host.spot(`pile:${i}:${j}`, { x: x - 4, y: cy - rowH / 2, w: colW - 12, h: rowH }, card);
+      spot(`pile:${i}:${j}`, { x: x - 4, y: cy - rowH / 2, w: colW - 12, h: rowH }, card);
       cardGlyph(g, card, x + 5, cy, P.you);
       addText(scene, into, x + 14, cy, fill(TEXT.count, { count, card: CARDS[card].name }), 13, kindColor(card) ?? P.text).setOrigin(0, 0.5);
     });

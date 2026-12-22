@@ -28,8 +28,11 @@ export interface Spot extends Rect {
   project: boolean;
 }
 
-/** Whichever moved last picks the card whose details show; null: a commit or redraw hid them until one moves. */
-export type DetailMode = 'hover' | 'focus' | null;
+/**
+ * Whichever moved last picks the card whose details show: the mouse, the keyboard focus, or a finger's
+ * tap; null: a commit or redraw hid them until one moves.
+ */
+export type DetailMode = 'hover' | 'focus' | 'tap' | null;
 
 /** The ids of your hand's spots: `card:` and the card's index in your hand. */
 const HAND_ID = 'card:';
@@ -54,20 +57,25 @@ export function spotAt(spots: readonly Spot[], p: Point): Spot | null {
 
 /**
  * What picks the card whose details show: a tutorial step's `pinned` card, wherever the pointer is; else
- * the `mode`, with the spot keyboard focus is on (`focused`, null unless it moved by key) or the pointer
- * (null while it is off the screen).
+ * the `mode`, with the spot keyboard focus is on (`focused`, null unless it moved by key), the pointer
+ * (null while it is off the screen), or the spot last tapped (`tapped`, null for a tap off every card).
  */
 export interface Picking {
   pinned: CardId | null;
   mode: DetailMode;
   focused: string | null;
   pointer: Point | null;
+  tapped: string | null;
 }
 
-/** The spot whose details show, or null for none. */
-export function shownSpot(spots: readonly Spot[], { pinned, mode, focused, pointer }: Picking): Spot | null {
+/** The spot whose id is `id`, if it shows details. */
+const byId = (spots: readonly Spot[], id: string | null): Spot | null => (id === null ? null : (spots.find((s) => shows(s) && s.id === id) ?? null));
+
+/** The spot whose details show, or null for none. A tapped card's stay up wherever a redraw moves it, until the next tap. */
+export function shownSpot(spots: readonly Spot[], { pinned, mode, focused, pointer, tapped }: Picking): Spot | null {
   if (pinned) return spots.find((s) => s.card === pinned && inHand(s.id)) ?? null;
-  if (mode === 'focus') return focused === null ? null : (spots.find((s) => shows(s) && s.id === focused) ?? null);
+  if (mode === 'focus') return byId(spots, focused);
+  if (mode === 'tap') return byId(spots, tapped);
   if (mode !== 'hover' || !pointer) return null;
   return spotAt(spots, pointer);
 }

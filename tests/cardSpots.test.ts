@@ -21,7 +21,7 @@ const cover = (x: number, y: number, w: number, h: number): Spot => ({ id: '', x
 
 const hand = [spot('card:0', 0, 500, 'laser'), spot('card:1', 120, 500, 'railgun')];
 const list = spot('list:0', 0, 100, 'torpedo', 200, 18);
-const nobody: Picking = { pinned: null, mode: null, focused: null, pointer: null };
+const nobody: Picking = { pinned: null, mode: null, focused: null, pointer: null, tapped: null };
 
 describe('the spot under the pointer', () => {
   it('is the topmost one there', () => {
@@ -59,6 +59,15 @@ describe('the spot whose details show', () => {
     expect(shownSpot(hand, { ...nobody, mode: 'hover', pointer: { x: 10, y: 510 } })?.id).toBe('card:0');
     expect(shownSpot(hand, { ...nobody, mode: 'hover', pointer: null })).toBeNull();
     expect(shownSpot(hand, { ...nobody, pointer: { x: 10, y: 510 } })).toBeNull();
+  });
+
+  it('stays on the card last tapped, wherever a redraw puts it, and on none after a tap off every card', () => {
+    const tap: Picking = { ...nobody, mode: 'tap', tapped: 'card:1', pointer: { x: 10, y: 510 } };
+    expect(shownSpot(hand, tap)?.id).toBe('card:1');
+    expect(shownSpot([spot('card:1', 300, 520, 'railgun')], tap)?.id).toBe('card:1');
+    expect(shownSpot(hand, { ...tap, tapped: null })).toBeNull();
+    expect(shownSpot(hand, { ...tap, tapped: 'card:7' })).toBeNull();
+    expect(shownSpot([cover(0, 0, 10, 10)], { ...tap, tapped: '' })).toBeNull();
   });
 });
 
