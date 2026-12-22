@@ -6,6 +6,7 @@ import type * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
 import { CARDS, type RangeIndex, type WeaponKind } from '../data/tuning';
 import { counterCard } from '../rules/cards';
+import { flow } from './geometry';
 import { bandBox, bandIcon, counterIcon, effectIcon, FONT, kindIcon, runIcon, tackleIcon, timeBadge } from './icons';
 import { drawCardBack, drawShotMark } from './marks';
 import { hex, mix, P } from './palette';
@@ -32,6 +33,8 @@ const HALF = { w: 350, glyph: 96 };
 const TURN = { draw: 124, commit: 108, reveal: 108, arrow: 18, glyphs: 44, button: 20, buttonGap: 4, caption: 136, step: 97, stepGlyph: 22 };
 /** The band table's columns from its left edge: the bands' middles, when a kind lands, what stops it. */
 const TABLE = { band: 168, bandGap: 52, lands: 330, landsGap: 40, stop: 456, row: 22 };
+/** The sensors row's items: a band's key cap before its words, a scan's glyph before the card's name, the name's gap before its words, and the gap between items. */
+const SENSOR_ITEM = { icon: 18, glyph: 20, nameGap: 8, gap: 32 };
 const H = TEXT.help;
 
 /** Energy pips: their radius and the gap between them. */
@@ -331,21 +334,15 @@ function bands(p: Pen, s: CheatSheet, x: number, y: number, w: number): number {
     });
   }, s.disengage.escape);
 
-  // Sensors: what each band shows, and what a scan adds beyond the closest.
+  // Sensors: what each band shows, and what a scan adds beyond the closest, on as many lines as they need.
   const head = TABLE.band - 7;
-  top = p.row(x, top, w, head, (rx, rcy) => {
+  const items = sensorItems(p, s);
+  const places = flow(items.map((item) => item.w), w - head, SENSOR_ITEM.gap);
+  const below = Math.max(0, ...places.map((place) => place.line)) * ROW;
+  top = below + p.row(x, top, w, head, (rx, rcy) => {
     effectIcon(p.g, { verb: 'see', levels: 1 }, rx + 8, rcy, 16, hex(P.intel));
     p.word(rx + 20, rcy, H.sensors, P.text);
-    let sx = rx + head;
-    for (const { band, seen } of s.sensors) {
-      bandIcon(p.g, band, sx + 7, rcy, 14, hex(P.dim));
-      sx += p.word(sx + 18, rcy, seen, P.intel).width + 32;
-    }
-    if (s.scan) {
-      effectIcon(p.g, { verb: 'see', levels: 1 }, sx + 8, rcy, 16, hex(P.intel));
-      const card = p.word(sx + 20, rcy, s.scan.card, P.bright);
-      p.word(card.x + card.width + 8, rcy, s.scan.seen, P.intel);
-    }
+    items.forEach((item, i) => item.place(rx + head + places[i].x, rcy + places[i].line * ROW));
   }, '');
 
   // Shields: Brace and the shield cards by name, then what a shield does.
@@ -355,6 +352,42 @@ function bands(p: Pen, s: CheatSheet, x: number, y: number, w: number): number {
     p.word(rx + 20, rcy, H.shields, P.text);
     p.word(rx + head, rcy, s.shields.cards, P.bright);
   }, s.shields.note);
+}
+
+/** One item of the sensors row: its width, and how to put it with its left edge at x and its middle at cy. */
+interface SensorItem {
+  w: number;
+  place: (x: number, cy: number) => void;
+}
+
+/**
+ * The sensors row's items: each band where your sensors show more, then a scan. Each one's words are
+ * made once and measured as they stand, then placed.
+ */
+function sensorItems(p: Pen, s: CheatSheet): SensorItem[] {
+  const { icon } = SENSOR_ITEM;
+  const bands = s.sensors.map(({ band, seen }): SensorItem => {
+    const words = p.word(0, 0, seen, P.intel);
+    const place = (x: number, cy: number) => {
+      bandIcon(p.g, band, x + 7, cy, 14, hex(P.dim));
+      words.setPosition(x + icon, cy);
+    };
+    return { w: icon + words.width, place };
+  });
+  return s.scan ? [...bands, scanItem(p, s.scan)] : bands;
+}
+
+/** The scan's item in the sensors row: its glyph, the card's name, and what it shows beyond the closest band. */
+function scanItem(p: Pen, scan: NonNullable<CheatSheet['scan']>): SensorItem {
+  const { glyph, nameGap } = SENSOR_ITEM;
+  const name = p.word(0, 0, scan.card, P.bright);
+  const words = p.word(0, 0, scan.seen, P.intel);
+  const place = (x: number, cy: number) => {
+    effectIcon(p.g, { verb: 'see', levels: 1 }, x + 8, cy, 16, hex(P.intel));
+    name.setPosition(x + glyph, cy);
+    words.setPosition(x + glyph + name.width + nameGap, cy);
+  };
+  return { w: glyph + name.width + nameGap + words.width, place };
 }
 
 /** One weapon kind's row of the table, its middle at cy. */

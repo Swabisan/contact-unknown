@@ -59,5 +59,24 @@ export function outside(holes: Rect[], w: number, h: number): Rect[] {
   return [...parts.filter((p) => p.w === w), ...parts.filter((p) => p.w !== w)];
 }
 
+/**
+ * Items `widths` wide laid left to right in `room`, `gap` apart, each one that would run past the room
+ * starting a new line: each item's x from the line's start, and its line, from 0.
+ */
+export function flow(widths: readonly number[], room: number, gap: number): { x: number; line: number }[] {
+  const placed: { x: number; line: number }[] = [];
+  let x = 0;
+  let line = 0;
+  for (const w of widths) {
+    if (x > 0 && x + w > room) {
+      x = 0;
+      line += 1;
+    }
+    placed.push({ x, line });
+    x += w + gap;
+  }
+  return placed;
+}
+
 /** A number picked at random from a up to b: the scatter of effects. */
 export const rand = (a: number, b: number) => a + Math.random() * (b - a);
