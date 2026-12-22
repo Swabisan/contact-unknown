@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/37-economy-on-real-runs
 worktree: .worktrees/37-economy-on-real-runs
 port: 5210
 started: 2026-12-21
+merged: 2026-12-21
 ---
 # The economy simulation plays the real run loop
 
