@@ -146,13 +146,18 @@ export class Guide {
 
   /**
    * Whether an action may go ahead: the one the step asks for does, and ends the step; anything else is
-   * nudged. Between moments only closing the deck inspector may.
+   * nudged. Between moments only closing the deck inspector may. A finger can't point without touching,
+   * so picking the card a step asks to point at ends that step too, and picks nothing.
    */
   allow(a: Action): boolean {
     const s = this.step;
     if (s && fits(s.go, a)) {
       this.advance();
       return true;
+    }
+    if (s?.go.do === 'hover' && a.do === 'pick' && a.card === s.go.card) {
+      this.advance();
+      return false;
     }
     if (a.do === 'inspect' && !a.open) return true;
     if (s) this.nudge();

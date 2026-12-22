@@ -191,4 +191,18 @@ describe('the guided first fight', () => {
   it('has a sentence for every step', () => {
     for (const s of TUTORIAL_STEPS) expect(TEXT.tutorial.steps[s.say], s.say).toBeTruthy();
   });
+
+  it('takes a tap on the card a step asks to point at as pointing at it, and picks nothing', () => {
+    const at = TUTORIAL_STEPS.findIndex((s) => s.go.do === 'hover');
+    const step = TUTORIAL_STEPS[at];
+    if (step.go.do !== 'hover') throw new Error('no step asks to point at a card');
+    const card = step.go.card;
+    const guide = new Guide(TUTORIAL_STEPS, at);
+    guide.prompt(step.turn);
+    const other = TUTORIAL.you.deck.find((c) => c !== card)!;
+    expect(guide.allow({ do: 'pick', card: other, on: true })).toBe(false);
+    expect([guide.index, guide.nudges]).toEqual([at, 1]);
+    expect(guide.allow({ do: 'pick', card, on: true })).toBe(false);
+    expect([guide.index, guide.nudges]).toEqual([at + 1, 0]);
+  });
 });
