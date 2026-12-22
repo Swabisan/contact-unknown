@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/36-projection-fixes
 worktree: .worktrees/36-projection-fixes
 port: 5209
 started: 2026-12-21
+merged: 2026-12-22
 ---
 # Three small fixes: the Jammer's tag, a move that undoes your dodge, and the I hint on the title
 
