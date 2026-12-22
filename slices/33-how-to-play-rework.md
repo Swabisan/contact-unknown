@@ -1,9 +1,5 @@
 ---
-status: building
-branch: slice/33-how-to-play-rework
-worktree: .worktrees/33-how-to-play-rework
-port: 5206
-started: 2026-12-21
+status: draft
 ---
 # The how-to-play panel, presented differently
 
