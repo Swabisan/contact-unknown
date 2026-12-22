@@ -170,6 +170,7 @@ export class CardDetails {
     const lanes = (mine: boolean, line: number) => marks.filter((m) => m.mine === mine && shotLine(m.shot.landsIn, mine) === line).length;
     return {
       view: v,
+      draft: this.host.draft() ?? EMPTY_COMMIT,
       forecast: this.host.forecast() ?? asItStands(v),
       bounds: VIEW,
       cx: CX,
@@ -192,8 +193,8 @@ export class CardDetails {
         ghost.add(new ShipArt(scene, v.enemy.hullClass, P.enemy).parts);
         into.add(ghost);
       },
-      shotMark: (into, shot, mine) => {
-        drawShotMark(scene, into, shot, mine, false);
+      shotMark: (into, shot, mine, landing) => {
+        drawShotMark(scene, into, shot, mine, false, landing);
       },
     };
   }

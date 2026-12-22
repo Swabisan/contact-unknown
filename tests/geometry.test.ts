@@ -1,6 +1,6 @@
-/** Shapes the screens share (src/client/geometry.ts): what a pointer is over, and what a dim covers round the spots it leaves lit. */
+/** Shapes the screens share (src/client/geometry.ts): what a pointer is over, what a dim covers round the spots it leaves lit, and items flowing onto lines. */
 import { describe, expect, it } from 'vitest';
-import { contains, outside, type Rect } from '../src/client/geometry';
+import { contains, flow, outside, type Rect } from '../src/client/geometry';
 
 const W = 100;
 const H = 80;
@@ -45,5 +45,31 @@ describe('the parts outside a set of spots', () => {
     const parts = outside([{ x: -10, y: -10, w: 30, h: 30 }], W, H);
     expect(area(parts)).toBe(W * H - 20 * 20);
     for (const p of parts) expect(p.x >= 0 && p.y >= 0 && p.x + p.w <= W && p.y + p.h <= H).toBe(true);
+  });
+});
+
+describe('items flowing onto lines', () => {
+  it('sets them side by side, a gap apart, while they fit', () => {
+    expect(flow([30, 20, 10], 100, 5)).toEqual([
+      { x: 0, line: 0 },
+      { x: 35, line: 0 },
+      { x: 60, line: 0 },
+    ]);
+  });
+
+  it('starts a new line with an item that would run past the room', () => {
+    expect(flow([40, 40, 30, 20], 100, 10)).toEqual([
+      { x: 0, line: 0 },
+      { x: 50, line: 0 },
+      { x: 0, line: 1 },
+      { x: 40, line: 1 },
+    ]);
+  });
+
+  it('keeps an item wider than the room on a line of its own', () => {
+    expect(flow([150, 20], 100, 10)).toEqual([
+      { x: 0, line: 0 },
+      { x: 0, line: 1 },
+    ]);
   });
 });

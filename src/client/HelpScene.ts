@@ -7,7 +7,12 @@ import { CHEAT_SHEET, drawCheatSheet } from './cheatSheet';
 import { hex, P } from './palette';
 import { Screen, SCREEN } from './ui';
 
-export class HelpScene extends Screen {
+export interface HelpData {
+  /** A fight is under the panel, where I opens the deck inspector. */
+  overFight?: boolean;
+}
+
+export class HelpScene extends Screen<HelpData> {
   protected readonly overlay = true;
   protected readonly helpKey = false;
 
@@ -21,7 +26,8 @@ export class HelpScene extends Screen {
     dim.on('pointerdown', () => {
       if (this.ready()) queueMicrotask(() => this.close());
     });
-    drawCheatSheet(this, this.layer, (SCREEN.w - CHEAT_SHEET.w) / 2, (SCREEN.h - CHEAT_SHEET.h) / 2, TEXT.help.close);
+    const keys = this.props.overFight ? TEXT.help.keys : TEXT.help.screenKeys;
+    drawCheatSheet(this, this.layer, (SCREEN.w - CHEAT_SHEET.w) / 2, (SCREEN.h - CHEAT_SHEET.h) / 2, keys, TEXT.help.close);
   }
 
   protected onKey(key: string) {

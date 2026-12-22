@@ -1,8 +1,9 @@
 /**
  * A hovered or focused card's effect, drawn on the viewport as its owner would play it now: one picture
- * per verb of cardEffects, from the band your draft would leave. Which shots it stops, and where a move
- * this round takes the range, come from the forecast with the card against the one without it. Their
- * shots are drawn in danger red. An ability's the same way, from the forecast with and without it.
+ * per verb of cardEffects, from the band your draft would leave. Which shots it stops, where a move this
+ * round takes the range, and which shots your draft dodges that it makes land, come from the forecast
+ * with the card against the one without it. Their shots are drawn in danger red. An ability's the same
+ * way, from the forecast with and without it.
  */
 import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
@@ -11,8 +12,9 @@ import { clampRange } from '../rules/bands';
 import { abilityEffects, cardEffects, firesAt, flightOf, launchDamage, type Ability, type CardEffect } from '../rules/cards';
 import { effectLabel, stillText } from '../rules/describe';
 import type { Forecast } from '../rules/forecast';
-import type { Landing, PlayerView, ShotView, TackleEffect } from '../rules/types';
+import type { Commit, Landing, PlayerView, ShotView, TackleEffect } from '../rules/types';
 import { fill } from '../rules/words';
+import { lostDodges, revealedBy } from './cardSpots';
 import { redrawRefused } from './draft';
 import { bend, toward, type Point, type Rect } from './geometry';
 import { FONT, effectIcon } from './icons';
@@ -24,6 +26,8 @@ type Graphics = Phaser.GameObjects.Graphics;
 /** Where things are on the viewport, from the scene. */
 export interface Stage {
   view: PlayerView;
+  /** Your draft as it stands. */
+  draft: Commit;
   /** What your draft would do if the enemy holds still: the band every shot fires from, theirs too, and your Target Lock. */
   forecast: Forecast;
   /** The viewport: words stay inside it. */
@@ -48,14 +52,14 @@ export interface Stage {
   marks: Mark[];
   /** Panels behind sensor static, with the reveal level that shows each. */
   hidden: (Rect & { level: number })[];
-  /** Where your sensors' reveal level is written. */
+  /** Where your sensors' reveal level is written: a Jammer's projection rounds it. */
   sensors: Rect;
   /** Your hand's row of cards, under the viewport. */
   hand: Rect;
   /** A ghost of the enemy ship at (x, y), scale s. */
   ghostShip(into: Container, x: number, y: number, s: number): void;
-  /** A shot's mark as the grid shows it, drawn from (0, 0) of `into` rightward. */
-  shotMark(into: Container, shot: ShotView, mine: boolean): void;
+  /** A shot's mark as the grid shows it, drawn from (0, 0) of `into` rightward, with what it does as it lands if that's known. */
+  shotMark(into: Container, shot: ShotView, mine: boolean, landing: Landing | null): void;
 }
 
 /** A shot's mark on the grid: whose shot, where its icon is and its scale, and the shot. */
@@ -90,7 +94,7 @@ interface Ctx {
   band: RangeIndex;
   /** The enemy ship at that band. */
   them: Point & { s: number };
-  /** Where words about the enemy ship go (above it), and about yours (under the Close line). */
+  /** Where words about the enemy ship go (above it), and about yours and its sensors (under the Close line). */
   themTag: Point;
   youTag: Point;
   /** Where clamps and lock-on corners on your ship go: the strip under the Close line. */
@@ -134,6 +138,7 @@ export function drawProjection(scene: Phaser.Scene, into: Container, card: CardI
     return;
   }
   for (const e of effects) VERBS[e.verb](x, e as never);
+  lostDodge(x, lostDodges(play.base, play.with));
 }
 
 /** Draws your ability `a`'s projection, from the forecast without it and with it (`play`), as a card's. */
@@ -141,12 +146,14 @@ export function drawAbilityProjection(scene: Phaser.Scene, into: Container, a: A
   const x = context(scene, into, null, true, st, play, st.view.range);
   const effects = abilityEffects(a);
   // An ability the rules would refuse does nothing: say why, at your ship. A Redraw is refused before any commit.
-  const refused = a === 'redraw' ? redrawRefused(st.view) : play.with.refused && !play.base.refused ? TEXT.rejects[play.with.refused] : '';
+  const refused = a === 'redraw' ? redrawRefused(st.view, st.draft) : play.with.refused && !play.base.refused ? TEXT.rejects[play.with.refused] : '';
   if (refused) {
     x.tags.add(x.youTag, effects[0], refused, P.off);
     return;
   }
   for (const e of effects) VERBS[e.verb](x, e as never);
+  // From your draft as it stands, not the forecast without the ability: Thrust replaces a Thrust the other way.
+  lostDodge(x, lostDodges(st.forecast, play.with));
 }
 
 /** The ship a card acts on, and the ship that plays it; and where words about each go. */
@@ -173,12 +180,13 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
     const shot: ShotView = { card, damage, landsIn: flight };
     const bow = e.kind === 'missile' ? 0.22 : 0;
     if (flight <= 0) {
-      // A beam: it lands the turn it fires.
+      // A beam: it lands the turn it fires, as the forecast with the card says (a move may dodge it).
       g.lineStyle(9, hex(color), 0.18);
       g.lineBetween(from.x, from.y, to.x, to.y);
       line(g, [from, to], color, false, 3);
       arrowHead(g, from, to, color);
-      mark(x, toward(from, to, 0.5), 14, 1, shot);
+      const landing = x.play.with.atOnce.find((s) => s.mine === mine && s.card === card)?.landing ?? null;
+      mark(x, toward(from, to, 0.5), 14, 1, shot, landing);
       return;
     }
     // Out to where the shot waits, then on to its target on the turn it lands.
@@ -268,25 +276,20 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
       x.tags.add(x.youTag, e, effectLabel(e), P.intel);
       return;
     }
-    const R = TUNING.reveal;
-    const next = Math.min(R.max, R.byRange[x.band] + e.levels);
-    const cleared = st.hidden.filter((h) => h.level <= next);
+    const cleared = revealedBy(st.hidden, x.play);
     for (const h of cleared) {
       dashedRect(g, h, P.intel);
       x.tags.add({ x: h.x + h.w / 2, y: h.y + h.h / 2 }, null, TEXT.projection.nextTurn, P.intel);
     }
-    x.tags.add(sensorsTag(st), e, cleared.length ? effectLabel(e) : fill(TEXT.projection.nothingToSee, { effect: effectLabel(e) }), cleared.length ? P.intel : P.dim, 'right');
+    x.tags.add(x.youTag, e, cleared.length ? effectLabel(e) : fill(TEXT.projection.nothingToSee, { effect: effectLabel(e) }), cleared.length ? P.intel : P.dim);
   },
 
   jam(x, e) {
     const { g, st } = x;
     zigzag(g, owner(x), target(x), P.intel);
-    if (x.mine) {
-      x.tags.add(x.themTag, e, effectLabel(e), P.intel);
-    } else {
-      dashedRect(g, st.sensors, P.intel);
-      x.tags.add(sensorsTag(st), e, effectLabel(e), P.intel, 'right');
-    }
+    // Theirs jams your sensors: round the sensors line.
+    if (!x.mine) dashedRect(g, st.sensors, P.intel);
+    x.tags.add(targetTag(x), e, effectLabel(e), P.intel);
   },
 
   lock(x, e) {
@@ -352,13 +355,24 @@ function moveNow(x: Ctx, e: Extract<CardEffect, { verb: 'move' }>) {
 /** What the forecast `f` says of each shot flying at the projection's owner as it lands. */
 const landings = (x: Ctx, f: Forecast) => (x.mine ? f.incoming : f.outgoing);
 
-/** The marks of the shots flying at the projection's owner that `pick` picks, by the shot's place in the view. */
-function marksAt(x: Ctx, pick: (i: number) => boolean): Mark[] {
-  const shots = x.mine ? x.st.view.incoming : x.st.view.outgoing;
+/** The marks of the shots flying at the projection's owner, or at you (`atYou`), that `pick` picks, by the shot's place in the view. */
+function marksAt(x: Ctx, pick: (i: number) => boolean, atYou = x.mine): Mark[] {
+  const shots = atYou ? x.st.view.incoming : x.st.view.outgoing;
   return x.st.marks.filter((m) => {
     const i = shots.indexOf(m.shot);
-    return m.mine !== x.mine && i >= 0 && pick(i);
+    return m.mine !== atYou && i >= 0 && pick(i);
   });
+}
+
+/**
+ * The shots your draft dodges by moving that land with the card or ability (`lost`, by their place in
+ * the view): each ringed in danger red, with words at your ship. A move dodges only kinetic shots.
+ */
+function lostDodge(x: Ctx, lost: number[]) {
+  if (!lost.length) return;
+  const hit: CardEffect = { verb: 'hit', kind: 'kinetic' };
+  for (const m of marksAt(x, (i) => lost.includes(i), true)) ring(x, m, hit, P.danger);
+  x.tags.add(x.youTag, hit, fill(TEXT.projection.lostDodge, { count: lost.length, shot: TEXT.stopped.kinetic }), P.danger);
 }
 
 /** A ring round a shot's mark, with the glyph of what the action does to it at its left. */
@@ -386,14 +400,11 @@ function shift(x: Ctx, from: Point & { s: number }, to: RangeIndex, color: strin
   x.tags.add({ x: ax + 6, y: toward(a, b, 0.5).y }, e, words, color, 'right');
 }
 
-/** Where words about your sensors go: past the end of the sensors line, so the deck list's header stays clear. */
-const sensorsTag = (st: Stage): Point => ({ x: st.sensors.x + st.sensors.w + 12, y: st.sensors.y + st.sensors.h / 2 + 4 });
-
-/** A ghost of a shot's mark, with its left middle at `at` (`dx` further right). */
-function mark(x: Ctx, at: Point, dx: number, scale: number, shot: ShotView) {
+/** A ghost of a shot's mark, with its left middle at `at` (`dx` further right), and what it does as it lands if that's known. */
+function mark(x: Ctx, at: Point, dx: number, scale: number, shot: ShotView, landing: Landing | null = null) {
   const c = x.scene.add.container(at.x + dx, at.y).setScale(scale).setAlpha(0.9);
   x.into.add(c);
-  x.st.shotMark(c, shot, x.mine);
+  x.st.shotMark(c, shot, x.mine, landing);
 }
 
 // ── Strokes ───────────────────────────────────────────────────────

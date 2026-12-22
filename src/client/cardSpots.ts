@@ -7,7 +7,7 @@ import { TEXT } from '../data/text';
 import type { CardId } from '../data/tuning';
 import type { Ability } from '../rules/cards';
 import { EMPTY_COMMIT, commitCost } from '../rules/encounter';
-import { forecast } from '../rules/forecast';
+import { forecast, type Forecast } from '../rules/forecast';
 import type { Commit, PlayerView, Side } from '../rules/types';
 import { DETAILS, LOG } from './fightLayout';
 import { contains, type Point, type Rect } from './geometry';
@@ -88,11 +88,16 @@ export function heading(yours: boolean | null): { header: string; tone: string }
   return yours ? { header: TEXT.details.yourCard, tone: P.you } : { header: TEXT.details.theirCard, tone: P.enemy };
 }
 
-/** The forecast without the card and with it, for its projection: yours added to your `draft`, or taken out if picked; theirs played alone against it. */
+/**
+ * The forecast without the card and with it, for its projection: yours added to your `draft`, or taken
+ * out if picked, and a drafted disengage dropped, as picking a card drops it; theirs played alone against it.
+ */
 export function cardPlay(v: PlayerView, spot: Spot, draft: Commit, mine: boolean): Play {
   const i = handIndex(spot.id);
-  if (mine && draft.cards.includes(i)) return { base: forecast(v, { ...draft, cards: draft.cards.filter((c) => c !== i) }), with: forecast(v, draft) };
-  return { base: forecast(v, draft), with: forecast(v, draft, mine ? { mine: [spot.card!] } : { theirs: [spot.card!] }) };
+  if (!mine) return { base: forecast(v, draft), with: forecast(v, draft, { theirs: [spot.card!] }) };
+  if (draft.cards.includes(i)) return { base: forecast(v, { ...draft, cards: draft.cards.filter((c) => c !== i) }), with: forecast(v, draft) };
+  const rest = { ...draft, disengage: false };
+  return { base: forecast(v, rest), with: forecast(v, rest, { mine: [spot.card!] }) };
 }
 
 /** Your draft with an ability in it, as its button leaves it: Thrust or Brace takes a disengage back out; a disengage drops the rest. */
@@ -119,6 +124,20 @@ export function abilityPlay(v: PlayerView, a: Ability, draft: Commit): Play {
     return { base: f, with: f };
   }
   return { base: forecast(v, withoutAbility(draft, a)), with: forecast(v, withAbility(draft, a)) };
+}
+
+/**
+ * The shots landing on you that a move dodges in the forecast `from` and that land in `to`: a move that
+ * cancels yours, or a range held where your move would change it. By their place in PlayerView.incoming.
+ * A shot escaped by a disengage doesn't land, so it isn't one.
+ */
+export function lostDodges(from: Forecast, to: Forecast): number[] {
+  return from.incoming.flatMap((l, i) => (l?.stop === 'move' && to.incoming[i]?.stop === null ? [i] : []));
+}
+
+/** The panels your sensors hide now that the card shows next round and the rest of your draft doesn't: their level reached with it and not without. */
+export function revealedBy<T extends { level: number }>(hidden: readonly T[], play: Play): T[] {
+  return hidden.filter((h) => h.level <= play.with.reveal && h.level > play.base.reveal);
 }
 
 /** The energy an ability costs: a Redraw's price, or the ability alone as a commit (a Web makes Thrust dearer). */

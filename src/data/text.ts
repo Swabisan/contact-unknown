@@ -99,7 +99,9 @@ export const TEXT = {
     title: 'HOW TO PLAY',
     /** Top right, over a fight or a screen between fights. */
     close: 'H or Esc closes',
+    /** Top right: the keys over a fight, and on the title and the screens between fights, where I does nothing. */
     keys: 'I deck inspector · M sound · H this panel',
+    screenKeys: 'M sound · H this panel',
 
     turnTitle: 'Each Round',
     /** Under a fan of {hand} cards and {energy} energy pips of {max}: about 15 characters a line, two lines. */
@@ -329,6 +331,7 @@ export const TEXT = {
     },
     redrawUsed: 'You can redraw once a round.',
     redrawCost: 'A redraw costs {cost} energy.',
+    redrawDisengaging: "You can't redraw while you disengage.",
 
     /** The buttons. {web}: webCost while a Web makes Thrust dearer. {pips}: a pip for each energy it costs. */
     out: '◀ OUT{web}  Q',
@@ -551,6 +554,8 @@ export const TEXT = {
     nothingLands: 'no {shot} lands on {where} this round',
     /** The same, when such shots land but the rest of your draft already stops them. */
     nothingElseLands: 'no other {shot} lands on {where} this round',
+    /** Under your ship, for the shots your draft dodges by moving that land with the card: a move it cancels. {shot}: stopped. */
+    lostDodge: 'you no longer dodge {count} {shot}{s:count}',
     you: 'you',
     them: 'them',
     /** On what a scan clears. */

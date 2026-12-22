@@ -7,13 +7,13 @@ import { CARDS, TUNING, type CardId } from '../src/data/tuning';
 import { npcCaptain } from '../src/ai/captain';
 import { firesAt, flightOf, launchDamage } from '../src/rules/cards';
 import { runEncounter, type Controller } from '../src/rules/driver';
-import { EMPTY_COMMIT, NO_TACKLE, applyCommits, newEncounter, resolveTurn, rollNpc, validateCommit, type Landed } from '../src/rules/encounter';
+import { EMPTY_COMMIT, NO_TACKLE, applyCommits, newEncounter, resolveTurn, revealLevel, rollNpc, validateCommit, type Landed } from '../src/rules/encounter';
 import { asItStands, forecast, type Forecast } from '../src/rules/forecast';
 import { mulberry32, pick, type Rng } from '../src/rules/rng';
 import { threatAt } from '../src/rules/threat';
 import type { Commit, Encounter, Landing, NpcPilot, PlayerView, Shot, TackleEffect } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
-import { commit, encounter, pinBands, pinMoveDodge } from './fixtures';
+import { ONE_BAND, commit, encounter, pinBands, pinMoveDodge } from './fixtures';
 
 /** A shot of theirs (side 1) in flight, landing on turn `lands`. */
 const incoming = (card: CardId, damage: number, lands = 1): Shot => ({ from: 1, card, damage, launched: 0, lands });
@@ -35,8 +35,9 @@ describe('the forecast, by hand', () => {
 
   it('with nothing drafted, projects nothing: the band, no lock or shield, every landing shot in full', () => {
     const { v, f } = setup(encounter(1, { hand: ['railgun', 'deflector'] }), [incoming('railgun', 7), incoming('torpedo', 9, 2)]);
-    expect(f({})).toEqual<Forecast>({ range: 1, why: null, lock: 0, shield: 0, incoming: [hit(7), null], outgoing: [], threat: null, refused: null, theirsRefused: null, held: false });
-    expect(asItStands(v)).toEqual<Forecast>({ range: 1, why: null, lock: 0, shield: 0, incoming: [null, null], outgoing: [], threat: null, refused: null, theirsRefused: null, held: false });
+    const reveal = TUNING.reveal.byRange[1];
+    expect(f({})).toEqual<Forecast>({ range: 1, why: null, lock: 0, shield: 0, incoming: [hit(7), null], outgoing: [], threat: null, refused: null, theirsRefused: null, held: false, reveal, atOnce: [] });
+    expect(asItStands(v)).toEqual<Forecast>({ range: 1, why: null, lock: 0, shield: 0, incoming: [null, null], outgoing: [], threat: null, refused: null, theirsRefused: null, held: false, reveal: v.revealLevel, atOnce: [] });
   });
 
   it('a move dodges the hardest kinetic shot landing on you; with Evasive Roll, the Roll takes it and the move the next', () => {
@@ -122,11 +123,46 @@ describe('the forecast, by hand', () => {
     expect(f({}, { theirs: ['deflector'] }).theirsRefused).toBeNull();
   });
 
+  it("says your sensors' level next round: at the band the maneuvers leave, with the scans played", () => {
+    const reveal = TUNING.reveal;
+    const { f } = setup(encounter(0, { hand: ['scan'], energy: 6 }), []);
+    expect(f({}).reveal).toBe(reveal.byRange[0]);
+    expect(f({ thrust: 1 }).reveal).toBe(reveal.byRange[1]);
+    expect(f({ thrust: 1, cards: [0] }).reveal).toBe(Math.min(reveal.max, reveal.byRange[1] + CARDS.scan.scan!));
+    expect(f({}, { theirs: ['jammer'] }).reveal).toBe(Math.max(reveal.min, reveal.byRange[0] - CARDS.jammer.jam!));
+  });
+
   it('says when a Station Keep holds the range against a move', () => {
     const { f } = setup(encounter(1, { hand: ['stationKeep'] }), []);
     expect(f({ cards: [0], thrust: 1 })).toMatchObject({ held: true, range: 1 });
     expect(f({ cards: [0] }).held).toBe(false);
     expect(f({ thrust: 1 }).held).toBe(false);
+  });
+});
+
+describe('the forecast of shots fired this round that land at once', () => {
+  pinBands({ ...ONE_BAND, kinetic: [1, 1, 1] });
+  pinMoveDodge();
+
+  it('says what each does as it lands, yours and theirs', () => {
+    const { f } = setup(encounter(2, { hand: ['laser'], energy: 6 }), []);
+    expect(f({ cards: [0] }, { theirs: ['laser'] }).atOnce).toEqual([
+      { mine: true, card: 'laser', landing: hit(CARDS.laser.damage!) },
+      { mine: false, card: 'laser', landing: hit(CARDS.laser.damage!) },
+    ]);
+  });
+
+  it('lists none that fly on', () => {
+    const { f } = setup(encounter(1, { hand: ['railgun'], energy: 6 }), []);
+    expect(f({ cards: [0] }).atOnce).toEqual([]);
+  });
+
+  it('a move dodges the hardest kinetic shot landing, fired this round or in flight', () => {
+    // At Medium a light shot lands on you now; Thrust in takes you to Close, where their Railgun lands at once.
+    const { f } = setup(encounter(1, { energy: 6 }), [incoming('autocannon', 2)]);
+    const said = f({ thrust: 1 }, { theirs: ['railgun'] });
+    expect(said.atOnce).toEqual([{ mine: false, card: 'railgun', landing: stopped('move') }]);
+    expect(said.incoming).toEqual([hit(2)]);
   });
 });
 
@@ -179,6 +215,8 @@ function disagreement(e: Encounter, v: PlayerView, draft: Commit, seen: Set<stri
   const shieldsUp = events.find((ev) => ev.type === 'shieldsUp' && ev.side === 0);
   const refused = events.find((ev) => ev.type === 'commitRejected' && ev.side === 0);
   if (f.held) seen.add('held');
+  // A disengage ends the fight: there is no next round to see.
+  const goesOn = !events.some((ev) => ev.type === 'disengaged');
 
   const ids = f.refused || draft.disengage ? [] : draft.cards.map((i) => v.me.hand[i]);
   const said = {
@@ -187,6 +225,8 @@ function disagreement(e: Encounter, v: PlayerView, draft: Commit, seen: Set<stri
     shield: f.shield,
     refused: f.refused,
     held: f.held,
+    reveal: goesOn ? f.reveal : null,
+    atOnce: f.atOnce,
     incoming: f.incoming.filter((l) => l),
     outgoing: f.outgoing.filter((l) => l),
     launched: ids.filter((id) => CARDS[id].type === 'weapon' && firesAt(CARDS[id], f.range)).map((id) => `${id} ${launchDamage(CARDS[id], f.range, f.lock)} T${v.turn + flightOf(CARDS[id], f.range)}`),
@@ -197,6 +237,8 @@ function disagreement(e: Encounter, v: PlayerView, draft: Commit, seen: Set<stri
     shield: shieldsUp?.type === 'shieldsUp' ? shieldsUp.shield : 0,
     refused: refused?.type === 'commitRejected' ? refused.reason : null,
     held: events.some((ev) => ev.type === 'rangeHeld'),
+    reveal: goesOn ? revealLevel(truth, 0) : null,
+    atOnce: landed.filter((l) => !inFlight.has(l.shot)).map((l) => ({ mine: l.shot.from === 0, card: l.shot.card, landing: verdict(l) })),
     incoming: landed.filter((l) => l.shot.from === 1).map(verdict),
     outgoing: landed.filter((l) => l.shot.from === 0 && inFlight.has(l.shot)).map(verdict),
     launched: events.flatMap((ev) => (ev.type === 'launched' && ev.side === 0 ? [`${ev.card} ${ev.damage} T${ev.lands}`] : [])),

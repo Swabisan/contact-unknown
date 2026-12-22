@@ -90,8 +90,11 @@ describe('drafting a commit', () => {
     d.toggleDisengage(v);
     expect(d.disengaging).toBe(true);
     expect(d.refusesRedraw(v)).toBe(true);
+    // The Redraw button's projection says why.
+    expect(redrawRefused(v, d.commit())).toBe(F.redrawDisengaging);
     d.toggleDisengage(v);
     expect(d.refusesRedraw(v)).toBe(false);
+    expect(redrawRefused(v, d.commit())).toBe('');
   });
 
   it('refuses a Redraw once used or too dear, saying which', () => {
@@ -104,8 +107,8 @@ describe('drafting a commit', () => {
     expect(d.refusesRedraw(used)).toBe(true);
     expect(d.warning).toBe(F.redrawUsed);
     // The same words for the Redraw button's projection, which refuses without a warning.
-    expect(redrawRefused(used)).toBe(F.redrawUsed);
-    expect(redrawRefused(view([], TUNING.redraw.cost))).toBe('');
+    expect(redrawRefused(used, d.commit())).toBe(F.redrawUsed);
+    expect(redrawRefused(view([], TUNING.redraw.cost), d.commit())).toBe('');
   });
 
   it('starts over at a new prompt', () => {

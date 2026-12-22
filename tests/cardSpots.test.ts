@@ -4,13 +4,14 @@
  * its projection compares.
  */
 import { describe, expect, it } from 'vitest';
-import { TUNING } from '../src/data/tuning';
-import { abilityCost, abilityPlay, cardPlay, dockY, handIndex, shownSpot, spotAt, withAbility, withoutAbility, type Picking, type Spot } from '../src/client/cardSpots';
+import { CARDS, TUNING } from '../src/data/tuning';
+import { abilityCost, abilityPlay, cardPlay, dockY, handIndex, lostDodges, revealedBy, shownSpot, spotAt, withAbility, withoutAbility, type Picking, type Spot } from '../src/client/cardSpots';
+import { hiddenPanels } from '../src/client/fightPanels';
 import { DETAILS, LOG } from '../src/client/fightLayout';
 import type { Ability } from '../src/rules/cards';
 import { NO_TACKLE } from '../src/rules/encounter';
 import { forecast } from '../src/rules/forecast';
-import type { Shot } from '../src/rules/types';
+import type { Commit, Shot } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
 import { commit, encounter, pinBands, pinMoveDodge } from './fixtures';
 
@@ -89,6 +90,19 @@ describe("a card's projection", () => {
     expect(cardPlay(v, hand[0], draft, true)).toEqual({ base: forecast(v, commit()), with: forecast(v, draft) });
   });
 
+  it('drops a drafted disengage for your card, as picking the card does, and keeps it for theirs', () => {
+    // A shot landing now: a disengage escapes it, your Deflector meets it.
+    const e = encounter(1, { hand: ['deflector'], energy: 6 }, {});
+    e.shots = [{ from: 1, card: 'railgun', damage: 7, launched: 0, lands: 1 }];
+    const landing = viewFor(e, 0);
+    const leaving = commit({ disengage: true });
+    const play = cardPlay(landing, spot('card:0', 0, 500, 'deflector'), leaving, true);
+    expect(play).toEqual({ base: forecast(landing, commit()), with: forecast(landing, commit(), { mine: ['deflector'] }) });
+    expect(play.with.shield).toBe(CARDS.deflector.shield);
+    const theirs = spot('them:0', 0, 300, 'torpedo');
+    expect(cardPlay(landing, theirs, leaving, false)).toEqual({ base: forecast(landing, leaving), with: forecast(landing, leaving, { theirs: ['torpedo'] }) });
+  });
+
   it('plays their card alone against your draft', () => {
     const theirs = spot('them:0', 0, 300, 'torpedo');
     expect(cardPlay(v, theirs, commit(), false)).toEqual({ base: forecast(v, commit()), with: forecast(v, commit(), { theirs: ['torpedo'] }) });
@@ -153,5 +167,67 @@ describe("an ability's projection", () => {
     expect(abilityCost(v, 'disengage')).toBe(0);
     const webbed = viewFor(encounter(1, { tackle: { ...NO_TACKLE, web: 2 } }, {}), 0);
     expect(abilityCost(webbed, 'out')).toBe(TUNING.thrust.cost + 2);
+  });
+});
+
+describe('a dodge your draft loses', () => {
+  pinBands();
+  pinMoveDodge();
+  // At Medium, a kinetic shot landing on you now: your Afterburner alone takes you to Close and dodges it.
+  const e = encounter(1, { hand: ['afterburner', 'reverse'], energy: 6 }, {});
+  e.shots = [{ from: 1, card: 'railgun', damage: 7, launched: 0, lands: 1 }];
+  const v = viewFor(e, 0);
+  const afterburner = commit({ cards: [0] });
+
+  it('is the shot your drafted move dodges and that lands once a move cancels it', () => {
+    const play = cardPlay(v, spot('card:1', 120, 500, 'reverse'), afterburner, true);
+    expect(lostDodges(play.base, play.with)).toEqual([0]);
+  });
+
+  it('is none for a move that dodges it itself', () => {
+    const play = cardPlay(v, spot('card:1', 120, 500, 'reverse'), commit(), true);
+    expect(lostDodges(play.base, play.with)).toEqual([]);
+  });
+
+  it('is the shot their Station Keep makes land, holding the range your Thrust would change', () => {
+    const theirs = spot('them:0', 0, 300, 'stationKeep');
+    const play = cardPlay(v, theirs, commit({ thrust: -1 }), false);
+    expect(lostDodges(play.base, play.with)).toEqual([0]);
+  });
+
+  it('is none for a disengage, which escapes the shot', () => {
+    expect(lostDodges(forecast(v, afterburner), abilityPlay(v, 'disengage', afterburner).with)).toEqual([]);
+  });
+
+  it("is, for Thrust, the dodge of your drafted Thrust the other way, which its button replaces", () => {
+    // At Close, Thrust out dodges the shot landing now; Thrust in goes nowhere.
+    const close = encounter(2, { energy: 6 }, {});
+    close.shots = [{ from: 1, card: 'railgun', damage: 7, launched: 0, lands: 1 }];
+    const at = viewFor(close, 0);
+    const out = commit({ thrust: -1 });
+    const play = abilityPlay(at, 'in', out);
+    expect(lostDodges(forecast(at, out), play.with)).toEqual([0]);
+    // The forecast without the ability has no Thrust at all, so it has no dodge to lose.
+    expect(lostDodges(play.base, play.with)).toEqual([]);
+  });
+});
+
+describe('what a scan shows next round', () => {
+  // At Long, with their hull, deck list, hand and energy behind static.
+  const e = encounter(0, { hand: ['scan'], energy: 6 }, { hand: ['laser', 'laser'] });
+  const v = viewFor(e, 0);
+  const hidden = hiddenPanels(v.enemy);
+  const scan = spot('card:0', 0, 500, 'scan');
+  const levels = (draft: Partial<Commit>) => revealedBy(hidden, cardPlay(v, scan, commit(draft), true)).map((h) => h.level);
+  const R = TUNING.reveal;
+
+  it('is each panel at the level it takes you to', () => {
+    expect(levels({})).toEqual(hidden.map((h) => h.level).filter((l) => l <= R.byRange[0] + CARDS.scan.scan!));
+  });
+
+  it("is only what the rest of your draft doesn't show: Thrust in already reaches Medium", () => {
+    const medium = R.byRange[1];
+    expect(levels({ thrust: 1 })).toEqual(hidden.map((h) => h.level).filter((l) => l > medium && l <= medium + CARDS.scan.scan!));
+    expect(levels({ thrust: 1 })).toEqual([R.hand]);
   });
 });

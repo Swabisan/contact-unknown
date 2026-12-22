@@ -253,7 +253,8 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
 
   /** Open an overlay over this screen. This screen redraws when it closes: the sound may have been muted meanwhile. */
   protected openOverlay(key: (typeof OVERLAYS)[number]) {
-    this.scene.launch(key);
+    // Empty data, not none: Phaser hands a scene launched with none the data it was last given.
+    this.scene.launch(key, {});
     this.scene.bringToTop(key);
     this.scene.get(key).events.once('shutdown', () => this.render());
   }
