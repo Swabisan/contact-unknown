@@ -64,7 +64,7 @@ function report(name: string, { records, fights }: Measured) {
   const ended = (e: RunRecord['ended']) => records.filter((r) => r.ended === e).length;
   const [, median, p10, p90, reach5] = spread(records);
   console.log(`Encounters survived: median ${median}, 10th percentile ${p10}, 90th ${p90}; ${reach5} reach encounter 5.`);
-  const extra = [ended('capped') && `${ended('capped')} still alive at the cap`, ended('unfinished') && `${ended('unfinished')} with a fight that never ended`].filter(Boolean);
+  const extra = [ended('stopped') && `${ended('stopped')} still alive at the cap`, ended('unfinished') && `${ended('unfinished')} with a fight that never ended`].filter(Boolean);
   console.log(
     `Streak at the end: median ${quantile(records.map((r) => r.streak), 0.5)}; haul lost: median ${quantile(records.map((r) => r.haul), 0.5)}, ` +
       `90th percentile ${quantile(records.map((r) => r.haul), 0.9)}.${extra.length ? ` ${extra.join('; ')}.` : ''}`,

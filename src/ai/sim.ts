@@ -1,12 +1,13 @@
 /**
  * AI vs AI: plays many encounters with fixed seeds and counts how they end, so runs with different
- * numbers compare fairly. simulateRuns strings encounters into runs, the AI flying your ship.
+ * numbers compare fairly. playRun strings encounters into a run, the AI flying your ship, and
+ * simulateRuns plays seeded runs that never extract.
  */
 import { PERSONAS, type CardId, type HullClassId, type PersonaId } from '../data/tuning';
-import { runEncounter } from '../rules/driver';
+import { runEncounter, type DriverHooks } from '../rules/driver';
 import { newEncounter, rollNpc, type Combatant } from '../rules/encounter';
 import { mulberry32, pick, rngFrom, type Rng } from '../rules/rng';
-import { NOTHING_BANKED, applyResult, newRun, nextEncounter, takeLoot, type Run, type RunOutcome } from '../rules/run';
+import { NOTHING_BANKED, applyResult, extract, newRun, nextEncounter, takeLoot, type Run, type RunOutcome } from '../rules/run';
 import { SIDES, type Encounter, type Result } from '../rules/types';
 import { captainFor, npcCaptain, type Captain } from './captain';
 
@@ -109,6 +110,8 @@ export interface FightOnOptions {
   maxTurns?: number;
   /** Takes a card from each kill's loot. Default: passes. */
   pickLoot?: LootPicker;
+  /** The driver's hook, called after each step of the fight (your ship is side 0). */
+  onEvent?: DriverHooks['onEvent'];
 }
 
 /**
@@ -120,15 +123,51 @@ export async function fightOn(
   pilot: PersonaId,
   options: FightOnOptions = {},
 ): Promise<{ run: Run; encounter: Encounter; outcome: RunOutcome | null }> {
-  const { maxTurns = 60, pickLoot = () => null } = options;
+  const { maxTurns = 60, pickLoot = () => null, onEvent } = options;
   const next = nextEncounter(run);
   const e = next.encounter;
   const rng = rngFrom(e.rng);
-  const result = await runEncounter(e, [npcCaptain(pilot, rng), captainFor(next.contact.pilot, rng)], rng, { maxTurns });
+  const result = await runEncounter(e, [npcCaptain(pilot, rng), captainFor(next.contact.pilot, rng)], rng, { maxTurns, onEvent });
   if (!result) return { run: next.run, encounter: e, outcome: null };
   const after = applyResult(next.run, e, 0);
   const looted = after.run.loot ? takeLoot(after.run, pickLoot(after.run.loot, after.run)) : after.run;
   return { run: looted, encounter: e, outcome: after.outcome };
+}
+
+/** At a jump between encounters: extract, stashing the card named (none keeps the stash as it was), or fight on (null). */
+export type Extractor = (run: Run) => { stash?: CardId } | null;
+
+/**
+ * How a played run ended. destroyed: its hull hit 0; extracted: the extractor banked it; stopped: alive at
+ * a jump when `stop` ended it; unfinished: a fight ran past maxTurns, leaving the run mid-fight.
+ */
+export type RunEnd = 'destroyed' | 'extracted' | 'stopped' | 'unfinished';
+
+export interface PlayRunOptions extends FightOnOptions {
+  /** Asked at each jump whether to extract. Default: never. */
+  extract?: Extractor;
+  /** Asked at each jump, before the extractor, whether to end the run there. Default: never. */
+  stop?: (run: Run) => boolean;
+  /** Sees each finished fight: the run before it, the encounter, the outcome, and the run after it and its loot pick. */
+  onEncounter?: (before: Run, e: Encounter, outcome: RunOutcome, after: Run) => void;
+}
+
+/**
+ * One run, the AI flying your ship: it fights the encounter it is about to start, then at each jump
+ * stops, extracts or fights on, until it ends.
+ */
+export async function playRun(run: Run, pilot: PersonaId, options: PlayRunOptions = {}): Promise<{ run: Run; ended: RunEnd }> {
+  const { extract: extractor = () => null, stop = () => false, onEncounter, ...fight } = options;
+  for (;;) {
+    const step = await fightOn(run, pilot, fight);
+    if (!step.outcome) return { run: step.run, ended: 'unfinished' };
+    onEncounter?.(run, step.encounter, step.outcome, step.run);
+    run = step.run;
+    if (run.status === 'destroyed') return { run, ended: 'destroyed' };
+    if (stop(run)) return { run, ended: 'stopped' };
+    const choice = extractor(run);
+    if (choice) return { run: extract(run, choice.stash), ended: 'extracted' };
+  }
 }
 
 /** How one simulated run ended. */
@@ -141,8 +180,8 @@ export interface RunRecord {
   streak: number;
   /** The haul it had at the end; a destroyed run lost it. */
   haul: number;
-  /** destroyed; capped: still alive after maxEncounters; unfinished: a fight ran past maxTurns. */
-  ended: 'destroyed' | 'capped' | 'unfinished';
+  /** stopped: still alive after maxEncounters. simulateRuns never extracts. */
+  ended: RunEnd;
 }
 
 export interface RunSimOptions {
@@ -167,25 +206,16 @@ export async function simulateRuns(options: RunSimOptions = {}): Promise<RunReco
   for (let seed = 1; seed <= runs; seed++) {
     const pilot = options.pilot ?? personas[(seed - 1) % personas.length];
     const lootRng = mulberry32(seed ^ 0x5eed);
-    const pickLoot: LootPicker = (cards) => (loot ? pick(cards, lootRng) : null);
-    let run = newRun(NOTHING_BANKED, seed);
-    let ended: RunRecord['ended'] = 'capped';
     let lost = 0;
-    while (run.encounter < maxEncounters) {
-      const before = run;
-      const step = await fightOn(run, pilot, { maxTurns, pickLoot });
-      run = step.run;
-      if (!step.outcome) {
-        ended = 'unfinished';
-        break;
-      }
-      onEncounter?.(before, step.encounter, step.outcome);
-      if (run.status === 'destroyed') {
-        ended = 'destroyed';
-        lost = step.outcome.lost;
-        break;
-      }
-    }
+    const { run, ended } = await playRun(newRun(NOTHING_BANKED, seed), pilot, {
+      maxTurns,
+      pickLoot: (cards) => (loot ? pick(cards, lootRng) : null),
+      stop: (r) => r.encounter >= maxEncounters,
+      onEncounter: (before, e, outcome) => {
+        lost = outcome.lost;
+        onEncounter?.(before, e, outcome);
+      },
+    });
     const dead = ended === 'destroyed';
     records.push({
       seed,

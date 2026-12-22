@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { HULLS, RUN, TUNING, type CardId, type HullClassId, type PersonaId } from '../src/data/tuning';
-import { fightOn, simulateRuns } from '../src/ai/sim';
+import { fightOn, playRun, simulateRuns } from '../src/ai/sim';
 import { applyCommits, buildList, resolveTurn, rollBuild, startTurn } from '../src/rules/encounter';
 import { mulberry32 } from '../src/rules/rng';
 import {
@@ -21,6 +21,7 @@ import {
   takeLoot,
   tierAt,
   type Run,
+  type RunOutcome,
 } from '../src/rules/run';
 import type { Encounter } from '../src/rules/types';
 import { commit, pinBands } from './fixtures';
@@ -380,6 +381,76 @@ describe('a run in one object', () => {
       }
     }
     expect(checked).toBeGreaterThan(5);
+  });
+});
+
+describe('one run played to its end, AI flying your ship', () => {
+  const SEEDS = Array.from({ length: 12 }, (_, i) => i + 1);
+  const pickFirst = (loot: CardId[]) => loot[0];
+
+  it('fights on until its hull is gone when nothing extracts or stops it', async () => {
+    for (const seed of SEEDS.slice(0, 4)) {
+      const { run, ended } = await playRun(newRun(NOTHING_BANKED, seed), 'quorne');
+      expect(ended, `seed ${seed}`).toBe('destroyed');
+      expect(run.status).toBe('destroyed');
+    }
+  });
+
+  it('extracts at the first jump its rule asks to, banking the haul and stashing the card named', async () => {
+    let extracted = 0;
+    for (const seed of SEEDS) {
+      const { run, ended } = await playRun(newRun(NOTHING_BANKED, seed), 'quorne', {
+        pickLoot: pickFirst,
+        extract: (r) => (r.streak >= 2 ? { stash: r.build.cards[0] } : null),
+      });
+      if (ended === 'destroyed') {
+        expect(run.streak, `seed ${seed}`).toBeLessThan(2);
+        continue;
+      }
+      expect(ended, `seed ${seed}`).toBe('extracted');
+      expect(run).toMatchObject({ status: 'extracted', streak: 2, best: run.haul, stash: run.build.cards[0] });
+      extracted++;
+    }
+    expect(extracted).toBeGreaterThan(3);
+  });
+
+  it('always fights its first encounter, and keeps the stash it had when the rule names no card', async () => {
+    const { run, ended } = await playRun(newRun({ best: 0, stash: 'torpedo' }, 3), 'quorne', { extract: () => ({}) });
+    expect(ended).toBe('extracted');
+    expect(run).toMatchObject({ status: 'extracted', encounter: 1, stash: 'torpedo' });
+  });
+
+  it('stops alive at a jump when stop says so, before asking the extractor', async () => {
+    const stopped = await playRun(newRun(NOTHING_BANKED, 3), 'quorne', { stop: (r) => r.encounter >= 2 });
+    expect(stopped.ended).toBe('stopped');
+    expect(stopped.run).toMatchObject({ status: 'jump', encounter: 2 });
+    const both = await playRun(newRun(NOTHING_BANKED, 3), 'quorne', { extract: () => ({}), stop: () => true });
+    expect(both.ended).toBe('stopped');
+    expect(both.run).toMatchObject({ status: 'jump', encounter: 1 });
+  });
+
+  it('hands each finished fight to onEncounter: the run before it, the encounter, the outcome, and the run after its loot pick', async () => {
+    for (const seed of SEEDS.slice(0, 4)) {
+      const seen: { before: Run; e: Encounter; outcome: RunOutcome; after: Run }[] = [];
+      const { run } = await playRun(newRun(NOTHING_BANKED, seed), 'rook', {
+        pickLoot: pickFirst,
+        onEncounter: (before, e, outcome, after) => seen.push({ before, e, outcome, after }),
+      });
+      expect(seen.map((s) => s.before.encounter)).toEqual(seen.map((_, i) => i));
+      expect(seen.at(-1)!.after).toEqual(run);
+      for (const { before, e, outcome, after } of seen) {
+        expect(e.result).not.toBeNull();
+        expect(after.hp).toBe(before.hp - outcome.hullLost);
+        expect(after.build.cards.length).toBe(before.build.cards.length + (outcome.kind === 'kill' ? 1 : 0));
+      }
+    }
+  });
+
+  it('hands the driver’s steps to onEvent, one turnStart a round', async () => {
+    const steps: string[] = [];
+    const { encounter } = await fightOn(newRun(NOTHING_BANKED, 4), 'marrow', { onEvent: (step) => void steps.push(step) });
+    expect(steps.filter((s) => s === 'turnStart')).toHaveLength(encounter.turn);
+    expect(steps.at(-1)).toBe('over');
   });
 });
 
