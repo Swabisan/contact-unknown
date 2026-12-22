@@ -213,18 +213,21 @@ export class TitleScene extends Screen<TitleData> {
     } else this.caret = this.rect(at(end) + 1, name.y + 2, 2, name.height - 4, hex(P.you));
   }
 
-  /** The offer, over the dimmed title: the tutorial first (T), or the run (Space). */
+  /** The offer, over the dimmed title: the tutorial first (T), or the run (Space). A click or tap off it goes back, as Esc does. */
   private drawOffer() {
     const O = OFFER;
     const dim = this.rect(0, 0, SCREEN.w, SCREEN.h, hex(P.page), undefined, 1, 0.8);
     dim.setInteractive();
+    dim.on('pointerdown', () => {
+      if (this.takesClicks()) queueMicrotask(() => this.closeOffer());
+    });
     const x = (SCREEN.w - O.w) / 2;
     const inner = O.w - 2 * O.pad;
     const title = this.label(0, 0, T.offer.title, 22, P.bright, inner);
     const text = this.label(0, 0, T.offer.text, 15, P.text, inner);
     const h = O.pad + title.height + 14 + text.height + 24 + O.buttonH + O.pad;
     const y = (SCREEN.h - h) / 2;
-    this.rect(x, y, O.w, h, hex(P.overlay), hex(P.you), 2);
+    this.rect(x, y, O.w, h, hex(P.overlay), hex(P.you), 2).setInteractive(); // a click on the box, off its buttons, stays
     this.layer.bringToTop(title);
     this.layer.bringToTop(text);
     title.setPosition(x + O.pad, y + O.pad);
@@ -243,11 +246,14 @@ export class TitleScene extends Screen<TitleData> {
       ev.preventDefault();
       this.edit();
     }
-    if (key === 'escape' && this.offering) {
-      this.offering = false;
-      this.focus.id = 'btn:start';
-      this.render();
-    }
+    if (key === 'escape' && this.offering) this.closeOffer();
+  }
+
+  /** Back from the offer to the title. */
+  private closeOffer() {
+    this.offering = false;
+    this.focus.id = 'btn:start';
+    this.render();
   }
 
   private reroll() {
