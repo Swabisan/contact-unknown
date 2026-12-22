@@ -26,6 +26,9 @@ import { addBar, addButton, addGraphics, addRect, addText, energyPips } from './
 
 const F = TEXT.fight;
 
+/** The tallest a label of 12 or 13 px stands on one line, and on two: taller, it has wrapped onto one more. */
+const LINE_HEIGHTS = { one: 20, two: 32 };
+
 /** The fight as your panel shows it this render. */
 export interface PanelState {
   /** Your prompt is open: your draft counts, and the buttons show. */
@@ -73,8 +76,10 @@ export function drawYourPanel(scene: Phaser.Scene, layer: Phaser.GameObjects.Con
   drawEnergy(c, spend);
   const deck = { label: fill(F.deck, { deck: v.me.deckCount, discard: v.me.discardCount }), state: s.inspecting ? 'on' : 'idle' } as const;
   button(c, 'btn:deck', 744, top + 5, 192, deck, () => host.acts.inspect(), 26, 12);
-  const status = statusText(v, { watch: s.watch, inRun: !!s.run, draft: s.prompt ? s.draft.commit() : null, forecast: s.forecast, timedOut: s.timedOut });
-  label(c, 24, top + 34, status, 13, P.bright, 910);
+  const fight = { watch: s.watch, inRun: !!s.run, draft: s.prompt ? s.draft.commit() : null, forecast: s.forecast, timedOut: s.timedOut };
+  const status = label(c, 24, top + 34, statusText(v, fight), 13, P.bright, 910);
+  // One line fits between the deck button and the cards: when the warnings push it to a second, the instruction goes.
+  if (status.height > LINE_HEIGHTS.one) status.setText(statusText(v, { ...fight, short: true }));
   const inHand = host.hand(spend);
   if (s.prompt && inHand === 0) label(c, HAND.x, top + HAND.top + 60, F.noCards, 15, P.dim);
   drawRunAndWarning(c);
@@ -120,8 +125,8 @@ function drawRunAndWarning(c: Ctx) {
   if (!w) return;
   const t = label(c, 24, top + 214, w.text, w.size, w.tone, room);
   // Two lines of 12 fit between the cards and the buttons: when several Tackles need a third, the shorter words.
-  if (w.short !== undefined && t.height > 32) t.setText(w.short);
-  if (t.height > 20) t.setY(top + 238 - t.height); // two lines: clear of the cards, above the buttons
+  if (w.short !== undefined && t.height > LINE_HEIGHTS.two) t.setText(w.short);
+  if (t.height > LINE_HEIGHTS.one) t.setY(top + 238 - t.height); // two lines: clear of the cards, above the buttons
 }
 
 /** The abilities' buttons along the bottom, an off one's details showing too, and COMMIT, whose background the round timer drains. */

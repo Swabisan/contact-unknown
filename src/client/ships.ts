@@ -35,11 +35,12 @@ interface HullArt {
 const both = (left: Corner[]): Corner[] => [...left, ...left.map(([x, y]) => [-x, y] as Corner).reverse()];
 const flip = (pts: Corner[]): Corner[] => pts.map(([x, y]) => [-x, y]);
 
-/** The tools a hull is drawn with: plates, grooves between panels, lit windows, dark ports. */
+/** The tools a hull is drawn with: plates, grooves between panels, windows (lit unless `lit` is false), dark ports. */
 class Painter {
   constructor(
     private readonly g: Graphics,
     private readonly color: string,
+    private readonly lit = true,
   ) {}
 
   /** A hull plate: shaded top to bottom, an edge in the ship's color, and a faint bevel inside it. `tone`: 1 the lightest. */
@@ -72,9 +73,14 @@ class Painter {
     g.lineBetween(x1, y1 + 1, x2, y2 + 1);
   }
 
-  /** A lit window or slit. */
+  /** A window or slit, lit on a ship that flies and dark on one that doesn't. */
   window(x: number, y: number, w: number, h: number) {
     const g = this.g;
+    if (!this.lit) {
+      g.fillStyle(mix(P.space, this.color, 0.08));
+      g.fillRect(x - w / 2, y - h / 2, w, h);
+      return;
+    }
     g.fillStyle(mix(this.color, P.bright, 0.55));
     g.fillRect(x - w / 2, y - h / 2, w, h);
     g.fillStyle(hex(P.bright), 0.8);
@@ -298,6 +304,11 @@ export function shipSpan(hull: HullClassId | null): { rx: number; ry: number } {
   return { rx: rx + 16, ry: ry + 18 };
 }
 
+/** The hull of `hull` alone, in `color`, with no engine glow or running lights; `lit` false darkens its windows too. */
+export function drawHull(g: Graphics, hull: HullClassId | null, color: string, lit = true) {
+  HULL_ART[hull ?? 'unknown'].draw(new Painter(g, color, lit));
+}
+
 /** One ship, drawn in layers so its lights can animate on their own. */
 export class ShipArt {
   /** Back to front, to add to a container. */
@@ -324,7 +335,7 @@ export class ShipArt {
     };
     this.halo = light(art.halos, engine);
     const body = scene.add.graphics();
-    art.draw(new Painter(body, color));
+    drawHull(body, hull, color);
     this.cores = light(art.cores, hex(P.bright));
 
     const lamp = (at: Corner[], hot: string) => {

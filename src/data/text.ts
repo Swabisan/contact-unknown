@@ -350,6 +350,8 @@ export const TEXT = {
     /** The status line, over your hand. */
     status: {
       turn: 'ROUND {turn} · Play every action your energy covers, then Space.{landing}{waste}',
+      /** The same without the instruction, when the warnings leave no room for it on the line. */
+      turnShort: 'ROUND {turn} ·{landing}{waste}',
       landing: '  {damage} damage lands this round.',
       /** The same, when your draft stops or blocks some of it: {hull} is what reaches your hull. */
       landingTake: '  {damage} damage lands, you take {hull}.',
@@ -636,6 +638,8 @@ export const TEXT = {
     pick: 'PICK A CARD',
     footer: '1–9 or arrows pick · Space or a second click takes{leave}',
     footerLeave: ' · Esc leaves it',
+    /** Over the cards on offer, lit as the tutorial lights a part of the screen, the first time loot opens. */
+    pointAt: '[write: these cards are from its wreck: pick one to add it to your deck]',
   },
 
   jump: {
@@ -653,8 +657,10 @@ export const TEXT = {
     bestNote: 'Your highest banked haul.',
     next: 'NEXT',
     nextValue: 'ENCOUNTER {encounter}',
-    /** {tiers}: the encounters where tougher enemies join (RUN.tiers), "3 and 5". */
-    nextNote: 'Bigger hauls ahead. Tougher enemies at encounters {tiers}.',
+    /** Under NEXT, when the next encounter brings no tougher enemies. */
+    nextNote: 'Bigger hauls ahead.',
+    /** Under NEXT, when tougher enemies join at the next encounter (a tier of RUN.tiers starts there). */
+    nextTier: '[write: bigger hauls ahead, and tougher enemies from this encounter on]',
     fightOn: 'FIGHT ON  F',
     fightOnNote: 'jump to encounter {encounter}',
     extract: 'EXTRACT  X',
@@ -714,9 +720,6 @@ export const TEXT = {
     streak: 'STREAK',
     encounter: 'ENCOUNTER',
     best: 'BEST SCORE',
-    newBuild: 'YOUR NEW BUILD',
-    build: 'HULL {hull} · {cards} CARDS',
-    fromStash: 'from your stash',
     next: 'NEXT RUN  Space',
     footer: 'Space or Enter: next run',
   },

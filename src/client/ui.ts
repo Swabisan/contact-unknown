@@ -168,7 +168,8 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
   protected layer!: Container;
   /** What Tab, the arrows and Enter reach, and which of it has the focus. */
   protected readonly focus = new FocusList();
-  private openedAt = 0;
+  /** When the screen opened, on the game loop's clock. */
+  protected openedAt = 0;
   private stars: Starfield | null = null;
   private ships: { body: Container; art: ShipArt; y: number; scale: number }[] = [];
   /** The how-to-play overlay floats over a screen; it draws no sky of its own. */
@@ -332,7 +333,12 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
 
   /** Makes a shape clickable and reachable by keys: Enter does `act`, and so does a click unless `click` is given. */
   protected clickable(obj: Phaser.GameObjects.Rectangle, id: string, act: () => void, click: () => void = act) {
-    this.focus.clickable(obj, id, act, click, () => this.ready() && !this.covered());
+    this.focus.clickable(obj, id, act, click, () => this.takesClicks());
+  }
+
+  /** Whether a click counts here: past the input delay, with no overlay over the screen. */
+  protected takesClicks() {
+    return this.ready() && !this.covered();
   }
 
   /** A button. `sub`: a second, smaller line under its label. */

@@ -7,7 +7,7 @@ import { GHOSTS, PVP, RUN, UI_TIMING, type CardId, type HullClassId } from '../d
 import { entryFor } from '../rules/pvp';
 import { banked, extract, newRun, shipChoices, takeLoot, type Banked, type Run, type RunOutcome } from '../rules/run';
 import type { Pilot } from '../rules/types';
-import { firstLaunch, loadBanked, loadCallsign, loadLastClass, newCallsign, saveBanked, saveCallsign, saveLastClass, saveTutorial } from './bankedStore';
+import { firstLaunch, loadBanked, loadCallsign, loadLastClass, loadLootPointed, newCallsign, saveBanked, saveCallsign, saveLastClass, saveLootPointed, saveTutorial } from './bankedStore';
 import type { DestroyedData } from './DestroyedScene';
 import type { EncounterData, TutorialData } from './EncounterScene';
 import { ghosts } from './ghosts';
@@ -127,7 +127,10 @@ export function afterFight(run: Run, outcome: RunOutcome, end: FightEnd): Next {
 }
 
 function lootScreen(run: Run, said: string, end: FightEnd): Next {
+  const pointAtCards = !loadLootPointed();
+  if (pointAtCards) saveLootPointed();
   const data: LootData = {
+    pointAtCards,
     enemy: end.enemy,
     cards: run.loot ?? [],
     deck: run.build.cards,
@@ -166,6 +169,7 @@ function destroyedScreen(run: Run, outcome: RunOutcome, end: FightEnd): Next {
   sendBuild(run);
   const data: DestroyedData = {
     cause: { card: end.lastHit, hullClass: end.enemy.hullClass, pilot: end.enemy.pilot, mutual: end.mutual },
+    hullClass: run.build.hullClass,
     streak: run.streak,
     encounter: run.encounter,
     haul: outcome.lost,

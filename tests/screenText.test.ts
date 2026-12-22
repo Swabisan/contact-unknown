@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { TEXT } from '../src/data/text';
-import { CARDS, CARD_ORDER, HULLS, PERSONAS, RANGE_NAMES, TUNING, type RangeIndex } from '../src/data/tuning';
+import { CARDS, CARD_ORDER, HULLS, PERSONAS, RANGE_NAMES, RUN, TUNING, type RangeIndex } from '../src/data/tuning';
 import { getAt, setAt } from '../src/dev/tunables';
 import { bestRange, damageAt, flightOf } from '../src/rules/cards';
 import { aCard, capital, fill, joinAnd, joinCommas } from '../src/rules/words';
@@ -22,6 +22,7 @@ import {
   heldText,
   kindRows,
   lootText,
+  nextNoteText,
   outcomeText,
   plateTexts,
   RESOLVE_STEPS,
@@ -227,6 +228,12 @@ describe('the run between fights', () => {
     expect(outcomeText({ kind: 'youRan', hullLost: 2, paid: 0, lost: 0 })).toBe(J.outcomes.youRan + fill(J.cost, { hull: 2 }));
   });
 
+  it('says tougher enemies join only when the next encounter starts a tier', () => {
+    const starts = RUN.tiers.slice(1).map((t) => t.from);
+    for (const n of starts) expect(nextNoteText(n)).toBe(J.nextTier);
+    for (let n = 2; n <= Math.max(...starts) + 3; n++) if (!starts.includes(n)) expect(nextNoteText(n)).toBe(J.nextNote);
+  });
+
   it('says what you did with the loot', () => {
     expect(lootText('autocannon')).toBe(fill(J.lootTaken, { card: capital(aCard('autocannon')) }));
     expect(lootText(null)).toBe(J.lootLeft);
@@ -275,6 +282,14 @@ describe("the fight screen's words", () => {
     const brace = commit({ brace: true });
     const braced = statusText(v, { watch: false, inRun: true, draft: brace, forecast: forecast(v, brace) });
     expect(braced).toContain(fill(S.landingTake, { damage: 4, hull: 4 - TUNING.brace.shield }));
+  });
+
+  it('leaves the instruction out of a short line, and keeps the round and its warnings', () => {
+    const v = landing(4);
+    const o = { watch: false, inRun: true, draft: EMPTY_COMMIT, forecast: asItStands(v) };
+    const warn = fill(S.landing, { damage: 4 });
+    expect(statusText(v, o)).toBe(fill(S.turn, { turn: 1, landing: warn, waste: '' }));
+    expect(statusText(v, { ...o, short: true })).toBe(fill(S.turnShort, { turn: 1, landing: warn, waste: '' }));
   });
 
   it('says a drafted disengage leaves first, at its toll', () => {

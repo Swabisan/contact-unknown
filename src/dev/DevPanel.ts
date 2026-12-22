@@ -76,7 +76,7 @@ const PANEL_CSS = `
 #dev-panel .tabs button.on { background: #484848; border-color: #7a7a7a; color: #fff; }
 #dev-panel .hint, #dev-panel .status, #dev-panel .sub, #dev-panel th { color: #8a8a8a; }
 #dev-panel button, #dev-tab { font: inherit; background: #484848; color: #fff; border: 1px solid #7a7a7a; padding: 4px 8px; cursor: pointer; }
-#dev-tab { position: fixed; left: 8px; bottom: 8px; z-index: 10; font: 12px ui-monospace, monospace; opacity: 0.6; }
+#dev-tab { position: fixed; right: 0; top: 50%; transform: translateY(-50%); writing-mode: vertical-rl; padding: 8px 1px; z-index: 10; font: 11px ui-monospace, monospace; opacity: 0.6; }
 #dev-panel .status { margin: 8px 0; min-height: 1.2em; }
 #dev-panel input, #dev-panel textarea { font: inherit; background: #202020; color: #cfcfcf; border: 1px solid #464646; padding: 1px 3px; }
 #dev-panel input.changed, #dev-panel textarea.changed { border-color: #e0c060; color: #ffe08a; }

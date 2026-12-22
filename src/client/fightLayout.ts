@@ -54,8 +54,8 @@ export const SHOT = { w: 72, inset: 50, spread: 0.35, below: 13, rowGap: 25, col
 export const INSPECTOR = { rowH: 22, deckW: 320, glyph: 152, cells: 182, cellGap: 36, keyRow: 20, keyGap: 18 };
 /** Parts of the fight screen, shared by the scene that draws them and the tutorial that lights them, so the two stay in step. */
 export const AREA = {
-  /** Their deck list's frame, left in the viewport. */
-  theirDeck: { x: 20, y: 62, w: 196, h: 280 },
+  /** Their deck list's frame, left in the viewport, under the sensors line's two lines. */
+  theirDeck: { x: 20, y: 70, w: 196, h: 272 },
   /** Their hull's label, bar and number, or the static over them, top of the viewport. */
   theirHull: { x: 556, y: 12, w: 258, h: 24 },
   /** The THREAT number, top right in the viewport, with what your draft makes of it. */
@@ -100,8 +100,8 @@ export function ominousRoom(x: number, charW: number): number {
   return Math.max(1, Math.floor((AREA.theirHull.x - OMINOUS.gap - x) / charW));
 }
 
-/** The sensors' line under the contact's name: your reveal level and what it shows. */
-export const SENSORS: Rect = { x: 24, y: 40, w: 420, h: 16 };
+/** The sensors' line under the contact's name: your reveal level and what it shows, on up to two lines wrapping 12 px short of "On them". */
+export const SENSORS: Rect = { x: 24, y: 38, w: AREA.onThem.x - 12 - 24, h: 30 };
 
 /** Where static hides their hull, deck list and energy until your sensors show them; their hand's is `theirHandRow`. */
 export const SENSOR_SCREENS = {

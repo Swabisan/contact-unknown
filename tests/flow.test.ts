@@ -98,6 +98,12 @@ describe('between fights', () => {
     expect(left.outcome).toBe(outcomeText(outcome) + lootText(null));
   });
 
+  it('points at the cards on offer the first time loot opens, and never again', () => {
+    const { e, run, outcome } = killed();
+    expect(opens<LootData>(afterFight(run, outcome, end(e)), 'loot').pointAtCards).toBe(true);
+    expect(opens<LootData>(afterFight(run, outcome, end(e)), 'loot').pointAtCards).toBe(false);
+  });
+
   it('fighting on jumps to the next encounter of the same run', async () => {
     const { e, run, outcome } = killed();
     const loot = opens<LootData>(afterFight(run, outcome, end(e)), 'loot');

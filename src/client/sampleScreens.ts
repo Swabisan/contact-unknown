@@ -1,7 +1,8 @@
 /**
  * Sample data that opens any screen on its own under `npm run dev` (?screen=title, first, ship, loot, jump,
  * extract, destroyed, hyperspace or tutorial&step=N). Choices lead through the other samples, so the
- * loop can be clicked through. ?seed=<n> rolls other decks. The release build never loads this file.
+ * loop can be clicked through. ?seed=<n> rolls other decks, and &point opens the loot pointing at its
+ * cards, as its first visit does. The release build never loads this file.
  */
 import { PVP, UI_TIMING, type CardId } from '../data/tuning';
 import { rollBuild, rollNpc } from '../rules/encounter';
@@ -59,6 +60,7 @@ export function sampleScreen(name: string): Next | null {
   const destroyed = (): Next => {
     const data: DestroyedData = {
       cause: { card: 'lance', hullClass: 'corvette', pilot: enemy.pilot, mutual: false },
+      hullClass: 'frigate',
       streak: 3,
       encounter: encounter + 1,
       haul,
@@ -93,6 +95,7 @@ export function sampleScreen(name: string): Next | null {
 
   const loot = (): Next => {
     const data: LootData = {
+      pointAtCards: new URLSearchParams(location.search).has('point'),
       enemy: { hullClass: 'corvette', pilot: enemy.pilot },
       cards: lootOffer(enemy.build.cards, rng),
       deck: you.cards,

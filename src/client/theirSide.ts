@@ -85,7 +85,7 @@ function drawContact(c: Ctx) {
   } else c.host.static.add(c.layer, SENSOR_SCREENS.hull, staticCaption(TUNING.reveal.hull));
   drawThreat(c, e.threat, c.fc.threat ?? e.threat);
   const seen = revealsText(0, v.revealLevel);
-  label(c, SENSORS.x, SENSORS.y, fill(F.sensors, { level: v.revealLevel, max: TUNING.reveal.max, band: RANGE_NAMES[v.range], seen }), 12, P.intel);
+  label(c, SENSORS.x, SENSORS.y, fill(F.sensors, { level: v.revealLevel, max: TUNING.reveal.max, band: RANGE_NAMES[v.range], seen }), 12, P.intel, SENSORS.w);
   const held = heldText(e.tackle, TEXT.tackle.their);
   if (held) label(c, AREA.onThem.x + 4, AREA.onThem.y + 4, fill(F.onThem, { tackle: held }), 12, P.you, AREA.onThem.w - 6);
 }

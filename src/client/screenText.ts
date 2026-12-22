@@ -222,9 +222,9 @@ export function resolvingText(): string {
   return fill(F.status.resolving, { steps: joinCommas(steps) });
 }
 
-/** The jump screen's note on the next encounter: the encounters where tougher enemies join (RUN.tiers). */
-export function nextNoteText(): string {
-  return fill(TEXT.jump.nextNote, { tiers: joinAnd(RUN.tiers.slice(1).map((t) => String(t.from))) });
+/** The jump screen's note on encounter `next`: whether tougher enemies join there (a later tier of RUN.tiers starts at it). */
+export function nextNoteText(next: number): string {
+  return RUN.tiers.slice(1).some((t) => t.from === next) ? TEXT.jump.nextTier : TEXT.jump.nextNote;
 }
 
 /** What destroyed you, for the destroyed screen. */
@@ -300,9 +300,10 @@ export function staticCaption(level: number): string | undefined {
 
 /**
  * The status line over your hand. `draft`: the commit you're drafting while your prompt is up, null
- * otherwise; `forecast`: what it would do if the enemy holds still.
+ * otherwise; `forecast`: what it would do if the enemy holds still; `short`: leave out the instruction,
+ * for a line whose warnings leave no room for it.
  */
-export function statusText(v: PlayerView, o: { watch: boolean; inRun: boolean; draft: Commit | null; forecast: Forecast | null; timedOut?: boolean }): string {
+export function statusText(v: PlayerView, o: { watch: boolean; inRun: boolean; draft: Commit | null; forecast: Forecast | null; timedOut?: boolean; short?: boolean }): string {
   const S = F.status;
   if (o.watch) return fill(S.watch, { turn: v.turn });
   if (v.result) return o.inRun ? S.overContinue : S.over;
@@ -316,7 +317,7 @@ export function statusText(v: PlayerView, o: { watch: boolean; inRun: boolean; d
   const take = sum(landing.map((s) => s.hull));
   const warn = !landing.length ? '' : take === lands ? fill(S.landing, { damage: lands }) : fill(S.landingTake, { damage: lands, hull: take });
   if (o.draft.disengage) return fill(S.disengaging, { turn: v.turn, toll: v.disengage.toll });
-  return fill(S.turn, { turn: v.turn, landing: warn, waste: wasteText(v, o.draft) });
+  return fill(o.short ? S.turnShort : S.turn, { turn: v.turn, landing: warn, waste: wasteText(v, o.draft) });
 }
 
 /**
