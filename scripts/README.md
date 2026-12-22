@@ -249,6 +249,8 @@ Proves a change moved no pixel. It runs a fixed set of shots commands, about fif
 - **The base.** `--compare` takes anything git names a commit by. It exports the commit's files with `git archive` to a temporary folder, with a copy of this checkout's `node_modules` (Vite's cache left out) and the files under `src/` that git ignores (the battle music), and runs the set with the commit's own shots tool. Its pictures and hashes stay in `shots/set/<hash>/`, so the next compare against the same commit only runs the working tree, unless the set has changed since. The working tree's pictures are compared with them: each picture that differs, or that only one run has, is named.
 - **What it can't see**: sound, and anything that happens between two of its moments. The pictures don't show a hover's fade, only its end. A slice that changes the screen will see pictures differ: the set proves sameness, nothing more.
 
+**A known fragility:** a fight's pictures hang on how many Phaser text objects the screens before it make. Each new text takes a texture key from Phaser's `UUID()`, which draws on `Math.random`, and the shots tool seeds `Math.random`, so one more text on the title rolls the run differently and nearly every play-mode picture differs (slice 36 saw 348 of 354). When a compare shows that, check whether a screen before the fight gained or lost a text before suspecting the fight. The fix would give Phaser's UUIDs a stream of their own in the shots preload.
+
 ## Sound lab
 
 `npm run sound-lab`
