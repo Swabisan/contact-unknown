@@ -639,7 +639,7 @@ export const TEXT = {
     footer: '1–9 or arrows pick · Space or a second click takes{leave}',
     footerLeave: ' · Esc leaves it',
     /** Over the cards on offer, lit as the tutorial lights a part of the screen, the first time loot opens. */
-    pointAt: '[write: these cards are from its wreck: pick one to add it to your deck]',
+    pointAt: 'Pick one to add to your deck.',
   },
 
   jump: {
@@ -660,7 +660,7 @@ export const TEXT = {
     /** Under NEXT, when the next encounter brings no tougher enemies. */
     nextNote: 'Bigger hauls ahead.',
     /** Under NEXT, when tougher enemies join at the next encounter (a tier of RUN.tiers starts there). */
-    nextTier: '[write: bigger hauls ahead, and tougher enemies from this encounter on]',
+    nextTier: 'Bigger hauls and tougher enemies ahead.',
     fightOn: 'FIGHT ON  F',
     fightOnNote: 'jump to encounter {encounter}',
     extract: 'EXTRACT  X',
