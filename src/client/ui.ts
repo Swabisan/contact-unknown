@@ -220,10 +220,11 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
     const onKey = (ev: KeyboardEvent) => this.handleKey(ev);
     const unlock = () => sfx.unlock();
     window.addEventListener('keydown', onKey);
-    window.addEventListener('pointerdown', unlock);
+    // A touch's pointerdown doesn't let a browser start audio; its pointerup does.
+    for (const type of ['pointerdown', 'pointerup']) window.addEventListener(type, unlock);
     this.events.once('shutdown', () => {
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('pointerdown', unlock);
+      for (const type of ['pointerdown', 'pointerup']) window.removeEventListener(type, unlock);
     });
     if (!this.overlay) {
       sfx.playMusic(this.music);

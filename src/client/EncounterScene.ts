@@ -198,9 +198,10 @@ export class EncounterScene extends Phaser.Scene {
       acts: this.acts,
     });
     const unlock = () => sfx.unlock();
-    window.addEventListener('pointerdown', unlock);
+    // A touch's pointerdown doesn't let a browser start audio; its pointerup does.
+    for (const type of ['pointerdown', 'pointerup']) window.addEventListener(type, unlock);
     this.events.once('shutdown', () => {
-      window.removeEventListener('pointerdown', unlock);
+      for (const type of ['pointerdown', 'pointerup']) window.removeEventListener(type, unlock);
       this.live?.leave(); // a live fight left before its end: the server disengages the ship
       this.live = null;
     });
