@@ -33,7 +33,7 @@ Five commits on `slice/38-mobile`:
 4. The credits' links open as the click or tap lets go.
 5. On a touch screen: buttons for what only a key does, and touch words for keys.
 
-**Play it:** `npm run dev` in this worktree serves on port 5211. On a phone, open `http://<this PC's LAN address>:5211/` (ufw denies incoming, so a LAN phone may need a rule; see CLAUDE.md's This machine). On the desktop, `http://localhost:5211/?touch` shows the touch layout with a mouse.
+**Play it:** `npm run dev` in this worktree serves on port 5211, on this PC only (vite.config.ts sets no host). To reach it from a phone on the LAN, `npm run dev -- --host` makes Vite listen on every address (Vite's own flag; not tried here), then open `http://<this PC's LAN address>:5211/` on the phone. ufw denies incoming, so the phone may need a rule for 5211 (the rules live in `~/dev/machine/bootstrap.sh`). On the desktop, `http://localhost:5211/?touch` shows the touch layout with a mouse.
 
 ### How a touch screen is told apart
 A device whose main pointer can't hover (`(hover: none)`: phones and tablets) plays by touch (`src/client/touch.ts`). Only there do the new buttons and touch words show, so desktop draws exactly as before. A laptop with a touchscreen and a mouse gets the desktop look, but its taps still show card details (a tap is told apart by Phaser's `wasTouch`, not by the device). `?touch` under `npm run dev` plays any device as a touch screen, for the shots tool (`--query touch`).
