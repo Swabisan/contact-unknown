@@ -61,4 +61,10 @@ export const SET = [
   ...TUTORIAL_STEPS.map((n) => [`tutorial-${n}`, `--screen tutorial --query step=${n}`]),
   ...[3000, 10750].map((ms) => [`hyperspace-${ms}`, `--screen hyperspace --settle ${ms}`]),
   ...[4300, 5150, 5500].map((ms) => [`interdict-${ms}`, `--screen hyperspace --query interdict=1 --settle ${ms}`]),
+  // The touch layout: buttons for key-only actions, touch words, labels without their keys.
+  ['touch-7', '--seed 7 --keys 1,2 --turns 1,2 --query touch'],
+  ['touch-inspector-7', '--seed 7 --keys i --turns 1 --query touch'],
+  ['touch-title', '--screen title --query touch'],
+  ['touch-typing', '--screen title --keys e --settle 1100 --query touch'],
+  ['touch-tutorial-5', '--screen tutorial --query step=5 --query touch'],
 ].map(([name, args]) => ({ name, args: args.split(' ') }));
