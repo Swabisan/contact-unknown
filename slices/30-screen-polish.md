@@ -1,9 +1,10 @@
 ---
-status: review
+status: merged
 branch: slice/30-screen-polish
 worktree: .worktrees/30-screen-polish
 port: 5203
 started: 2026-12-21
+merged: 2026-12-21
 ---
 # Small fixes on the fight and run screens
 
