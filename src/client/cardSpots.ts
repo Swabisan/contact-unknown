@@ -135,6 +135,11 @@ export function lostDodges(from: Forecast, to: Forecast): number[] {
   return from.incoming.flatMap((l, i) => (l?.stop === 'move' && to.incoming[i]?.stop === null ? [i] : []));
 }
 
+/** The panels your sensors hide now that the card shows next round and the rest of your draft doesn't: their level reached with it and not without. */
+export function revealedBy<T extends { level: number }>(hidden: readonly T[], play: Play): T[] {
+  return hidden.filter((h) => h.level <= play.with.reveal && h.level > play.base.reveal);
+}
+
 /** The energy an ability costs: a Redraw's price, or the ability alone as a commit (a Web makes Thrust dearer). */
 export function abilityCost(v: PlayerView, a: Ability): number {
   return a === 'redraw' ? v.me.redraw.cost : commitCost(v.me.hand, withAbility(EMPTY_COMMIT, a), v.me.tackle);

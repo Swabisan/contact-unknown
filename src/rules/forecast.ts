@@ -5,7 +5,7 @@
  */
 import { CARDS, type CardId, type RangeIndex } from '../data/tuning';
 import { lockOf } from './cards';
-import { EMPTY_COMMIT, applyCommits, commitCost, ownMove, resolveTurn } from './encounter';
+import { EMPTY_COMMIT, applyCommits, commitCost, ownMove, resolveTurn, revealLevel } from './encounter';
 import { threatAt } from './threat';
 import { SIDES, other, type Commit, type CommitError, type Encounter, type GameEvent, type Landing, type PlayerView, type Ship, type Shot, type ShotView, type Side } from './types';
 
@@ -33,6 +33,8 @@ export interface Forecast {
   theirsRefused: CommitError | null;
   /** A Station Keep held the range where it was, stopping a move. */
   held: boolean;
+  /** Your sensors' reveal level next round: at the band the maneuvers leave, with the scans and Jammers played. */
+  reveal: number;
 }
 
 /** Cards added to the forecast's commits, whatever they cost, for a card's projection. */
@@ -94,13 +96,14 @@ export function forecast(v: PlayerView, draft: Commit, what: WhatIf = {}): Forec
     refused: event(e, 'commitRejected', me)?.reason ?? null,
     theirsRefused: event(e, 'commitRejected', foe)?.reason ?? null,
     held: e.events.some((ev) => ev.type === 'rangeHeld'),
+    reveal: revealLevel(e, me),
   };
 }
 
 /** The turn as it stands, nothing projected: what the screen shows while no commit is being drafted. */
 export function asItStands(v: PlayerView): Forecast {
   const none = (shots: ShotView[]) => shots.map(() => null);
-  return { range: v.range, why: null, lock: 0, shield: 0, incoming: none(v.incoming), outgoing: none(v.outgoing), threat: v.enemy.threat, refused: null, theirsRefused: null, held: false };
+  return { range: v.range, why: null, lock: 0, shield: 0, incoming: none(v.incoming), outgoing: none(v.outgoing), threat: v.enemy.threat, refused: null, theirsRefused: null, held: false, reveal: v.revealLevel };
 }
 
 /** The enemy's hull in the forecast: more than any turn deals, so the true one, perhaps hidden, never enters it. */

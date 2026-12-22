@@ -14,7 +14,7 @@ import { effectLabel, stillText } from '../rules/describe';
 import type { Forecast } from '../rules/forecast';
 import type { Commit, Landing, PlayerView, ShotView, TackleEffect } from '../rules/types';
 import { fill } from '../rules/words';
-import { lostDodges } from './cardSpots';
+import { lostDodges, revealedBy } from './cardSpots';
 import { redrawRefused } from './draft';
 import { bend, toward, type Point, type Rect } from './geometry';
 import { FONT, effectIcon } from './icons';
@@ -275,9 +275,7 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
       x.tags.add(x.youTag, e, effectLabel(e), P.intel);
       return;
     }
-    const R = TUNING.reveal;
-    const next = Math.min(R.max, R.byRange[x.band] + e.levels);
-    const cleared = st.hidden.filter((h) => h.level <= next);
+    const cleared = revealedBy(st.hidden, x.play);
     for (const h of cleared) {
       dashedRect(g, h, P.intel);
       x.tags.add({ x: h.x + h.w / 2, y: h.y + h.h / 2 }, null, TEXT.projection.nextTurn, P.intel);

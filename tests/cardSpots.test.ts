@@ -5,12 +5,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { CARDS, TUNING } from '../src/data/tuning';
-import { abilityCost, abilityPlay, cardPlay, dockY, handIndex, lostDodges, shownSpot, spotAt, withAbility, withoutAbility, type Picking, type Spot } from '../src/client/cardSpots';
+import { abilityCost, abilityPlay, cardPlay, dockY, handIndex, lostDodges, revealedBy, shownSpot, spotAt, withAbility, withoutAbility, type Picking, type Spot } from '../src/client/cardSpots';
+import { hiddenPanels } from '../src/client/fightPanels';
 import { DETAILS, LOG } from '../src/client/fightLayout';
 import type { Ability } from '../src/rules/cards';
 import { NO_TACKLE } from '../src/rules/encounter';
 import { forecast } from '../src/rules/forecast';
-import type { Shot } from '../src/rules/types';
+import type { Commit, Shot } from '../src/rules/types';
 import { viewFor } from '../src/rules/view';
 import { commit, encounter, pinBands, pinMoveDodge } from './fixtures';
 
@@ -208,5 +209,25 @@ describe('a dodge your draft loses', () => {
     expect(lostDodges(forecast(at, out), play.with)).toEqual([0]);
     // The forecast without the ability has no Thrust at all, so it has no dodge to lose.
     expect(lostDodges(play.base, play.with)).toEqual([]);
+  });
+});
+
+describe('what a scan shows next round', () => {
+  // At Long, with their hull, deck list, hand and energy behind static.
+  const e = encounter(0, { hand: ['scan'], energy: 6 }, { hand: ['laser', 'laser'] });
+  const v = viewFor(e, 0);
+  const hidden = hiddenPanels(v.enemy);
+  const scan = spot('card:0', 0, 500, 'scan');
+  const levels = (draft: Partial<Commit>) => revealedBy(hidden, cardPlay(v, scan, commit(draft), true)).map((h) => h.level);
+  const R = TUNING.reveal;
+
+  it('is each panel at the level it takes you to', () => {
+    expect(levels({})).toEqual(hidden.map((h) => h.level).filter((l) => l <= R.byRange[0] + CARDS.scan.scan!));
+  });
+
+  it("is only what the rest of your draft doesn't show: Thrust in already reaches Medium", () => {
+    const medium = R.byRange[1];
+    expect(levels({ thrust: 1 })).toEqual(hidden.map((h) => h.level).filter((l) => l > medium && l <= medium + CARDS.scan.scan!));
+    expect(levels({ thrust: 1 })).toEqual([R.hand]);
   });
 });
