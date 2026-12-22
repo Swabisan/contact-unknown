@@ -8,7 +8,7 @@ import { damageAt, firesAt } from '../src/rules/cards';
 import { sum } from '../src/rules/math';
 import { haulAt, runHull } from '../src/rules/run';
 
-export type Kind = 'good' | 'bad';
+export type Kind = string;
 
 // ---------------------------------------------------------------------------
 // What a session tallies.
@@ -168,10 +168,9 @@ function medianFirst(sessions: Session[], id: MilestoneId): string {
   return `${mid === Infinity ? 'not by end' : clock(mid)} (${pct(reached, sessions.length)})`;
 }
 
-function table(rows: [string, string, string][], head: [string, string, string]): string[] {
-  const w0 = Math.max(...[head, ...rows].map((r) => r[0].length));
-  const w1 = Math.max(...[head, ...rows].map((r) => r[1].length));
-  return [head, ...rows].map(([a, b, c]) => `  ${a.padEnd(w0)}   ${b.padEnd(w1)}   ${c}`);
+function table(rows: string[][], head: string[]): string[] {
+  const widths = head.map((_, i) => Math.max(...[head, ...rows].map((r) => r[i].length)));
+  return [head, ...rows].map((r) => `  ${r.map((cell, i) => (i < r.length - 1 ? cell.padEnd(widths[i]) : cell)).join('   ')}`);
 }
 
 function totals(ss: Session[]): TurnStats {
@@ -181,24 +180,26 @@ function totals(ss: Session[]): TurnStats {
 }
 
 /** The cards each player most often left in hand, as shares of all its cards left over. */
-function leftInHand(all: Record<Kind, Session[]>): string[] {
-  return (['good', 'bad'] as const).map((kind) => {
+function leftInHand(all: Record<Kind, Session[]>, labels: Record<Kind, string>): string[] {
+  const w = Math.max(...Object.keys(all).map((k) => labels[k].length));
+  return Object.keys(all).map((kind) => {
     const counts: Partial<Record<CardId, number>> = {};
     for (const s of all[kind]) for (const [id, n] of Object.entries(s.leftInHand)) counts[id as CardId] = (counts[id as CardId] ?? 0) + n;
     const total = sum(Object.values(counts));
     const top = (Object.entries(counts) as [CardId, number][]).sort((a, b) => b[1] - a[1]).slice(0, 6);
-    return `  ${kind.padEnd(4)}  ${top.map(([id, n]) => `${CARDS[id].name} ${pct(n, total)}`).join(' · ')}`;
+    return `  ${labels[kind].padEnd(w)}  ${top.map(([id, n]) => `${CARDS[id].name} ${pct(n, total)}`).join(' · ')}`;
   });
 }
 
 /** The per-session tables comparing the players, then session `show`'s timeline for each. */
-export function report(all: Record<Kind, Session[]>, show: number): string[] {
-  const both = (f: (s: Session[]) => string): [string, string] => [f(all.good), f(all.bad)];
+export function report(all: Record<Kind, Session[]>, show: number, labels: Record<Kind, string>): string[] {
+  const kinds = Object.keys(all);
+  const both = (f: (s: Session[]) => string): string[] => kinds.map((k) => f(all[k]));
   const per = (f: (s: Session) => number, digits = 1) => (ss: Session[]) => fixed(avg(ss.map(f)), digits);
   const total = (f: (s: Session) => number) => (ss: Session[]) => sum(ss.map(f));
   const outcome = (o: Outcome) => (ss: Session[]) => pct(total((s) => s.outcomes[o])(ss), total((s) => s.encounters)(ss));
   const turnShare = (k: keyof TurnStats, of: keyof TurnStats) => (ss: Session[]) => pct(totals(ss)[k], totals(ss)[of]);
-  const head: [string, string, string] = ['', 'good player', 'bad player'];
+  const head = ['', ...kinds.map((k) => labels[k])];
 
   return [
     '',
@@ -246,7 +247,7 @@ export function report(all: Record<Kind, Session[]>, show: number): string[] {
     ),
     '',
     'Cards most often left in hand after committing (share of all cards left over)',
-    ...leftInHand(all),
-    ...(['good', 'bad'] as const).flatMap((kind) => ['', `Session ${show}, ${kind} player:`, ...all[kind][show - 1].timeline]),
+    ...leftInHand(all, labels),
+    ...kinds.flatMap((kind) => ['', `Session ${show}, ${labels[kind]}:`, ...all[kind][show - 1].timeline]),
   ];
 }

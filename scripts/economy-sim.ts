@@ -1,11 +1,11 @@
 /**
- * Economy simulation, run by `npm run economy`. A good and a bad player each play sessions of runs through
- * the game's run loop (playRun in src/ai/sim.ts), the AI flying their ship, for a set stretch of real time,
+ * Economy simulation, run by `npm run economy`. Player archetypes each play sessions of runs through the
+ * game's run loop (playRun in src/ai/sim.ts), the AI flying their ship, for a set stretch of real time,
  * many times over; the report (economy-report.ts) lists the economy's sources and sinks and when each
- * player first gains each thing a run offers.
+ * archetype first gains each thing a run offers.
  *
- * Game numbers come from tuning.ts. PACE and PLAYERS describe the simulated people, so they live here. The
- * AI flies both players' ships alike, so they differ only in their choices between fights.
+ * Game numbers come from tuning.ts. PACE and ARCHETYPES describe the simulated people, so they live here.
+ * Each archetype is the control but for one thing, so its column shows what that one thing does.
  */
 import { playRun, type Extractor } from '../src/ai/sim';
 import {
@@ -26,7 +26,7 @@ import { clampRange } from '../src/rules/bands';
 import { firesAt } from '../src/rules/cards';
 import type { Step } from '../src/rules/driver';
 import { commitCost } from '../src/rules/encounter';
-import { mulberry32, pick, type Rng } from '../src/rules/rng';
+import { mulberry32 } from '../src/rules/rng';
 import { NOTHING_BANKED, banked, newRun, type Banked, type Run, type RunOutcome } from '../src/rules/run';
 import type { Encounter, PlayerView } from '../src/rules/types';
 import {
@@ -36,35 +36,45 @@ import {
   economyLines,
   emptyTurnStats,
   report,
-  type Kind,
   type MilestoneId,
   type Outcome,
   type Session,
   type TurnStats,
 } from './economy-report';
 
-/** Seconds the simulated person spends on each step. The same for both players, so only their choices differ. */
+/** Seconds the simulated person spends on each step. The same for every archetype, so only their choices differ. */
 const PACE = {
   commit: 8, // read the hand and the shots in flight, and choose a commit (or a disengage)
   betweenFights: 6, // result, loot and jump screens
   newRun: 8, // destroyed or extract screen, then the ship screen
 };
 
-const PLAYERS = {
-  good: {
-    extractAtStreak: 5, // banks the haul at this streak
-    extractBelowHull: 0.6, // or, with a haul to bank, once hull falls below this share of the run's max hull
-  },
-};
+interface Archetype {
+  label: string;
+  pilot: PersonaId | null; // who flies your ship; null: the personas in turn, session by session
+  extractAtStreak: number | null; // banks the haul at this streak; null: never for the streak alone
+  extractBelowHull: number; // or, with a haul to bank, once hull falls below this share of the run's max hull
+}
+
+const ARCHETYPES = {
+  control: { label: 'control', pilot: null, extractAtStreak: 5, extractBelowHull: 0.25 },
+  defense: { label: 'defense first', pilot: 'quorne', extractAtStreak: 5, extractBelowHull: 0.25 }, // the Cagey captain flies
+  trader: { label: 'trades damage', pilot: 'marrow', extractAtStreak: 5, extractBelowHull: 0.25 }, // the Reckless captain flies
+  gambler: { label: 'pushes luck', pilot: null, extractAtStreak: null, extractBelowHull: 0.1 },
+} satisfies Record<string, Archetype>;
+
+type Kind = keyof typeof ARCHETYPES;
+const KINDS = Object.keys(ARCHETYPES) as Kind[];
 
 /** A fight still going after this many turns counts as a stalemate, and its run ends there. */
 const MAX_TURNS = 60;
 
-/** The personas fly your ship in turn, session by session, so both players get the same pilot on a seed. */
+/** The personas fly your ship in turn, session by session, for an archetype with no pilot of its own. */
 const PILOTS = Object.keys(PERSONAS) as PersonaId[];
+const pilotFor = (kind: Kind, seed: number): PersonaId => ARCHETYPES[kind].pilot ?? PILOTS[(seed - 1) % PILOTS.length];
 
 // ---------------------------------------------------------------------------
-// The two players: what they choose between fights.
+// The archetypes: what they choose between fights.
 
 /** What a card is worth keeping: its cost plus half its damage. */
 const worth = (id: CardId) => CARDS[id].cost + (CARDS[id].damage ?? 0) / 2;
@@ -76,14 +86,11 @@ interface Player {
   extract: Extractor;
 }
 
-/**
- * Good: takes the loot card worth most, and extracts at a target streak or, with a haul to bank, once worn
- * down, stashing its best card. Bad: takes a loot card at random and never extracts. `mind` is its coin flips.
- */
-function playerFor(kind: Kind, mind: Rng): Player {
-  if (kind === 'bad') return { pickLoot: (loot) => pick(loot, mind), extract: () => null };
-  const g = PLAYERS.good;
-  const wantsOut = (run: Run) => run.streak >= g.extractAtStreak || (run.haul > 0 && run.hp < run.maxHp * g.extractBelowHull);
+/** Takes the loot card worth most, and extracts at its streak or, with a haul to bank, once worn down, stashing its best card. */
+function playerFor(kind: Kind): Player {
+  const a: Archetype = ARCHETYPES[kind];
+  const wantsOut = (run: Run) =>
+    (a.extractAtStreak !== null && run.streak >= a.extractAtStreak) || (run.haul > 0 && run.hp < run.maxHp * a.extractBelowHull);
   return { pickLoot: bestCard, extract: (run) => (wantsOut(run) ? { stash: bestCard(run.build.cards) } : null) };
 }
 
@@ -151,6 +158,8 @@ const emptySession = (): Session => ({
 });
 
 const TURN_SECONDS = PACE.commit + UI_TIMING.resolvePauseMs / 1000;
+/** Every fight opens with the hyperspace jump, offline: its short ETA, then the drop-out. */
+const JUMP_SECONDS = (UI_TIMING.jump.offlineEtaMs + UI_TIMING.jump.dropMs) / 1000;
 const names = (ids: CardId[]) => ids.map((id) => CARDS[id].name).join(', ');
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -162,9 +171,9 @@ function contactName(e: Encounter): string {
 }
 
 async function playSession(kind: Kind, seed: number, limitSec: number): Promise<Session> {
-  const seeds = mulberry32(seed); // each new run's seed: the same seeds, in order, for both players
-  const player = playerFor(kind, mulberry32(seed + 1_000_003));
-  const pilot = PILOTS[(seed - 1) % PILOTS.length];
+  const seeds = mulberry32(seed); // each new run's seed: the same seeds, in order, for every archetype
+  const player = playerFor(kind);
+  const pilot = pilotFor(kind, seed);
   const s = emptySession();
   let now = 0;
   let timeUp = false;
@@ -184,7 +193,7 @@ async function playSession(kind: Kind, seed: number, limitSec: number): Promise<
 
   /** Adds the fight just played to the session, unless it ends past the limit, which ends the session. */
   const fits = (): boolean => {
-    const seconds = fight.stats.turns * TURN_SECONDS;
+    const seconds = JUMP_SECONDS + fight.stats.turns * TURN_SECONDS;
     if (now + seconds > limitSec) {
       now = limitSec;
       timeUp = true;
@@ -279,18 +288,25 @@ export interface Options {
 }
 
 export async function main(o: Options) {
-  const all: Record<Kind, Session[]> = { good: [], bad: [] };
-  for (const kind of ['good', 'bad'] as const) {
+  const all = {} as Record<Kind, Session[]>;
+  for (const kind of KINDS) {
+    all[kind] = [];
     for (let seed = 1; seed <= o.sessions; seed++) all[kind].push(await playSession(kind, seed, o.minutes * 60));
   }
-  const g = PLAYERS.good;
   const pilots = PILOTS.map((p) => `${PERSONAS[p].name} (${PERSONAS[p].captain})`).join(', ');
+  const describe = (kind: Kind) => {
+    const a: Archetype = ARCHETYPES[kind];
+    const who = a.pilot ? `${PERSONAS[a.pilot].name} (${PERSONAS[a.pilot].captain}) flies` : 'the personas fly in turn';
+    const hull = `below ${Math.round(a.extractBelowHull * 100)}% hull with a haul to bank`;
+    const when = a.extractAtStreak === null ? `only ${hull}` : `at streak ${a.extractAtStreak}, or ${hull}`;
+    return `  ${a.label}: ${who}; extracts ${when}.`;
+  };
   const setup = [
-    `SIMULATION: ${o.sessions} sessions of ${o.minutes} minutes per player (seeds 1–${o.sessions}), through the game's run loop.`,
-    `The AI flies your ship: ${pilots} in turn, session by session; both players get the same pilot, and the same run seeds in order, on a seed.`,
-    `Good player: takes the loot card worth most; extracts at streak ${g.extractAtStreak}, or below ${Math.round(g.extractBelowHull * 100)}% hull ` +
-      'with a haul to bank, stashing its best card. Bad player: takes a random loot card and never extracts.',
-    `Pace: commit ${PACE.commit}s, resolve ${UI_TIMING.resolvePauseMs / 1000}s, between fights ${PACE.betweenFights}s, new run ${PACE.newRun}s.`,
+    `SIMULATION: ${o.sessions} sessions of ${o.minutes} minutes per archetype (seeds 1–${o.sessions}), through the game's run loop.`,
+    `The AI flies your ship (${pilots}). Every archetype gets the same run seeds in order on a seed, takes the loot card worth most, and stashes its best card.`,
+    ...KINDS.map(describe),
+    `Pace: commit ${PACE.commit}s, resolve ${UI_TIMING.resolvePauseMs / 1000}s, the jump into each fight ${JUMP_SECONDS}s, between fights ${PACE.betweenFights}s, new run ${PACE.newRun}s.`,
   ];
-  console.log([...economyLines(), '', ...setup, ...report(all, o.show)].join('\n'));
+  const labels = Object.fromEntries(KINDS.map((k) => [k, ARCHETYPES[k].label]));
+  console.log([...economyLines(), '', ...setup, ...report(all, o.show, labels)].join('\n'));
 }

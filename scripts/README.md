@@ -6,7 +6,7 @@ The project's tools. An npm script in `package.json` runs each one; none of them
 |---|---|---|
 | `npm run package` | `package-itch.mjs` | Zip the built game for itch.io, as the next version (Packaging) |
 | `npm run server`, `build:server` | `src/server/server.ts` | Build and run the ghost server |
-| `npm run economy` | `economy.mjs` → `economy-sim.ts` | A good and a bad player through the run loop |
+| `npm run economy` | `economy.mjs` → `economy-sim.ts` | Player archetypes through the run loop |
 | `npm run weapons` | `weapons.mjs` → `weapons-sim.ts` | Compare weapon band layouts |
 | `npm run roster` | `roster.mjs` → `roster-sim.ts` | Score each hull class and NPC persona |
 | `npm run runs` | `runs.mjs` → `runs-sim.ts` | How many encounters a run survives |
@@ -39,7 +39,7 @@ The rest stand alone:
 economy, weapons, roster, runs and progression have these in common:
 
 - **Seeded.** The same command prints the same numbers. A comparison runs every config on the same seeds, so a difference comes from the numbers, not the dice.
-- **Game numbers come from tuning.ts.** A number that describes a simulated person (economy's `PACE` and `PLAYERS`, progression's `PLAYER`) or a design candidate (weapons' `LAYOUTS`, progression's `BASE` and `CAND`) stays in its script, with a comment saying so. It isn't a game number, so CLAUDE.md rule 1 doesn't move it; a candidate moves to tuning.ts once it is chosen.
+- **Game numbers come from tuning.ts.** A number that describes a simulated person (economy's `PACE` and `ARCHETYPES`, progression's `PLAYER`) or a design candidate (weapons' `LAYOUTS`, progression's `BASE` and `CAND`) stays in its script, with a comment saying so. It isn't a game number, so CLAUDE.md rule 1 doesn't move it; a candidate moves to tuning.ts once it is chosen.
 - **Changes are put back.** weapons, roster and runs change the config in memory for a run and restore it in a `finally`. They never write tuning.ts.
 
 Rerun them after changing tuning.ts.
@@ -48,16 +48,18 @@ Rerun them after changing tuning.ts.
 
 `npm run economy -- --minutes 10 --sessions 200 --show 1`
 
-A good player and a bad player each play `--sessions` sessions of `--minutes` of simulated time, through the game's run loop (`playRun` in `src/ai/sim.ts`, on `src/rules/run.ts`): a new run's random build at the run's hull, each encounter's contact from `RUN.tiers`, the haul, the loot offer, extraction and the stash as the game has them. When a run is destroyed or extracts, the next starts from what it banked (the best score and the stash card), as a new run does in the game.
+Four player archetypes each play `--sessions` sessions of `--minutes` of simulated time, through the game's run loop (`playRun` in `src/ai/sim.ts`, on `src/rules/run.ts`): a new run's random build at the run's hull, each encounter's contact from `RUN.tiers`, the haul, the loot offer, extraction and the stash as the game has them. When a run is destroyed or extracts, the next starts from what it banked (the best score and the stash card), as a new run does in the game.
 
-The AI flies your ship, so both players fight alike: the personas take turns, session by session, and both players get the same pilot and the same run seeds, in order, on a session's seed. They differ only in their choices between fights, `PLAYERS` in `economy-sim.ts`:
+The AI flies your ship. Every archetype gets the same run seeds, in order, on a session's seed, takes the loot card worth most (its cost plus half its damage), and stashes the card in its deck worth most when it extracts. Each is the control but for one thing, `ARCHETYPES` in `economy-sim.ts`, so its column shows what that one thing does:
 
-- **Good:** takes the loot card worth most (its cost plus half its damage), and extracts at streak 5, or below 60% of the run's hull once it has a haul to bank, stashing the card in its deck worth most.
-- **Bad:** takes a random loot card and never extracts.
+- **Control:** the personas fly in turn, session by session; it extracts at streak 5, or below 25% of the run's hull once it has a haul to bank.
+- **Defense first:** Ilse Quorne (the Cagey captain) flies every fight.
+- **Trades damage:** Kesh Marrow (the Reckless captain) flies every fight.
+- **Pushes luck:** extracts only below 10% hull with a haul to bank, never for its streak alone.
 
-Time passes by `PACE` (seconds to commit, between fights, per new run), the same for both, so its times read as minutes of play. A fight that would end past the time limit doesn't count; a fight still going after 60 turns is a stalemate, and its run ends there.
+Time passes by `PACE` (seconds to commit, between fights, per new run) and the hyperspace jump into each fight (`UI_TIMING.jump.offlineEtaMs` plus `dropMs`), the same for every archetype, so its times read as minutes of play. A fight that would end past the time limit doesn't count; a fight still going after 60 turns is a stalemate, and its run ends there.
 
-It prints the economy's sources and sinks (built from tuning.ts, by `economy-report.ts`), outcomes per session, when each milestone first happens, signs of running out of things to do (your ship as the AI flies it), the cards most often left in hand, and the timeline of session `--show` for each player.
+It prints the economy's sources and sinks (built from tuning.ts, by `economy-report.ts`), outcomes per session, when each milestone first happens, signs of running out of things to do (your ship as the AI flies it), the cards most often left in hand, and the timeline of session `--show` for each archetype.
 
 Its two range measures count only bands set to 0, where a weapon kind can't fire. When every kind fires at every range, "no weapon fires here or one band away" counts hands with no weapon at all, and "weapons played out of range" reads 0.
 
