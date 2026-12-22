@@ -26,6 +26,7 @@ import { countCards } from '../rules/view';
 import { aCard, capital, fill, joinAnd, joinCommas } from '../rules/words';
 import type { Run, RunOutcome } from '../rules/run';
 import { other, type Commit, type Pilot, type PlayerView, type ShotView, type TackleEffect } from '../rules/types';
+import { keyless } from './touch';
 
 /** One weapon kind's row of the how-to-play table. */
 export interface KindRow {
@@ -142,8 +143,10 @@ export interface CheatSheet {
   };
 }
 
-export function cheatSheet(): CheatSheet {
+/** The sheet's contents; on a `touch` screen, its buttons without their keys, and a tap where a mouse would hover. */
+export function cheatSheet(o: { touch: boolean } = { touch: false }): CheatSheet {
   const t = TUNING;
+  const button = o.touch ? keyless : (label: string) => label;
   const reveal = t.reveal;
   const sensors: CheatSheet['sensors'] = [];
   let seen = 0;
@@ -174,7 +177,7 @@ export function cheatSheet(): CheatSheet {
         fill(F.redraw, { pips: F.pip.repeat(t.redraw.cost) }),
         fill(F.disengage, { toll: F.inspector.key.n }),
         F.commit,
-      ],
+      ].map(button),
       spendAll: fill(H.spendAll, { max: t.energyMax }),
     },
     kinds: kindRows(),
@@ -188,7 +191,7 @@ export function cheatSheet(): CheatSheet {
       shot: { card: missile, damage: damageAt(CARDS[missile], best), landsIn: flightOf(CARDS[missile], best) },
       incoming: fill(H.incoming, { damage: damageAt(CARDS[missile], best), turns: flightOf(CARDS[missile], best) }),
       dashed: H.dashed,
-      danger: H.danger,
+      danger: o.touch ? H.dangerTouch : H.danger,
       threat: H.threat,
     },
     tackle: {
@@ -211,7 +214,7 @@ export function cheatSheet(): CheatSheet {
         { name: TEXT.jump.fightOn, text: H.fightOn },
         { name: TEXT.jump.extract, text: H.extract },
         { name: TEXT.destroyed.title, text: H.destroyed },
-      ],
+      ].map((step) => ({ ...step, name: button(step.name) })),
     },
   };
 }
@@ -301,12 +304,15 @@ export function staticCaption(level: number): string | undefined {
 /**
  * The status line over your hand. `draft`: the commit you're drafting while your prompt is up, null
  * otherwise; `forecast`: what it would do if the enemy holds still; `short`: leave out the instruction,
- * for a line whose warnings leave no room for it.
+ * for a line whose warnings leave no room for it; `touch`: name the buttons to tap, not the keys.
  */
-export function statusText(v: PlayerView, o: { watch: boolean; inRun: boolean; draft: Commit | null; forecast: Forecast | null; timedOut?: boolean; short?: boolean }): string {
+export function statusText(
+  v: PlayerView,
+  o: { watch: boolean; inRun: boolean; draft: Commit | null; forecast: Forecast | null; timedOut?: boolean; short?: boolean; touch?: boolean },
+): string {
   const S = F.status;
   if (o.watch) return fill(S.watch, { turn: v.turn });
-  if (v.result) return o.inRun ? S.overContinue : S.over;
+  if (v.result) return !o.inRun ? S.over : o.touch ? S.overContinueTouch : S.overContinue;
   if (!o.draft) {
     if (v.phase === 'commit') return o.timedOut ? S.timeUp : S.waiting;
     return resolvingText();
@@ -316,8 +322,8 @@ export function statusText(v: PlayerView, o: { watch: boolean; inRun: boolean; d
   const lands = sum(landing.map((s) => s.damage));
   const take = sum(landing.map((s) => s.hull));
   const warn = !landing.length ? '' : take === lands ? fill(S.landing, { damage: lands }) : fill(S.landingTake, { damage: lands, hull: take });
-  if (o.draft.disengage) return fill(S.disengaging, { turn: v.turn, toll: v.disengage.toll });
-  return fill(o.short ? S.turnShort : S.turn, { turn: v.turn, landing: warn, waste: wasteText(v, o.draft) });
+  if (o.draft.disengage) return fill(o.touch ? S.disengagingTouch : S.disengaging, { turn: v.turn, toll: v.disengage.toll });
+  return fill(o.short ? S.turnShort : o.touch ? S.turnTouch : S.turn, { turn: v.turn, landing: warn, waste: wasteText(v, o.draft) });
 }
 
 /**

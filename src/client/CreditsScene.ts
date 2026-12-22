@@ -4,6 +4,7 @@
  */
 import { TEXT } from '../data/text';
 import { hex, P } from './palette';
+import { byDevice } from './touch';
 import { Screen, SCREEN } from './ui';
 
 const BOX = { w: 560, pad: 32, gap: 26 };
@@ -28,7 +29,7 @@ export class CreditsScene extends Screen {
     const inner = BOX.w - 2 * BOX.pad;
     const box = this.rect(0, 0, BOX.w, 10, hex(P.overlay), hex(P.you), 2);
     const title = this.label(0, 0, C.title, 22, P.bright);
-    const close = this.label(0, 0, C.close, 12, P.dim);
+    const close = this.label(0, 0, byDevice(C.close, C.closeTouch), 12, P.dim);
     let y = title.height + BOX.gap;
     const placed: [Phaser.GameObjects.Text, number][] = []; // each line and its y in the box
     const links: { text: Phaser.GameObjects.Text; url: string; i: number }[] = [];

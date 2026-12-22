@@ -11,6 +11,7 @@ import { fill } from '../rules/words';
 import { cardGlyph, kindColor } from './cardList';
 import { drawCardPanel } from './cardPanel';
 import { css, hex, mix, P } from './palette';
+import { byDevice } from './touch';
 import { addGraphics, addRect, addText, Screen, type Next } from './ui';
 
 export interface ShipData {
@@ -153,7 +154,7 @@ export class ShipScene extends Screen<ShipData> {
     const line = this.lines.find((l) => l.id === id);
     if (!id || !line) {
       addRect(this, into, PANEL.x, PANEL.y, PANEL.w, 84, hex(P.space), hex(P.edge));
-      addText(this, into, PANEL.x + 14, PANEL.y + 16, TEXT.ship.pointAt, 13, P.dim, PANEL.w - 28);
+      addText(this, into, PANEL.x + 14, PANEL.y + 16, byDevice(TEXT.ship.pointAt, TEXT.ship.pointAtTouch), 13, P.dim, PANEL.w - 28);
       return;
     }
     const { build } = this.choice();

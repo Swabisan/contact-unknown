@@ -1,10 +1,11 @@
 /**
  * The how-to-play panel as an overlay over any screen. H, Esc or a click closes it; while open it
- * takes every key and click.
+ * takes every key and click. On a touch screen it names no keys, and says a tap closes it.
  */
 import { TEXT } from '../data/text';
 import { CHEAT_SHEET, drawCheatSheet } from './cheatSheet';
 import { hex, P } from './palette';
+import { byDevice } from './touch';
 import { Screen, SCREEN } from './ui';
 
 export interface HelpData {
@@ -26,8 +27,8 @@ export class HelpScene extends Screen<HelpData> {
     dim.on('pointerdown', () => {
       if (this.ready()) queueMicrotask(() => this.close());
     });
-    const keys = this.props.overFight ? TEXT.help.keys : TEXT.help.screenKeys;
-    drawCheatSheet(this, this.layer, (SCREEN.w - CHEAT_SHEET.w) / 2, (SCREEN.h - CHEAT_SHEET.h) / 2, keys, TEXT.help.close);
+    const keys = byDevice(this.props.overFight ? TEXT.help.keys : TEXT.help.screenKeys, '');
+    drawCheatSheet(this, this.layer, (SCREEN.w - CHEAT_SHEET.w) / 2, (SCREEN.h - CHEAT_SHEET.h) / 2, keys, byDevice(TEXT.help.close, TEXT.help.closeTouch));
   }
 
   protected onKey(key: string) {

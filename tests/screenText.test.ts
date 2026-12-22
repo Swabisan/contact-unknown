@@ -35,6 +35,7 @@ import {
   wasteText,
 } from '../src/client/screenText';
 import { commit, encounter } from './fixtures';
+import { keyless } from '../src/client/touch';
 
 const H = TEXT.help;
 const F = TEXT.fight;
@@ -78,6 +79,14 @@ describe('how to play: the cheat sheet', () => {
       fill(F.disengage, { toll: F.inspector.key.n }),
       F.commit,
     ]);
+  });
+
+  it('shows the buttons without their keys on a touch screen, and says to tap where it says to hover', () => {
+    const keys = cheatSheet();
+    const touch = cheatSheet({ touch: true });
+    expect(touch.turn.buttons).toEqual(keys.turn.buttons.map(keyless));
+    expect(touch.run.steps.map((s) => s.name)).toEqual(keys.run.steps.map((s) => keyless(s.name)));
+    expect([keys.screen.danger, touch.screen.danger]).toEqual([H.danger, H.dangerTouch]);
   });
 
   it('follows a change to the numbers', () => {
@@ -290,6 +299,18 @@ describe("the fight screen's words", () => {
     const warn = fill(S.landing, { damage: 4 });
     expect(statusText(v, o)).toBe(fill(S.turn, { turn: 1, landing: warn, waste: '' }));
     expect(statusText(v, { ...o, short: true })).toBe(fill(S.turnShort, { turn: 1, landing: warn, waste: '' }));
+  });
+
+  it('names the buttons, not the keys, on a touch screen', () => {
+    const v = landing(4);
+    const o = { watch: false, inRun: true, draft: EMPTY_COMMIT, forecast: asItStands(v), touch: true };
+    const warn = fill(S.landing, { damage: 4 });
+    expect(statusText(v, o)).toBe(fill(S.turnTouch, { turn: 1, landing: warn, waste: '' }));
+    expect(statusText(v, { ...o, short: true })).toBe(fill(S.turnShort, { turn: 1, landing: warn, waste: '' }));
+    const draft = commit({ disengage: true });
+    expect(statusText(view(), { ...o, draft, forecast: null })).toBe(fill(S.disengagingTouch, { turn: 1, toll: view().disengage.toll }));
+    const over = { ...v, result: { winner: 0 as const, how: 'hull' as const, destroyed: [false, true] as [boolean, boolean], toll: [0, 0] as [number, number] } };
+    expect(statusText(over, { ...o, draft: null, forecast: null })).toBe(S.overContinueTouch);
   });
 
   it('says a drafted disengage leaves first, at its toll', () => {

@@ -615,7 +615,7 @@ export class EncounterScene extends Phaser.Scene {
     this.ship.place(v);
     this.placeShots(v);
     this.drawPanel(v);
-    drawLog(this, this.layer, v, { spot: (id, r, card, owner, focus) => this.details.spot(id, r, card, owner, { focus }) });
+    drawLog(this, this.layer, v, { spot: (id, r, card, owner, focus) => this.details.spot(id, r, card, owner, { focus }), focus: this.focus, acts: this.acts });
     if (v.result && this.resultReady) {
       const end = { run: this.watch ? null : this.run, outcome: this.outcome, watch: this.watch, lost: this.lost };
       this.resultBox = drawResultBox(this, this.overlay, v, end, { focus: this.focus, proceed: () => this.primary() });

@@ -22,6 +22,7 @@ import type { Rect } from './geometry';
 import { HAND } from './handLayout';
 import { hex, P } from './palette';
 import { statusText } from './screenText';
+import { TOUCH } from './touch';
 import { addBar, addButton, addGraphics, addRect, addText, energyPips } from './ui';
 
 const F = TEXT.fight;
@@ -76,7 +77,7 @@ export function drawYourPanel(scene: Phaser.Scene, layer: Phaser.GameObjects.Con
   drawEnergy(c, spend);
   const deck = { label: fill(F.deck, { deck: v.me.deckCount, discard: v.me.discardCount }), state: s.inspecting ? 'on' : 'idle' } as const;
   button(c, 'btn:deck', 744, top + 5, 192, deck, () => host.acts.inspect(), 26, 12);
-  const fight = { watch: s.watch, inRun: !!s.run, draft: s.prompt ? s.draft.commit() : null, forecast: s.forecast, timedOut: s.timedOut };
+  const fight = { watch: s.watch, inRun: !!s.run, draft: s.prompt ? s.draft.commit() : null, forecast: s.forecast, timedOut: s.timedOut, touch: TOUCH };
   const status = label(c, 24, top + 34, statusText(v, fight), 13, P.bright, 910);
   // One line fits between the deck button and the cards: when the warnings push it to a second, the instruction goes.
   if (status.height > LINE_HEIGHTS.one) status.setText(statusText(v, { ...fight, short: true }));

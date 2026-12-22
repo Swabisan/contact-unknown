@@ -1,6 +1,7 @@
 /**
  * A tutorial step over the fight screen: everything dims but the part the step points at, with its
  * sentence beside it. Clicks on the lit part pass through to the screen, where the guide allows or refuses them.
+ * On a touch screen it says to tap where it would name a key, and the way out is a button.
  */
 import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
@@ -9,7 +10,8 @@ import { fill } from '../rules/words';
 import { hex, mix, P } from './palette';
 import type { Rect } from './geometry';
 import { breathe, dimAround, frameSpots, lit, placeBox, SPOTLIGHT } from './spotlight';
-import { stepCard, stepTarget, type Guide, type Target } from './tutorialGuide';
+import { buttonLabel, byDevice, TOUCH } from './touch';
+import { stepCard, stepTarget, type Guide, type Say, type Target } from './tutorialGuide';
 import { addRect, addText } from './ui';
 
 /** What the overlay needs from the fight screen. */
@@ -22,6 +24,13 @@ export interface GuideStage {
 
 /** How far over the fight screen the overlay draws. */
 const DEPTH = 6;
+/** On a touch screen, the way out's button: its padding round its word. */
+const LEAVE_PAD = { x: 10, y: 5 };
+
+const T = TEXT.tutorial;
+
+/** Whether a step's sentence has other words on a touch screen. */
+const hasTouchWords = (say: Say): say is keyof typeof T.stepsTouch => say in T.stepsTouch;
 
 type Container = Phaser.GameObjects.Container;
 
@@ -81,14 +90,17 @@ export class TutorialOverlay {
     const w = SPOTLIGHT.w;
     const x0 = SPOTLIGHT.inner;
     const text = (x: number, y: number, str: string, size: number, color: string, wrap?: number) => addText(this.scene, shake, x, y, str, size, color, wrap);
-    text(x0, 10, fill(TEXT.tutorial.counter, { n: g.index + 1, total: g.steps.length }), 12, P.dim);
-    const out = text(0, 10, TEXT.tutorial.leave, 12, P.dim, w - 2 * x0 - 60);
-    out.setX(w - x0 - out.width).setInteractive({ useHandCursor: true });
-    out.on('pointerdown', () => queueMicrotask(() => this.leave()));
-    const said = text(x0, Math.max(30, out.y + out.height + 6), fill(TEXT.tutorial.steps[s.say], { card: name, ...stage.slots }), 15, P.bright, w - 2 * x0);
+    text(x0, 10, fill(T.counter, { n: g.index + 1, total: g.steps.length }), 12, P.dim);
+    const out = text(0, 10, byDevice(T.leave, T.leaveTouch), 12, TOUCH ? P.bright : P.dim, w - 2 * x0 - 60);
+    out.setX(w - x0 - out.width);
+    const exit = TOUCH ? this.leaveButton(shake, out) : out;
+    exit.setInteractive({ useHandCursor: true });
+    exit.on('pointerdown', () => queueMicrotask(() => this.leave()));
+    const sentence = TOUCH && hasTouchWords(s.say) ? T.stepsTouch[s.say] : T.steps[s.say];
+    const said = text(x0, Math.max(30, out.y + out.height + 6), fill(sentence, { card: name, ...stage.slots }), 15, P.bright, w - 2 * x0);
     let y = said.y + said.height + 10;
     if (s.go.do === 'start') {
-      const label = text(0, 0, TEXT.tutorial.startRun, 15, P.bright, w - 4 * x0).setAlign('center').setOrigin(0.5, 0.5);
+      const label = text(0, 0, buttonLabel(T.startRun), 15, P.bright, w - 4 * x0).setAlign('center').setOrigin(0.5, 0.5);
       const h = Math.max(40, label.height + 14);
       const b = addRect(this.scene, shake, x0, y, w - 2 * x0, h, mix(P.button, P.you, 0.25), hex(P.you), 2);
       shake.bringToTop(label);
@@ -97,8 +109,8 @@ export class TutorialOverlay {
       b.on('pointerdown', () => queueMicrotask(() => this.click()));
       y += h + 10;
     }
-    const hint = fill(TEXT.tutorial.hints[s.go.do], { card: name });
-    const line = this.guide.nudges > 0 ? fill(TEXT.tutorial.nudge, { hint }) : hint;
+    const hint = fill(byDevice(T.hints, T.hintsTouch)[s.go.do], { card: name });
+    const line = this.guide.nudges > 0 ? fill(T.nudge, { hint }) : hint;
     const said2 = text(x0, y, line, 13, this.guide.nudges > 0 ? P.bright : P.you, w - 2 * x0);
     if (this.guide.nudges > 0) {
       const strip = addRect(this.scene, shake, x0 - 6, y - 3, w - 2 * x0 + 12, said2.height + 6, mix(P.overlay, P.you, 0.3));
@@ -116,6 +128,14 @@ export class TutorialOverlay {
     if (nudged) {
       this.scene.tweens.add({ targets: shake, x: { from: -7, to: 7 }, duration: UI_TIMING.tutorial.nudgeMs / 4, yoyo: true, repeat: 1, onComplete: () => shake.setX(0) });
     }
+  }
+
+  /** The way out as a button round its word `out`, in `into`, for a finger to find: returns its box. */
+  private leaveButton(into: Container, out: Phaser.GameObjects.Text): Phaser.GameObjects.Rectangle {
+    const pad = LEAVE_PAD;
+    const box = addRect(this.scene, into, out.x - pad.x, out.y - pad.y, out.width + 2 * pad.x, out.height + 2 * pad.y, hex(P.button), hex(P.buttonEdge));
+    into.bringToTop(out);
+    return box;
   }
 
   /** Every frame: the frame round the spot breathes. */

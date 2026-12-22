@@ -13,6 +13,7 @@ import { deckList } from './cardList';
 import { P } from './palette';
 import { PickScreen } from './picker';
 import { breathe, pointAt } from './spotlight';
+import { byDevice } from './touch';
 import type { Next } from './ui';
 
 export interface LootData {
@@ -83,7 +84,8 @@ export class LootScene extends PickScreen<LootData> {
     const take = id ? fill(L.take, { card: CARDS[id].name.toUpperCase() }) : L.pick;
     this.button('btn:take', 880, 630, 360, 50, take, id ? 'main' : 'off', () => this.takeChosen());
     this.footer(fill(L.footer, { leave: d.onPass ? L.footerLeave : '' }));
-    this.frame = this.pointing ? pointAt(this, this.layer, row, L.pointAt, TEXT.tutorial.hints.next, () => this.clicked()) : null;
+    const next = byDevice(TEXT.tutorial.hints.next, TEXT.tutorial.hintsTouch.next);
+    this.frame = this.pointing ? pointAt(this, this.layer, row, L.pointAt, next, () => this.clicked()) : null;
   }
 
   /** While the cards are lit, a key only ends it, but a number, which picks its card too: Esc doesn't leave them. */

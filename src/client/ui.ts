@@ -15,6 +15,7 @@ import type { Track } from './music';
 import { sfx } from './sfx';
 import { ShipArt } from './ships';
 import { Starfield, starrySky } from './starfield';
+import { buttonLabel, TOUCH } from './touch';
 
 export const SCREEN = { w: 1280, h: 720 };
 
@@ -88,8 +89,12 @@ export function energyPips(g: Phaser.GameObjects.Graphics, x: number, y: number,
   });
 }
 
-/** A button's face: its box in its state's colors and its label centered, with `sub` in a smaller line under it. Returns the box. */
-export function drawButton(scene: Phaser.Scene, into: Container, x: number, y: number, w: number, h: number, text: string, state: ButtonState, size: number, sub?: string) {
+/**
+ * A button's face: its box in its state's colors and its label centered, with `sub` in a smaller line
+ * under it; on a touch screen, the label without its key. Returns the box.
+ */
+export function drawButton(scene: Phaser.Scene, into: Container, x: number, y: number, w: number, h: number, label: string, state: ButtonState, size: number, sub?: string) {
+  const text = buttonLabel(label);
   const look = {
     idle: { fill: hex(P.button), edge: hex(P.buttonEdge), line: 1, text: P.bright },
     on: { fill: hex(P.you), edge: hex(P.you), line: 1, text: P.ink },
@@ -138,6 +143,12 @@ export function grid(n: number, area: { x: number; y: number; w: number; h: numb
   };
 }
 
+/** Whether the sound is on, in words. */
+export const soundWord = () => (sfx.muted ? TEXT.keys.off : TEXT.keys.on);
+
+/** SOUND ON or SOUND OFF: the sound's button on a touch screen. */
+export const soundButton = () => fill(TEXT.keys.soundTouch, { sound: soundWord() }).toUpperCase();
+
 // ── The starfield ────────────────────────────────────────────────────
 
 /** The sky behind every screen: dimmer stars than the fight's, still. */
@@ -155,6 +166,11 @@ const SCREEN_SKY = starrySky({
 
 /** The scenes that open over a screen, which takes no keys while one is open: the how-to-play panel and the credits. */
 const OVERLAYS = ['help', 'credits'] as const;
+
+/** On a touch screen, the keys every screen shares as small buttons, HOW TO PLAY and SOUND: their widths, height and gap, and the labels' size. */
+export const TOUCH_KEYS = { h: 30, w: { help: 120, sound: 100 }, gap: 10, size: 12 };
+/** Where the screens around the fights put them: along the bottom, from the left. */
+const TOUCH_BAR = { x: 40, y: 684 };
 
 const NAV_KEYS = [' ', 'Tab', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 const ARROWS: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
@@ -267,10 +283,7 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
     if (NAV_KEYS.includes(ev.key)) ev.preventDefault();
     if (ev.repeat) return;
     const key = ev.key.toLowerCase();
-    if (key === 'm') {
-      sfx.toggleMute();
-      return this.render();
-    }
+    if (key === 'm') return this.toggleSound();
     if (key === 'p' && import.meta.env.DEV && !this.overlay) {
       cyclePalette();
       this.stars?.repaint();
@@ -285,6 +298,12 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
       if (f) return f.act();
     }
     this.onKey(key, ev);
+  }
+
+  /** M, or SOUND on a touch screen: mute the game, or let it play again. */
+  private toggleSound() {
+    sfx.toggleMute();
+    this.render();
   }
 
   /** Focus moved to `id` by key: a picker selects the card under it. */
@@ -363,9 +382,22 @@ export abstract class Screen<D extends object = object> extends Phaser.Scene {
     addBar(this, this.layer, x, y, w, h, value, max, color);
   }
 
-  /** The line along the bottom: the screen's own keys, then the keys every screen shares. */
+  /**
+   * The line along the bottom: the screen's own keys, then the keys every screen shares. On a touch
+   * screen, where no key works, the ones every screen shares as buttons.
+   */
   protected footer(keys: string) {
-    const shared = [this.helpKey ? TEXT.keys.help : '', fill(TEXT.keys.sound, { sound: sfx.muted ? TEXT.keys.off : TEXT.keys.on })];
+    if (TOUCH) return this.touchBar();
+    const shared = [this.helpKey ? TEXT.keys.help : '', fill(TEXT.keys.sound, { sound: soundWord() })];
     this.label(40, SCREEN.h - 30, [keys, ...shared].filter(Boolean).join('   '), 12, P.dim);
+  }
+
+  /** HOW TO PLAY, where H opens it, and SOUND, as buttons along the bottom. */
+  private touchBar() {
+    const K = TOUCH_KEYS;
+    const { x, y } = TOUCH_BAR;
+    const soundX = this.helpKey ? x + K.w.help + K.gap : x;
+    if (this.helpKey) this.button('btn:help', x, y, K.w.help, K.h, TEXT.keys.helpTouch, 'idle', () => this.openOverlay('help'), K.size);
+    this.button('btn:sound', soundX, y, K.w.sound, K.h, soundButton(), 'idle', () => this.toggleSound(), K.size);
   }
 }

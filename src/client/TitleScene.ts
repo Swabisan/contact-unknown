@@ -2,7 +2,8 @@
  * The title, where the game opens: your best score, stash and callsign, the how-to-play panel, and
  * START RUN. Its first key or click unlocks the audio, which starts the music. Your callsign is a
  * field: a click or tap on it, or E, and what you type goes in until Enter keeps it or Esc puts the old
- * one back. An invisible page input over the field takes the typing (textEntry.ts), so a phone opens its keyboard.
+ * one back (on a touch screen, CANCEL in place of NEW CALLSIGN). An invisible page input over the field
+ * takes the typing (textEntry.ts), so a phone opens its keyboard.
  */
 import { TEXT } from '../data/text';
 import { GHOSTS, UI_TIMING, type CardId } from '../data/tuning';
@@ -15,6 +16,7 @@ import type { Rect } from './geometry';
 import { hex, P } from './palette';
 import { amount } from './screenText';
 import { TextEntry } from './textEntry';
+import { byDevice, TOUCH } from './touch';
 import { Screen, SCREEN, type Next } from './ui';
 
 export interface TitleData {
@@ -86,11 +88,7 @@ export class TitleScene extends Screen<TitleData> {
         enter: () => {
           if (this.keepTyped()) entry.blur();
         },
-        escape: () => {
-          this.typing = null;
-          entry.blur();
-          this.render();
-        },
+        escape: () => this.cancelTyping(),
         blur: () => void this.keepTyped(),
       });
       this.entry = entry;
@@ -166,25 +164,27 @@ export class TitleScene extends Screen<TitleData> {
     }
     this.footer(this.offering ? T.offer.footer : [T.footer, T.footerTutorial].join('   '));
 
-    drawCheatSheet(this, this.layer, SCREEN.w - 20 - CHEAT_SHEET.w, (SCREEN.h - CHEAT_SHEET.h) / 2, TEXT.help.screenKeys);
+    drawCheatSheet(this, this.layer, SCREEN.w - 20 - CHEAT_SHEET.w, (SCREEN.h - CHEAT_SHEET.h) / 2, byDevice(TEXT.help.screenKeys, ''));
     if (this.offering) this.drawOffer();
   }
 
   /**
    * Your callsign in its field, its label above and a note below, laid out up from `bottom`; returns
-   * its top. While you type, the field is lit, with a caret, and the note says how to keep it or why it can't be kept.
+   * its top. While you type, the field is lit, with a caret, and the note says how to keep it or why it
+   * can't be kept; on a touch screen, with no Esc to press, NEW CALLSIGN turns into CANCEL.
    */
   private drawCallsign(callsign: string, x: number, bottom: number): number {
     const t = this.typing;
     // The note's room is as tall as the usual note, so the title holds still while you type.
     const usual = this.label(x, 0, T.callsignNote, 12, P.dim, LEFT.w);
-    const note = t ? this.label(x, 0, t.refused ? refusal(t.refused) : T.callsignTyping, 12, t.refused ? P.danger : P.dim, LEFT.w) : usual;
+    const typingNote = byDevice(T.callsignTyping, T.callsignTypingTouch);
+    const note = t ? this.label(x, 0, t.refused ? refusal(t.refused) : typingNote, 12, t.refused ? P.danger : P.dim, LEFT.w) : usual;
     if (t) usual.setVisible(false);
     const top = bottom - (18 + FIELD.h + 6 + Math.max(usual.height, note.height));
     const fieldY = top + 18;
     const fieldW = LEFT.w - FIELD.buttonW - FIELD.gap;
     this.label(x, top, T.callsign, 13, P.dim);
-    const hint = this.label(0, top + 1, T.callsignEdit, 12, P.dim);
+    const hint = this.label(0, top + 1, byDevice(T.callsignEdit, T.callsignEditTouch), 12, P.dim);
     hint.setX(x + LEFT.w - hint.width);
     this.fieldArea = { x, y: fieldY, w: fieldW, h: FIELD.h };
     const box = this.rect(x, fieldY, fieldW, FIELD.h, hex(P.space), hex(t ? P.you : P.edge), t ? 2 : 1);
@@ -196,7 +196,9 @@ export class TitleScene extends Screen<TitleData> {
     name.setY(fieldY + (FIELD.h - name.height) / 2);
     if (t && this.entry?.focused) this.drawSelection(t.text, name);
     note.setY(fieldY + FIELD.h + 6);
-    this.button('btn:callsign', x + LEFT.w - FIELD.buttonW, fieldY + (FIELD.h - FIELD.buttonH) / 2, FIELD.buttonW, FIELD.buttonH, T.reroll, 'idle', () => this.reroll(), 13);
+    const cancels = TOUCH && t !== null;
+    const act = () => (cancels ? this.cancelTyping() : this.reroll());
+    this.button('btn:callsign', x + LEFT.w - FIELD.buttonW, fieldY + (FIELD.h - FIELD.buttonH) / 2, FIELD.buttonW, FIELD.buttonH, cancels ? T.cancel : T.reroll, 'idle', act, 13);
     return top;
   }
 
@@ -253,6 +255,13 @@ export class TitleScene extends Screen<TitleData> {
   private closeOffer() {
     this.offering = false;
     this.focus.id = 'btn:start';
+    this.render();
+  }
+
+  /** Esc, or CANCEL on a touch screen, while you type: your callsign as it was. */
+  private cancelTyping() {
+    this.typing = null;
+    this.entry?.blur();
     this.render();
   }
 

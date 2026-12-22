@@ -16,6 +16,7 @@ import { AREA, INSPECTOR, VIEW } from './fightLayout';
 import { contains, type Rect } from './geometry';
 import { bandIcon, counterIcon, kindIcon, meter, runIcon, tackleIcon, timeBadge } from './icons';
 import { hex, P } from './palette';
+import { byDevice } from './touch';
 import { addGraphics, addRect, addText } from './ui';
 
 type Container = Phaser.GameObjects.Container;
@@ -54,7 +55,7 @@ export function drawInspector(scene: Phaser.Scene, into: Container, v: PlayerVie
   const right = VIEW.x + VIEW.w - 40;
   const I = F.inspector;
   const name = addText(scene, into, x0, VIEW.y + 34, I.title, 18, P.bright);
-  addText(scene, into, name.x + name.width + 16, VIEW.y + 39, I.note, 12, P.dim);
+  addText(scene, into, name.x + name.width + 16, VIEW.y + 39, byDevice(I.note, I.noteTouch), 12, P.dim);
   const head = drawKey(scene, into, x0, VIEW.y + 62, right) + 12;
   const listTop = head + 24;
 

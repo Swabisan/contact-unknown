@@ -20,6 +20,7 @@ import { css, hex, mix, P } from './palette';
 import { arrivingText } from './screenText';
 import { sfx } from './sfx';
 import { ShipArt } from './ships';
+import { byDevice } from './touch';
 import { addGraphics, addRect, addText, SCREEN, Screen, type Next } from './ui';
 
 export interface HyperspaceData {
@@ -214,7 +215,7 @@ export class HyperspaceScene extends Screen<HyperspaceData> {
     const line = this.lines.find((l) => l.id === id);
     if (!id || !line) {
       addRect(this, into, PANEL.x, PANEL.y, PANEL.w, 84, hex(P.page), hex(P.edge), 1, 0.8);
-      addText(this, into, PANEL.x + 14, PANEL.y + 16, TEXT.ship.pointAt, 13, P.dim, PANEL.w - 28);
+      addText(this, into, PANEL.x + 14, PANEL.y + 16, byDevice(TEXT.ship.pointAt, TEXT.ship.pointAtTouch), 13, P.dim, PANEL.w - 28);
       return;
     }
     const count = this.props.deck.filter((c) => c === id).length;

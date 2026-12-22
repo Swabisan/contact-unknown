@@ -40,8 +40,12 @@ export const TEXT = {
     reroll: 'NEW CALLSIGN  C',
     /** On CALLSIGN's line, at its right end: E, or a click or tap on the field, lets you type your own. About 45 characters. */
     callsignEdit: 'Select or press E to type your own',
+    callsignEditTouch: 'Tap it to type your own',
     /** Under your callsign while you type it, in place of callsignNote: one line, about 60 characters. */
     callsignTyping: 'Enter to save · Esc to cancel',
+    /** The same on a touch screen, where NEW CALLSIGN turns into `cancel` while you type. */
+    callsignTypingTouch: 'Done to save · CANCEL to put it back',
+    cancel: 'CANCEL',
     /** Under your callsign while you type it, when what you typed can't be kept: one line each, about 60 characters. */
     callsignRefused: {
       /** Enter with nothing typed. */
@@ -86,6 +90,7 @@ export const TEXT = {
     button: 'CREDITS',
     title: 'CREDITS',
     close: 'Esc or a click closes',
+    closeTouch: 'Tap anywhere to close',
     /** Each credit: the words before the name, the name (large), a line under it, and a link a click opens ('' for none). */
     entries: [
       { lead: 'Game developed by', name: 'Michael Swanson', note: '', link: 'https://github.com/Swabisan' },
@@ -99,6 +104,7 @@ export const TEXT = {
     title: 'HOW TO PLAY',
     /** Top right, over a fight or a screen between fights. */
     close: 'H or Esc closes',
+    closeTouch: 'Tap anywhere to close',
     /** Top right: the keys over a fight, and on the title and the screens between fights, where I does nothing. */
     keys: 'I deck inspector · M sound · H this panel',
     screenKeys: 'M sound · H this panel',
@@ -149,6 +155,7 @@ export const TEXT = {
     dashed: 'Dashed: what your actions change, if they hold still.',
     /** Beside a red line: about 32 characters a line, two lines. */
     danger: 'Hover over actions to see effects.',
+    dangerTouch: 'Tap actions to see effects.',
     /** Beside THREAT: about 32 characters a line, two lines. */
     threat: 'Max potential damage this round.',
 
@@ -220,6 +227,10 @@ export const TEXT = {
       loot: 'A kill lets you take a card from the wreck, and grows your haul. Between fights, fight on, or extract to bank your haul as your score and stash a card for your next run.',
       start: "That's the game. Start your first run.",
     },
+    /** A step's sentence on a touch screen, where it differs. */
+    stepsTouch: {
+      hover: 'Tap the {card} to read it.',
+    },
     /** Under a step's sentence: what goes on to the next step. {card}: the card it names. */
     hints: {
       next: 'Space or click to go on',
@@ -231,12 +242,25 @@ export const TEXT = {
       commit: 'Press Space, or click COMMIT',
       start: 'Space starts a run',
     },
+    /** The same on a touch screen. */
+    hintsTouch: {
+      next: 'Tap to go on',
+      hover: 'Tap it',
+      pick: 'Tap the {card}',
+      thrust: 'Tap IN',
+      inspect: 'Tap your deck',
+      uninspect: 'Tap an empty spot to close it',
+      commit: 'Tap COMMIT',
+      start: 'Tap to start a run',
+    },
     /** In place of the hint when you try something the step doesn't ask for. {hint}: the step's hint. */
     nudge: 'Not yet. {hint}',
     /** Which step this is, of how many. */
     counter: '{n}/{total}',
     /** At the corner of every step's sentence. */
     leave: 'Esc leaves',
+    /** The same on a touch screen, as a small button. */
+    leaveTouch: 'LEAVE',
     /** The last step's button. */
     startRun: 'START RUN  Space',
   },
@@ -360,12 +384,16 @@ export const TEXT = {
       landingTake: '  {damage} damage lands, you take {hull}.',
       waste: '  {energy} energy will be wasted.',
       disengaging: 'ROUND {turn} · DISENGAGE for {toll} hull. Space commits, D takes it back.',
+      /** The same on a touch screen, naming the buttons in place of the keys. */
+      turnTouch: 'ROUND {turn} · Play every action your energy covers, then COMMIT.{landing}{waste}',
+      disengagingTouch: 'ROUND {turn} · DISENGAGE for {toll} hull. Commit to go, or tap DISENGAGE −{toll} to take it back.',
       waiting: 'Waiting for the enemy to commit…',
       timeUp: "Time's up. Waiting for the enemy…",
       /** {steps}: the how-to-play panel's names for the steps (help.steps), all but the last, joined with commas. */
       resolving: 'Resolving: {steps}…',
       over: 'Encounter over.',
       overContinue: 'Encounter over. Space continues.',
+      overContinueTouch: 'Encounter over. Tap CONTINUE.',
       watch: 'WATCH MODE · AI vs AI · round {turn}. Reload without ?watch to play.',
     },
 
@@ -449,6 +477,7 @@ export const TEXT = {
     inspector: {
       title: 'DECK INSPECTOR',
       note: 'Piles are grouped by card. I or Esc closes.',
+      noteTouch: 'Piles are grouped by card. Tap a card to read it, anywhere else to close.',
       deck: 'YOUR DECK · {count}',
       hand: 'IN HAND · {count}',
       draw: 'DRAW PILE · {count}',
@@ -597,7 +626,15 @@ export const TEXT = {
   /** A deck's lines on the loot, jump and destroyed screens, and in the inspector. */
   count: '{count} × {card}',
   /** The keys every screen shares, along the bottom. {sound}: on or off. */
-  keys: { help: 'H how to play', sound: 'M sound {sound}', on: 'on', off: 'off' },
+  keys: {
+    help: 'H how to play',
+    sound: 'M sound {sound}',
+    on: 'on',
+    off: 'off',
+    /** On a touch screen, the same as small buttons, in capitals. */
+    helpTouch: 'HOW TO PLAY',
+    soundTouch: 'SOUND {sound}',
+  },
   /** Picking a card: a list's line, a panel's header ({key}: its number key), and the panel's place before a pick. */
   picker: {
     key: '{key}  ',
@@ -619,6 +656,7 @@ export const TEXT = {
     panelHeader: 'the {hull} carries {count}',
     /** Where a card's details show, before one is pointed at. */
     pointAt: 'Point at a card to see it in full.',
+    pointAtTouch: 'Tap a card to see it in full.',
     back: 'BACK  Esc',
     launch: 'LAUNCH {hull}  Space',
     footer: '1–5 or arrows pick · down into its deck · Space, Enter or a second click launches · Esc back',

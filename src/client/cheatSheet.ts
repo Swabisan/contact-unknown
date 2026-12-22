@@ -11,6 +11,7 @@ import { bandBox, bandIcon, counterIcon, effectIcon, FONT, kindIcon, runIcon, ta
 import { drawCardBack, drawShotMark } from './marks';
 import { hex, mix, P } from './palette';
 import { cheatSheet, type CheatSheet, type KindRow, type ResolveStep } from './screenText';
+import { TOUCH } from './touch';
 import { addGraphics, addRect, addText } from './ui';
 
 type Container = Phaser.GameObjects.Container;
@@ -180,7 +181,7 @@ export function drawCheatSheet(scene: Phaser.Scene, into: Container, x: number, 
   const { w, h } = CHEAT_SHEET;
   addRect(scene, into, x, y, w, h, hex(P.overlay), hex(P.buttonEdge), 1, 0.97);
   const p = new Pen(scene, into);
-  const s = cheatSheet();
+  const s = cheatSheet({ touch: TOUCH });
   const left = x + PAD;
   const inner = w - PAD * 2;
 
