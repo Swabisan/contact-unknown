@@ -121,6 +121,15 @@ export function abilityPlay(v: PlayerView, a: Ability, draft: Commit): Play {
   return { base: forecast(v, withoutAbility(draft, a)), with: forecast(v, withAbility(draft, a)) };
 }
 
+/**
+ * The shots landing on you that your draft dodges by moving and that land with the card or ability:
+ * a move that cancels yours, or a range held where your move would change it. By their place in
+ * PlayerView.incoming. A shot escaped by a disengage doesn't land, so it isn't one.
+ */
+export function lostDodges(play: Play): number[] {
+  return play.base.incoming.flatMap((l, i) => (l?.stop === 'move' && play.with.incoming[i]?.stop === null ? [i] : []));
+}
+
 /** The energy an ability costs: a Redraw's price, or the ability alone as a commit (a Web makes Thrust dearer). */
 export function abilityCost(v: PlayerView, a: Ability): number {
   return a === 'redraw' ? v.me.redraw.cost : commitCost(v.me.hand, withAbility(EMPTY_COMMIT, a), v.me.tackle);

@@ -551,6 +551,8 @@ export const TEXT = {
     nothingLands: 'no {shot} lands on {where} this round',
     /** The same, when such shots land but the rest of your draft already stops them. */
     nothingElseLands: 'no other {shot} lands on {where} this round',
+    /** Under your ship, for the shots your draft dodges by moving that land with the card: a move it cancels. {shot}: stopped. */
+    lostDodge: 'you no longer dodge {count} {shot}{s:count}',
     you: 'you',
     them: 'them',
     /** On what a scan clears. */

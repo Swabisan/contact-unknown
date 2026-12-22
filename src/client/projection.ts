@@ -1,8 +1,9 @@
 /**
  * A hovered or focused card's effect, drawn on the viewport as its owner would play it now: one picture
- * per verb of cardEffects, from the band your draft would leave. Which shots it stops, and where a move
- * this round takes the range, come from the forecast with the card against the one without it. Their
- * shots are drawn in danger red. An ability's the same way, from the forecast with and without it.
+ * per verb of cardEffects, from the band your draft would leave. Which shots it stops, where a move this
+ * round takes the range, and which shots your draft dodges that it makes land, come from the forecast
+ * with the card against the one without it. Their shots are drawn in danger red. An ability's the same
+ * way, from the forecast with and without it.
  */
 import * as Phaser from 'phaser';
 import { TEXT } from '../data/text';
@@ -13,6 +14,7 @@ import { effectLabel, stillText } from '../rules/describe';
 import type { Forecast } from '../rules/forecast';
 import type { Landing, PlayerView, ShotView, TackleEffect } from '../rules/types';
 import { fill } from '../rules/words';
+import { lostDodges } from './cardSpots';
 import { redrawRefused } from './draft';
 import { bend, toward, type Point, type Rect } from './geometry';
 import { FONT, effectIcon } from './icons';
@@ -134,6 +136,7 @@ export function drawProjection(scene: Phaser.Scene, into: Container, card: CardI
     return;
   }
   for (const e of effects) VERBS[e.verb](x, e as never);
+  lostDodge(x);
 }
 
 /** Draws your ability `a`'s projection, from the forecast without it and with it (`play`), as a card's. */
@@ -147,6 +150,7 @@ export function drawAbilityProjection(scene: Phaser.Scene, into: Container, a: A
     return;
   }
   for (const e of effects) VERBS[e.verb](x, e as never);
+  lostDodge(x);
 }
 
 /** The ship a card acts on, and the ship that plays it; and where words about each go. */
@@ -349,13 +353,25 @@ function moveNow(x: Ctx, e: Extract<CardEffect, { verb: 'move' }>) {
 /** What the forecast `f` says of each shot flying at the projection's owner as it lands. */
 const landings = (x: Ctx, f: Forecast) => (x.mine ? f.incoming : f.outgoing);
 
-/** The marks of the shots flying at the projection's owner that `pick` picks, by the shot's place in the view. */
-function marksAt(x: Ctx, pick: (i: number) => boolean): Mark[] {
-  const shots = x.mine ? x.st.view.incoming : x.st.view.outgoing;
+/** The marks of the shots flying at the projection's owner, or at you (`atYou`), that `pick` picks, by the shot's place in the view. */
+function marksAt(x: Ctx, pick: (i: number) => boolean, atYou = x.mine): Mark[] {
+  const shots = atYou ? x.st.view.incoming : x.st.view.outgoing;
   return x.st.marks.filter((m) => {
     const i = shots.indexOf(m.shot);
-    return m.mine !== x.mine && i >= 0 && pick(i);
+    return m.mine !== atYou && i >= 0 && pick(i);
   });
+}
+
+/**
+ * The shots your draft dodges by moving that land with the card or ability (lostDodges): each ringed in
+ * danger red, with words at your ship. A move dodges only kinetic shots.
+ */
+function lostDodge(x: Ctx) {
+  const lost = lostDodges(x.play);
+  if (!lost.length) return;
+  const hit: CardEffect = { verb: 'hit', kind: 'kinetic' };
+  for (const m of marksAt(x, (i) => lost.includes(i), true)) ring(x, m, hit, P.danger);
+  x.tags.add(x.youTag, hit, fill(TEXT.projection.lostDodge, { count: lost.length, shot: TEXT.stopped.kinetic }), P.danger);
 }
 
 /** A ring round a shot's mark, with the glyph of what the action does to it at its left. */

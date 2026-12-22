@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/data/tuning';
-import { abilityCost, abilityPlay, cardPlay, dockY, handIndex, shownSpot, spotAt, withAbility, withoutAbility, type Picking, type Spot } from '../src/client/cardSpots';
+import { abilityCost, abilityPlay, cardPlay, dockY, handIndex, lostDodges, shownSpot, spotAt, withAbility, withoutAbility, type Picking, type Spot } from '../src/client/cardSpots';
 import { DETAILS, LOG } from '../src/client/fightLayout';
 import type { Ability } from '../src/rules/cards';
 import { NO_TACKLE } from '../src/rules/encounter';
@@ -153,5 +153,32 @@ describe("an ability's projection", () => {
     expect(abilityCost(v, 'disengage')).toBe(0);
     const webbed = viewFor(encounter(1, { tackle: { ...NO_TACKLE, web: 2 } }, {}), 0);
     expect(abilityCost(webbed, 'out')).toBe(TUNING.thrust.cost + 2);
+  });
+});
+
+describe('a dodge your draft loses', () => {
+  pinBands();
+  pinMoveDodge();
+  // At Medium, a kinetic shot landing on you now: your Afterburner alone takes you to Close and dodges it.
+  const e = encounter(1, { hand: ['afterburner', 'reverse'], energy: 6 }, {});
+  e.shots = [{ from: 1, card: 'railgun', damage: 7, launched: 0, lands: 1 }];
+  const v = viewFor(e, 0);
+  const afterburner = commit({ cards: [0] });
+
+  it('is the shot your drafted move dodges and that lands once a move cancels it', () => {
+    expect(lostDodges(cardPlay(v, spot('card:1', 120, 500, 'reverse'), afterburner, true))).toEqual([0]);
+  });
+
+  it('is none for a move that dodges it itself', () => {
+    expect(lostDodges(cardPlay(v, spot('card:1', 120, 500, 'reverse'), commit(), true))).toEqual([]);
+  });
+
+  it('is the shot their Station Keep makes land, holding the range your Thrust would change', () => {
+    const theirs = spot('them:0', 0, 300, 'stationKeep');
+    expect(lostDodges(cardPlay(v, theirs, commit({ thrust: -1 }), false))).toEqual([0]);
+  });
+
+  it('is none for a disengage, which escapes the shot', () => {
+    expect(lostDodges(abilityPlay(v, 'disengage', afterburner))).toEqual([]);
   });
 });
