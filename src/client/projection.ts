@@ -48,7 +48,7 @@ export interface Stage {
   marks: Mark[];
   /** Panels behind sensor static, with the reveal level that shows each. */
   hidden: (Rect & { level: number })[];
-  /** Where your sensors' reveal level is written. */
+  /** Where your sensors' reveal level is written: a Jammer's projection rounds it. */
   sensors: Rect;
   /** Your hand's row of cards, under the viewport. */
   hand: Rect;
@@ -90,7 +90,7 @@ interface Ctx {
   band: RangeIndex;
   /** The enemy ship at that band. */
   them: Point & { s: number };
-  /** Where words about the enemy ship go (above it), and about yours (under the Close line). */
+  /** Where words about the enemy ship go (above it), and about yours and its sensors (under the Close line). */
   themTag: Point;
   youTag: Point;
   /** Where clamps and lock-on corners on your ship go: the strip under the Close line. */
@@ -275,18 +275,15 @@ const VERBS: { [V in CardEffect['verb']]: (x: Ctx, e: Extract<CardEffect, { verb
       dashedRect(g, h, P.intel);
       x.tags.add({ x: h.x + h.w / 2, y: h.y + h.h / 2 }, null, TEXT.projection.nextTurn, P.intel);
     }
-    x.tags.add(sensorsTag(st), e, cleared.length ? effectLabel(e) : fill(TEXT.projection.nothingToSee, { effect: effectLabel(e) }), cleared.length ? P.intel : P.dim, 'right');
+    x.tags.add(x.youTag, e, cleared.length ? effectLabel(e) : fill(TEXT.projection.nothingToSee, { effect: effectLabel(e) }), cleared.length ? P.intel : P.dim);
   },
 
   jam(x, e) {
     const { g, st } = x;
     zigzag(g, owner(x), target(x), P.intel);
-    if (x.mine) {
-      x.tags.add(x.themTag, e, effectLabel(e), P.intel);
-    } else {
-      dashedRect(g, st.sensors, P.intel);
-      x.tags.add(sensorsTag(st), e, effectLabel(e), P.intel, 'right');
-    }
+    // Theirs jams your sensors: round the sensors line.
+    if (!x.mine) dashedRect(g, st.sensors, P.intel);
+    x.tags.add(targetTag(x), e, effectLabel(e), P.intel);
   },
 
   lock(x, e) {
@@ -385,9 +382,6 @@ function shift(x: Ctx, from: Point & { s: number }, to: RangeIndex, color: strin
   arrowHead(g, a, b, color);
   x.tags.add({ x: ax + 6, y: toward(a, b, 0.5).y }, e, words, color, 'right');
 }
-
-/** Where words about your sensors go: past the end of the sensors line, so the deck list's header stays clear. */
-const sensorsTag = (st: Stage): Point => ({ x: st.sensors.x + st.sensors.w + 12, y: st.sensors.y + st.sensors.h / 2 + 4 });
 
 /** A ghost of a shot's mark, with its left middle at `at` (`dx` further right). */
 function mark(x: Ctx, at: Point, dx: number, scale: number, shot: ShotView) {
