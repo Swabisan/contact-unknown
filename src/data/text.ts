@@ -99,7 +99,9 @@ export const TEXT = {
     title: 'HOW TO PLAY',
     /** Top right, over a fight or a screen between fights. */
     close: 'H or Esc closes',
+    /** Top right: the keys over a fight, and on the title and the screens between fights, where I does nothing. */
     keys: 'I deck inspector · M sound · H this panel',
+    screenKeys: 'M sound · H this panel',
 
     turnTitle: 'Each Round',
     /** Under a fan of {hand} cards and {energy} energy pips of {max}: about 15 characters a line, two lines. */

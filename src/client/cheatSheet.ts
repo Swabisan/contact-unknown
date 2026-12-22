@@ -172,8 +172,8 @@ class Pen {
   }
 }
 
-/** Draws the sheet with its top left at (x, y); `hint`, how to close it, goes top right. */
-export function drawCheatSheet(scene: Phaser.Scene, into: Container, x: number, y: number, hint = '') {
+/** Draws the sheet with its top left at (x, y); `keys`, the keys that work where it shows, and `hint`, how to close it, go top right. */
+export function drawCheatSheet(scene: Phaser.Scene, into: Container, x: number, y: number, keys: string, hint = '') {
   const { w, h } = CHEAT_SHEET;
   addRect(scene, into, x, y, w, h, hex(P.overlay), hex(P.buttonEdge), 1, 0.97);
   const p = new Pen(scene, into);
@@ -189,8 +189,8 @@ export function drawCheatSheet(scene: Phaser.Scene, into: Container, x: number, 
     t.setX(right - t.width);
     right = t.x - 24;
   }
-  const keys = p.word(0, y + 23, H.keys, P.dim);
-  keys.setX(right - keys.width);
+  const line = p.word(0, y + 23, keys, P.dim);
+  line.setX(right - line.width);
 
   let top = y + 42;
   top = turn(p, s.turn, left, top, inner) + GAP.section;

@@ -36,6 +36,7 @@ import { drawFocusRing, FocusList } from './focus';
 import type { Rect } from './geometry';
 import { ghosts } from './ghosts';
 import { GuidedFight } from './guidedFight';
+import type { HelpData } from './HelpScene';
 import { drawInspector } from './inspector';
 import { LocalController, type Pending } from './LocalController';
 import { Ominous } from './ominous';
@@ -553,7 +554,7 @@ export class EncounterScene extends Phaser.Scene {
 
   /** H: the how-to-play panel over the fight (HelpScene). It takes the keys until it closes. */
   private openHelp() {
-    this.scene.launch('help');
+    this.scene.launch('help', { overFight: true } satisfies HelpData);
     this.scene.bringToTop('help');
     this.scene.get('help').events.once('shutdown', () => this.render());
   }

@@ -166,7 +166,7 @@ export class TitleScene extends Screen<TitleData> {
     }
     this.footer(this.offering ? T.offer.footer : [T.footer, T.footerTutorial].join('   '));
 
-    drawCheatSheet(this, this.layer, SCREEN.w - 20 - CHEAT_SHEET.w, (SCREEN.h - CHEAT_SHEET.h) / 2);
+    drawCheatSheet(this, this.layer, SCREEN.w - 20 - CHEAT_SHEET.w, (SCREEN.h - CHEAT_SHEET.h) / 2, TEXT.help.screenKeys);
     if (this.offering) this.drawOffer();
   }
 
