@@ -2,8 +2,6 @@
 
 5-day solo game jam, started 2026-12-14. [SPEC.md](SPEC.md) is the source of truth; [LATER.md](LATER.md) lists features cut from the jam; [WIKI.md](WIKI.md) lists every ship, persona, card and weapon with its numbers, generated from tuning.ts; [WORLD.md](WORLD.md) holds the setting under the rules (the beacon rule and what it explains), as design notes, not player text. Work that runs alongside other work, or waits for later, is a slice, built in its own git worktree: [slices/README.md](slices/README.md) is the protocol.
 
-Code practices: @~/.agents/practices/code.md
-
 ## Spec summary
 
 A browser card duel. Two warships meet in uncharted space. Each turn both draw back to 5 cards and gain energy, then **commit** cards and base actions (Thrust, Brace, Redraw, Disengage) face-down in one prompt; both commits reveal and resolve together, in order: disengage, maneuvers, sensors, shields, weapons. A disengage escapes the shots in flight but gives up the win, and costs hull: 1 at Long, 2 at Medium, 3 at Close. A weapon's type sets where it hits hardest and when it lands: missiles at Long land 2 turns later, kinetic at Medium next turn (2 turns from Long, at once from Close), energy at Close at once; a ship whose own move goes somewhere dodges the hardest kinetic shot landing on it, unless Tackle holds it. Every weapon fires at every range: half damage one band off, a quarter two off. Tackle (Web, Tractor, Scrambler) hinders movement and pins the target for kinetic shots; a Jammer breaks it. Range (Long, Medium, Close) also sets what your sensors reveal. Fights should be short and lethal: 4–6 turns, about 1 in 4 ending in a disengage.
