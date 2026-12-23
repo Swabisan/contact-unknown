@@ -2,7 +2,7 @@
 
 5-day solo game jam, started 2026-12-14. [SPEC.md](SPEC.md) is the source of truth; [LATER.md](LATER.md) lists features cut from the jam; [WIKI.md](WIKI.md) lists every ship, persona, card and weapon with its numbers, generated from tuning.ts; [WORLD.md](WORLD.md) holds the setting under the rules (the beacon rule and what it explains), as design notes, not player text. Work that runs alongside other work, or waits for later, is a slice, built in its own git worktree: [slices/README.md](slices/README.md) is the protocol.
 
-Code practices: @~/dev/mine/plugins/mine/practices-code.md
+Code practices: @~/.agents/practices/code.md
 
 ## Spec summary
 
