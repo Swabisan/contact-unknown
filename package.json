@@ -24,9 +24,9 @@
     "same-code": "node scripts/same-code.mjs",
     "promo": "node promo/build.mjs",
     "sound-lab": "node scripts/sound-lab.mjs",
-    "slice:list": "node scripts/slice.mjs list",
-    "slice:start": "node scripts/slice.mjs start",
-    "slice:merge": "node scripts/slice.mjs merge",
+    "slice:list": "node ~/dev/mine/scripts/slice.mjs list",
+    "slice:start": "node ~/dev/mine/scripts/slice.mjs start",
+    "slice:merge": "node ~/dev/mine/scripts/slice.mjs merge",
     "slice:test": "python3 scripts/slice_worktrees_test.py"
   },
   "dependencies": {

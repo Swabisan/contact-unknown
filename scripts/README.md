@@ -16,7 +16,7 @@ The project's tools. An npm script in `package.json` runs each one; none of them
 | `npm run shots` | `shots.mjs`, `shots-options.mjs`, `shots-in-page.mjs`, `firefox.mjs` | Screenshots of a seeded encounter at chosen turns |
 | `npm run shots:set` | `shots-set.mjs`, `shots-set-commands.mjs` | Prove a change moved no pixel: a fixed set of screenshots, compared with a commit's |
 | `npm run sound-lab` | `sound-lab.mjs` → `sound-lab-game.ts`, `sound-lab.html` | Build the sound lab, a page for designing the sound effects |
-| `npm run slice:list`, `slice:start`, `slice:merge` | `slice.mjs` | The slice protocol's git steps |
+| `npm run slice:list`, `slice:start`, `slice:merge` | `~/dev/mine/scripts/slice.mjs` | The slice protocol's git steps |
 | none (a Claude Code hook) | `slice-worktrees.py` | Make and remove slice worktrees for sandboxed sessions |
 | `npm run slice:test` | `slice_worktrees_test.py` | Test that hook |
 
@@ -28,7 +28,7 @@ A script that uses the game's code comes as a pair: a short `.mjs` runner and a 
 
 The rest stand alone:
 
-- `package-itch.mjs`, `slice.mjs` and `progression-mc.mjs` are plain Node. `progression-mc.mjs` uses nothing from `src/`.
+- `package-itch.mjs` and `progression-mc.mjs` are plain Node. `progression-mc.mjs` uses nothing from `src/`.
 - `shots.mjs` is plain Node too. It starts Vite's dev server, which serves the game, and drives Firefox. Its command line is `shots-options.mjs`, and what it runs inside the page is `shots-in-page.mjs`. `shots-set.mjs` runs it many times over, as child processes.
 - `sound-lab.mjs` bundles game code into a page with Vite's `build`, not `runnerImport`: the page runs in a browser, not in Node.
 - The ghost server isn't a script but a program of its own, in `src/server/`: Vite builds it into one file (`vite build --ssr`), and Node runs that ([The ghost server](#the-ghost-server)).
@@ -261,18 +261,7 @@ The page needs no server. `sound-lab.mjs` bundles `sound-lab-game.ts` (tuning.ts
 
 ## Slices
 
-[slices/README.md](../slices/README.md) has the protocol: what a slice is, and how one is built, handed back and approved. These files do its mechanical steps.
-
-### slice.mjs
-
-- `npm run slice:list`: every slice and its status. For a slice in progress it also shows the worktree and port, and reads the status from the slice's branch, where the builder changes it.
-- `npm run slice:start -- NN [--no-install]`: commits `slices/NN-*.md` on main as `building` (that file alone), makes branch `slice/NN-slug` in `.worktrees/NN-slug/` and runs `npm ci` there. Slice NN's dev server uses port 5173 + NN.
-- `npm run slice:merge -- NN`: only after the owner approves. It checks that the branch is handed back (`review`) and clean. If main hasn't moved, it runs the typecheck and tests in the worktree and fast-forwards main. If main has moved, it combines the two with `git merge-tree` in `.worktrees/merge-NN-slug/` through a throwaway index, so main's files are untouched until the end; it runs the checks there, using main's `node_modules` through a link while `package-lock.json` matches (otherwise `npm ci`), and brings the result onto main as a merge commit. Then it commits the slice as `merged` and removes the worktree and branch. Pushing stays with the owner.
-- `npm run slice:merge -- NN --continue` / `--abort`: when combining conflicts, merge stops with the conflicted files in `.worktrees/merge-NN-slug/` and a note beside it (`merge-NN-slug.json`). `--continue` refuses while conflict markers remain, stages the tracked files there (never new ones), makes the merge commit, checks and merges it; if main moved again meanwhile, it combines once more. `--abort` drops the folder. `slice:list` shows a merge that is waiting.
-
-start and merge run from the main checkout, on main. In a Claude Code sandbox the git folder's `worktrees/` is read-only. Both commands check for that before changing anything, do every other step, and leave making or removing the worktree to the hook below. Either command, run again in a terminal, finishes a start or merge that stopped halfway.
-
-The `PROJECT` block at the top holds what is specific to this repo: the main branch, the base port, the install and check commands, and the dependency folder and lock file a merge borrows. The rest is meant to work in other repos too.
+The slice protocol and its command are shared by every project and live in the mine repo: `~/dev/mine/plugins/mine/SLICES.md` and `~/dev/mine/scripts/slice.mjs`. `npm run slice:list`, `slice:start` and `slice:merge` run that command with this repo's settings, [mine.json](../mine.json). [slices/README.md](../slices/README.md) has what is specific to this repo. The worktree hook's source is here.
 
 ### slice-worktrees.py
 

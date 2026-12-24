@@ -1,0 +1,7 @@
+{
+  "mainBranch": "main",
+  "install": ["npm", "ci", "--no-audit", "--no-fund"],
+  "dependencies": { "folder": "node_modules", "lockFile": "package-lock.json" },
+  "checks": [["npm", "run", "typecheck"], ["npm", "test"]],
+  "basePort": 5173
+}
